@@ -1,8 +1,8 @@
 import { SINAVLAR, HATA_TURLERI, hataTuruAdi, netHesapla, sayiYaz, toplamlar } from './sinavlar.js';
 import * as db from './db.js';
 import { fotoKucult } from './foto.js';
-import { dersler, dersBul } from './konular.js';
-import { AiHatasi, VARSAYILAN_MODEL, soruyuAnalizEt, modelleriGetir } from './ai.js';
+import { dersler, dersBul, konununDersi } from './konular.js';
+import { AiHatasi, VARSAYILAN_MODEL, ILGILI_SINIRI, ilgiliKonulariDuzelt, soruyuAnalizEt, modelleriGetir } from './ai.js';
 import { denemeRaporu, gecmisRaporu, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
 
 const ana = document.getElementById('ana');
@@ -367,7 +367,11 @@ function urlleriBirak() {
 }
 
 function konuEtiketi(s) {
-  if (s.konu) return `<span class="konu-etiket">${esc(s.ders)} · ${esc(s.konu)}</span>`;
+  if (s.konu) {
+    const ek = s.ilgiliKonular?.length
+      ? ` <span class="ilgili-sayi" title="İlgili: ${esc(s.ilgiliKonular.join(', '))}">+${s.ilgiliKonular.length}</span>` : '';
+    return `<span class="konu-etiket">${esc(s.ders)} · ${esc(s.konu)}${ek}</span>`;
+  }
   if (s.analizHata) return `<span class="konu-etiket hata">Analiz edilemedi</span>`;
   return `<span class="konu-etiket soluk">Analiz edilmedi</span>`;
 }
@@ -586,9 +590,14 @@ async function soruSayfasi(id) {
       <label class="alan">Ders
         <select id="ders"></select>
       </label>
-      <label class="alan">Konu
+      <label class="alan">Ana konu
         <select id="konu"></select>
       </label>
+      <p class="kucuk soluk">Sorunun asıl ölçtüğü konu. Net kaybı bu konuya yazılır.</p>
+      <div class="alan">İlgili konular <span class="soluk">(isteğe bağlı, en fazla ${ILGILI_SINIRI})</span>
+        <div class="ilgili-liste" id="ilgiliListe"></div>
+        <select id="ilgiliEkle" aria-label="İlgili konu ekle"></select>
+      </div>
       <label class="alan">Alt konu <span class="soluk">(isteğe bağlı)</span>
         <input type="text" id="altKonu" maxlength="80" value="${esc(soru.altKonu)}">
       </label>
@@ -625,9 +634,27 @@ async function soruSayfasi(id) {
     konuSec.disabled = !ders;
   }
 
+  // İlgili konular: çip listesi + derslere göre gruplu "ekle" listesi
+  function ilgilileriDoldur() {
+    const liste = soru.ilgiliKonular ?? [];
+    document.getElementById('ilgiliListe').innerHTML = liste.map((k) => `
+      <span class="ilgili-cip">
+        <span>${esc(k)} <span class="soluk">${esc(konununDersi(tur, k)?.ad ?? '')}</span></span>
+        <button type="button" data-ana-yap="${esc(k)}" title="Bunu ana konu yap">Ana yap</button>
+        <button type="button" data-cikar="${esc(k)}" aria-label="${esc(k)} kaldır">×</button>
+      </span>`).join('');
+    const ekle = document.getElementById('ilgiliEkle');
+    ekle.hidden = liste.length >= ILGILI_SINIRI;
+    ekle.innerHTML = '<option value="">+ İlgili konu ekle</option>' + dersler(tur).map((d) => `
+      <optgroup label="${esc(d.ad)}">${d.konular
+        .filter((k) => k !== soru.konu && !liste.includes(k))
+        .map((k) => `<option>${esc(k)}</option>`).join('')}</optgroup>`).join('');
+  }
+
   function formuDoldur() {
     dersSec.innerHTML = secenekler(dersler(tur).map((d) => d.ad), soru.ders, 'Ders seç');
     konulariDoldur();
+    ilgilileriDoldur();
     altKonu.value = soru.altKonu ?? '';
     const ipucu = document.getElementById('ipucu');
     ipucu.hidden = !soru.ipucu;
@@ -651,6 +678,7 @@ async function soruSayfasi(id) {
   async function elleKaydet() {
     soru.ders = dersSec.value;
     soru.konu = dersSec.value ? konuSec.value : '';
+    soru.ilgiliKonular = ilgiliKonulariDuzelt(tur, soru.ilgiliKonular, soru.konu);
     soru.altKonu = altKonu.value.trim();
     soru.elle = true;
     soru.analizHata = '';
@@ -666,6 +694,30 @@ async function soruSayfasi(id) {
   });
   konuSec.addEventListener('change', elleKaydet);
   altKonu.addEventListener('change', elleKaydet);
+
+  document.getElementById('ilgiliEkle').addEventListener('change', (e) => {
+    if (!e.target.value) return;
+    soru.ilgiliKonular = [...(soru.ilgiliKonular ?? []), e.target.value];
+    elleKaydet();
+  });
+
+  document.getElementById('ilgiliListe').addEventListener('click', (e) => {
+    const cikar = e.target.closest('[data-cikar]');
+    const anaYap = e.target.closest('[data-ana-yap]');
+    if (cikar) {
+      soru.ilgiliKonular = (soru.ilgiliKonular ?? []).filter((k) => k !== cikar.dataset.cikar);
+    } else if (anaYap) {
+      // Yer değiştir: seçilen ilgili konu ana olur, eski ana konu ilgiliye geçer.
+      const yeni = anaYap.dataset.anaYap;
+      const eski = soru.konu;
+      soru.ilgiliKonular = (soru.ilgiliKonular ?? []).map((k) => (k === yeni ? eski : k)).filter(Boolean);
+      dersSec.value = konununDersi(tur, yeni)?.ad ?? '';
+      soru.konu = yeni;
+      konulariDoldur();
+      konuSec.value = yeni;
+    } else return;
+    elleKaydet();
+  });
 
   document.getElementById('durum').addEventListener('click', async (e) => {
     const b = e.target.closest('[data-durum]');
@@ -792,6 +844,8 @@ function konuKarti(g, sira, { altSatir, ekSatir = '', soruAdi = () => 'Soru' }) 
       <p class="soluk kucuk">${altSatir}</p>
       ${ekSatir}
       ${g.altKonular.length ? `<p class="kucuk"><b>Alt konular:</b> ${g.altKonular.map(esc).join(', ')}</p>` : ''}
+      ${Object.keys(g.ilgililer).length ? `<p class="kucuk"><b>İlgili konular:</b> ${Object.entries(g.ilgililer)
+        .sort((x, y) => y[1] - x[1]).map(([k, n]) => `${esc(k)}${n > 1 ? ` (${n})` : ''}`).join(', ')}</p>` : ''}
       ${nedenler ? `<p class="kucuk"><b>Neden kaçtı:</b> ${nedenler}</p>` : ''}
       <div class="oneri"><strong>Tekrar önerisi</strong><p>${esc(tekrarOnerisi(g))}</p></div>
       ${g.ipuclari.length ? `

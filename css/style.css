@@ -399,3 +399,23 @@ nav.segment { margin-bottom: 14px; }
 @media (hover: hover) { .kart:hover { border-color: var(--cizgi); box-shadow: 0 2px 8px rgba(16, 24, 40, .08); } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 main > :first-child { margin-top: 0; }
+
+/* İlgili konular */
+.ilgili-liste { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.ilgili-liste:empty { display: none; }
+.ilgili-cip {
+  display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 12px;
+  border: 1px solid var(--cizgi); border-radius: 10px; font-weight: 600; font-size: 15px;
+}
+.ilgili-cip > span:first-child { flex: 1; min-width: 0; }
+.ilgili-cip .soluk { font-weight: 400; font-size: 13px; }
+.ilgili-cip button {
+  padding: 6px 10px; border: 0; border-radius: 8px; background: var(--zemin);
+  font: inherit; font-size: 13px; font-weight: 600; color: var(--yazi); cursor: pointer;
+}
+.ilgili-cip [data-cikar] { color: var(--soluk); font-size: 18px; line-height: 1; padding: 4px 10px; }
+#ilgiliEkle[hidden] { display: none; }
+.ilgili-sayi {
+  display: inline-block; padding: 0 6px; border-radius: 99px; font-size: 11px;
+  background: var(--zemin); color: var(--soluk); vertical-align: 1px;
+}

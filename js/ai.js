@@ -66,7 +66,8 @@ function istem(tur, durum) {
 
 Kurallar:
 - "ders" ve "konu" yalnızca aşağıdaki listeden, yazıldığı gibi seçilir. Listede olmayan konu yazma; en yakın olanı seç.
-- "konu", seçtiğin dersin satırında olmalı.
+- "konu" sorunun ANA konusudur: sorunun asıl ölçtüğü konu. Seçtiğin dersin satırında olmalı.
+- "ilgiliKonular": çözüm için ayrıca bilinmesi gereken en fazla 2 konu (örnek: türev sorusunda denklem çözmek gerekiyorsa "2. Dereceden Denklemler"). Yine listeden seçilir, başka derslerden olabilir, ana konuyu tekrar etme. Yoksa boş liste.
 - "altKonu": konunun içindeki daha dar başlık, en fazla 6 kelime (örnek: "Zincir kuralı", "Kesir problemleri").
 - "ipucu": bu soruyu çözmenin anahtarı olan fikir ya da bu tür sorularda sık yapılan hata. Türkçe, en fazla 2 kısa cümle.
 - "okunabildi": fotoğrafta okunabilir bir soru yoksa false.
@@ -83,11 +84,12 @@ function sema(tur) {
       okunabildi: { type: 'BOOLEAN' },
       ders: { type: 'STRING', enum: ds.map((d) => d.ad) },
       konu: { type: 'STRING', enum: ds.flatMap((d) => d.konular) },
+      ilgiliKonular: { type: 'ARRAY', items: { type: 'STRING', enum: ds.flatMap((d) => d.konular) }, maxItems: 2 },
       altKonu: { type: 'STRING' },
       ipucu: { type: 'STRING' },
     },
-    required: ['okunabildi', 'ders', 'konu', 'altKonu', 'ipucu'],
-    propertyOrdering: ['okunabildi', 'ders', 'konu', 'altKonu', 'ipucu'],
+    required: ['okunabildi', 'ders', 'konu', 'ilgiliKonular', 'altKonu', 'ipucu'],
+    propertyOrdering: ['okunabildi', 'ders', 'konu', 'ilgiliKonular', 'altKonu', 'ipucu'],
   };
 }
 
@@ -96,12 +98,23 @@ function sema(tur) {
 export function cevabiDuzelt(tur, c) {
   let ders = dersBul(tur, c.ders);
   if (!ders?.konular.includes(c.konu)) ders = konununDersi(tur, c.konu) ?? ders;
+  const konu = ders?.konular.includes(c.konu) ? c.konu : '';
   return {
     ders: ders?.ad ?? '',
-    konu: ders?.konular.includes(c.konu) ? c.konu : '',
+    konu,
+    ilgiliKonular: ilgiliKonulariDuzelt(tur, c.ilgiliKonular, konu),
     altKonu: String(c.altKonu ?? '').trim().slice(0, 80),
     ipucu: String(c.ipucu ?? '').trim().slice(0, 400),
   };
+}
+
+// İlgili konular: listede olanlar, ana konu hariç, tekrarsız, en fazla 2
+export const ILGILI_SINIRI = 2;
+export function ilgiliKonulariDuzelt(tur, liste, anaKonu) {
+  if (!Array.isArray(liste)) return [];
+  return [...new Set(liste)]
+    .filter((k) => k !== anaKonu && konununDersi(tur, k))
+    .slice(0, ILGILI_SINIRI);
 }
 
 export async function soruyuAnalizEt(soru, tur, { anahtar, model }) {

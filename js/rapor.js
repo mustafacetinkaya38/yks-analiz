@@ -39,12 +39,13 @@ export function denemeRaporu(sorular) {
     }
     const anahtar = `${s.ders}|${s.konu}`;
     if (!konular.has(anahtar)) {
-      konular.set(anahtar, { ders: s.ders, konu: s.konu, ...bosGrup(), altKonular: [], ipuclari: [], hatalar: {}, sorular: [] });
+      konular.set(anahtar, { ders: s.ders, konu: s.konu, ...bosGrup(), altKonular: [], ipuclari: [], ilgililer: {}, hatalar: {}, sorular: [] });
     }
     const g = konular.get(anahtar);
     ekle(g, s);
     g.sorular.push(s);
     if (s.altKonu && !g.altKonular.includes(s.altKonu)) g.altKonular.push(s.altKonu);
+    for (const k of s.ilgiliKonular ?? []) g.ilgililer[k] = (g.ilgililer[k] ?? 0) + 1;
     if (s.ipucu && !g.ipuclari.includes(s.ipucu)) g.ipuclari.push(s.ipucu);
     if (s.hataTuru) g.hatalar[s.hataTuru] = (g.hatalar[s.hataTuru] ?? 0) + soruKaybi(s);
   }
