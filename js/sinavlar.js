@@ -27,6 +27,19 @@ export const SINAVLAR = {
   },
 };
 
+// Bir sorunun neden kaçtığı. "kod" veritabanında saklanır; adını değiştirmek eski kayıtları bozmaz.
+export const HATA_TURLERI = [
+  { kod: 'bilgi', ad: 'Bilgi eksiği' },
+  { kod: 'islem', ad: 'İşlem hatası' },
+  { kod: 'dikkat', ad: 'Dikkat' },
+  { kod: 'sure', ad: 'Süre' },
+  { kod: 'anlamadim', ad: 'Soruyu anlamadım' },
+];
+
+export function hataTuruAdi(kod) {
+  return HATA_TURLERI.find((h) => h.kod === kod)?.ad ?? '';
+}
+
 // Net = Doğru − Yanlış / 4
 export function netHesapla(d, y) {
   return d - y / 4;

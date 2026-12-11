@@ -1,4 +1,4 @@
-import { SINAVLAR, netHesapla, sayiYaz, toplamlar } from './sinavlar.js';
+import { SINAVLAR, HATA_TURLERI, hataTuruAdi, netHesapla, sayiYaz, toplamlar } from './sinavlar.js';
 import * as db from './db.js';
 import { fotoKucult } from './foto.js';
 import { dersler, dersBul } from './konular.js';
@@ -283,6 +283,7 @@ async function denemeDetay(id) {
         </label>
       </div>
       <button type="button" class="buton genis ai-dugme" id="analizEt" hidden></button>
+      <a class="kisayol" id="hataKisayol" hidden></a>
       <p class="kucuk" id="fotoDurum" hidden></p>
       <div class="soru-izgara" id="sorular"></div>
     </section>
@@ -320,6 +321,12 @@ function konuEtiketi(s) {
   if (s.konu) return `<span class="konu-etiket">${esc(s.ders)} · ${esc(s.konu)}</span>`;
   if (s.analizHata) return `<span class="konu-etiket hata">Analiz edilemedi</span>`;
   return `<span class="konu-etiket soluk">Analiz edilmedi</span>`;
+}
+
+function hataEtiketi(s) {
+  return s.hataTuru
+    ? `<span class="hata-etiket">${esc(hataTuruAdi(s.hataTuru))}</span>`
+    : `<span class="hata-etiket eksik">Hata türü seçilmedi</span>`;
 }
 
 async function ayarlariOku() {
@@ -367,6 +374,13 @@ async function soruBolumu(deneme, t) {
     analizDugme.hidden = bekleyen === 0;
     analizDugme.disabled = analizSuruyor;
     analizDugme.textContent = `AI ile analiz et (${bekleyen} soru)`;
+    const isaretsiz = sorular.filter((s) => !s.hataTuru);
+    const kisayol = document.getElementById('hataKisayol');
+    kisayol.hidden = isaretsiz.length === 0;
+    if (isaretsiz.length) {
+      kisayol.href = `#/soru/${isaretsiz[0].id}`;
+      kisayol.textContent = `Hata türü seçilmemiş ${isaretsiz.length} soru →`;
+    }
   }
 
   function soruKarti(s, sira) {
@@ -375,7 +389,7 @@ async function soruBolumu(deneme, t) {
         <a class="soru-foto" href="#/soru/${esc(s.id)}" aria-label="Soru ${sira}, aç">
           <img src="${fotoUrl(s.foto)}" alt="Soru ${sira}" loading="lazy">
         </a>
-        <div class="soru-bilgi">${konuEtiketi(s)}</div>
+        <div class="soru-bilgi">${konuEtiketi(s)}${hataEtiketi(s)}</div>
         <div class="soru-alt">
           <div class="mini-segment">
             <button type="button" data-durum="yanlis" aria-pressed="${s.durum === 'yanlis'}">Yanlış</button>
@@ -393,7 +407,7 @@ async function soruBolumu(deneme, t) {
 
   function kartBilgisiniYenile(soru) {
     const yer = kutu.querySelector(`[data-id="${CSS.escape(soru.id)}"] .soru-bilgi`);
-    if (yer) yer.innerHTML = konuEtiketi(soru);
+    if (yer) yer.innerHTML = konuEtiketi(soru) + hataEtiketi(soru);
   }
 
   async function fotoEkle(dosyalar) {
@@ -508,6 +522,14 @@ async function soruSayfasi(id) {
     </div>
 
     <section class="kutu">
+      <h3>Neden kaçtı?</h3>
+      <div class="cipler" id="hataTuru">
+        ${HATA_TURLERI.map((h) => `
+          <button type="button" class="cip" data-hata="${h.kod}" aria-pressed="${soru.hataTuru === h.kod}">${h.ad}</button>`).join('')}
+      </div>
+    </section>
+
+    <section class="kutu">
       <div class="kutu-ust">
         <h3>Konu</h3>
         <span class="kucuk soluk" id="kayitDurum"></span>
@@ -604,6 +626,17 @@ async function soruSayfasi(id) {
     await db.kaydet('sorular', soru);
     document.querySelectorAll('#durum [data-durum]').forEach((x) =>
       x.setAttribute('aria-pressed', String(x === b)));
+    kaydedildi();
+  });
+
+  document.getElementById('hataTuru').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-hata]');
+    if (!b) return;
+    // Seçiliye tekrar dokununca seçim kalkar.
+    soru.hataTuru = soru.hataTuru === b.dataset.hata ? '' : b.dataset.hata;
+    await db.kaydet('sorular', soru);
+    document.querySelectorAll('#hataTuru [data-hata]').forEach((x) =>
+      x.setAttribute('aria-pressed', String(x.dataset.hata === soru.hataTuru)));
     kaydedildi();
   });
 

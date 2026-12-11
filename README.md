@@ -26,6 +26,6 @@ Kapatmak için açılan siyah pencereyi kapat.
 - [x] Ayarlar: Gemini anahtarı ve modeli, JSON yedek al / geri yükle
 - [x] 2. Yanlış/boş soru fotoğrafı: kamera, galeri (çoklu), yanlış/boş seçimi, büyütme, silme
 - [x] 3. AI analizi: ders, konu (sabit listeden), alt konu, ipucu; elle düzeltme
-- [ ] 4. Hata türü
+- [x] 4. Hata türü: bilgi eksiği, işlem hatası, dikkat, süre, soruyu anlamadım (tek dokunuş)
 - [ ] 5. Deneme raporu (en çok net götüren 3 konu)
 - [ ] 6. Geçmiş (tekrar eden hatalar)

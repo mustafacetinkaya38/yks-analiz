@@ -238,3 +238,17 @@ select:disabled { color: var(--soluk); background: var(--zemin); }
 .ipucu p { margin: 4px 0 0; }
 .satir.arasi { justify-content: space-between; }
 .alan .satir .buton { white-space: nowrap; }
+
+/* Hata türü */
+.cipler { display: flex; flex-wrap: wrap; gap: 8px; }
+.cip {
+  padding: 9px 14px; border: 1px solid var(--cizgi); border-radius: 99px; background: var(--kart);
+  font: inherit; font-size: 15px; font-weight: 600; color: var(--yazi); cursor: pointer;
+}
+.cip[aria-pressed="true"] { background: var(--ana-renk); border-color: var(--ana-renk); color: #fff; }
+.hata-etiket {
+  display: inline-block; margin-top: 4px; padding: 1px 8px; border-radius: 99px;
+  font-size: 12px; font-weight: 600; background: var(--ana-acik); color: var(--ana-renk);
+}
+.hata-etiket.eksik { background: none; padding: 0; font-weight: 400; color: var(--soluk); }
+.kisayol { display: block; margin-top: 10px; font-weight: 600; text-decoration: none; }
