@@ -132,19 +132,16 @@ async function anaSayfa() {
   vitrinCiz(denemeler);
 }
 
-// Ana sayfanın üstü: seçilen sınav türünün son neti, rekoru ve gidişat grafiği.
-// Birden fazla tür varsa üstte TYT / AYT / YDT seçici çıkar.
-const GRAFIK_SINIRI = 10;
-let vitrinTuru = null; // kullanıcının vitrinde seçtiği tür (sayfa açık kaldıkça hatırlanır)
-
+// Ana sayfanın üstü: her sınav türü için bir kutu (son net, değişim, rekor, sıralama).
+// Gidişat grafiği Geçmiş sekmesinde.
 function vitrinCiz(denemeler) {
   const yer = document.getElementById('vitrin');
   if (!yer) return;
   yer.outerHTML = vitrin(denemeler);
-  document.querySelectorAll('[data-vitrin-tur]').forEach((b) =>
-    b.addEventListener('click', () => {
-      vitrinTuru = b.dataset.vitrinTur;
-      vitrinCiz(denemeler);
+  document.querySelectorAll('#vitrin [data-siralama-gir]').forEach((d) =>
+    d.addEventListener('click', () => {
+      const deneme = denemeler.find((x) => x.id === d.dataset.siralamaGir);
+      siralamaFormuAc(d.closest('[data-siralama-yeri]'), deneme, () => anaSayfa());
     })
   );
 }
@@ -160,40 +157,80 @@ function vitrin(denemeler) {
     </section>`;
   }
   const turler = Object.keys(SINAVLAR).filter((k) => denemeler.some((d) => d.tur === k));
-  // Seçim yoksa (veya o türün denemeleri silindiyse) en son girilen denemenin türü
-  const tur = turler.includes(vitrinTuru) ? vitrinTuru : denemeler[0].tur;
-  const g = gidisat(denemeler, tur);
-  const son = g.son;
-  const fark = g.onceki ? son.net - g.onceki.net : undefined;
-
-  const secici = turler.length > 1 ? `
-    <div class="vitrin-sekmeler" role="group" aria-label="Grafikte gösterilecek sınav türü">
-      ${turler.map((k) => `<button type="button" data-vitrin-tur="${k}" aria-pressed="${k === tur}">${k}</button>`).join('')}
-    </div>` : '';
-
-  let rekorSatiri;
-  if (g.yeniRekor) rekorSatiri = `<span class="rozet">★ Yeni rekor!</span>`;
-  else if (g.liste.length > 1) rekorSatiri = `Rekor <b>${sayiYaz(g.rekor.net)}</b> net · ${tarihYaz(g.rekor.tarih)}`;
-  else rekorSatiri = '';
-
-  const sonDeneme = g.liste.slice(-GRAFIK_SINIRI);
-  const grafik = sonDeneme.length >= 2
-    ? cizgiGrafik(sonDeneme.map((x) => ({ deger: x.net, id: x.id, rekor: x === g.rekor, baslik: `${tarihYaz(x.tarih)}: ${sayiYaz(x.net)} net` })),
-      { sinif: 'kucuk', etiket: `Son ${sonDeneme.length} ${sinavAdi(tur)} denemesinin netleri` })
-      + `<p class="grafik-not">Son ${sonDeneme.length} ${esc(sinavAdi(tur))} denemesi · en düşük ${sayiYaz(Math.min(...sonDeneme.map((x) => x.net)))}, en yüksek ${sayiYaz(Math.max(...sonDeneme.map((x) => x.net)))}</p>`
-    : `<p class="grafik-not grafik-bos">Grafik için bir ${esc(sinavAdi(tur))} denemesi daha gir.</p>`;
-
+  const kutular = turler.map((tur) => {
+    const g = gidisat(denemeler, tur);
+    const son = g.son;
+    const fark = g.onceki ? son.net - g.onceki.net : undefined;
+    let rekor = '';
+    if (g.yeniRekor) rekor = `<span class="rozet">★ Yeni rekor!</span>`;
+    else if (g.liste.length > 1) rekor = `Rekor <b>${sayiYaz(g.rekor.net)}</b>`;
+    const siralama = son.siralama
+      ? `<span class="tur-kutu-etiket">Sıralama</span><b class="tek-satir">${siralamaYaz(son)}</b>`
+      : `<button type="button" class="siralama-gir" data-siralama-gir="${esc(son.id)}">+ Sıralama gir</button>`;
+    return `<div class="tur-kutu">
+      <a class="tur-kutu-ust" href="#/deneme/${esc(son.id)}" aria-label="Son ${esc(sinavAdi(tur))} denemesini aç">
+        <span class="tur-kutu-ad">${esc(tur)} <span>· ${kisaTarih(son.tarih)}</span></span>
+        <span class="tur-kutu-net"><strong>${sayiYaz(son.net)}</strong> net ${degisimYaz(fark)}</span>
+      </a>
+      ${rekor ? `<p class="tur-kutu-satir">${rekor}</p>` : ''}
+      <div class="tur-kutu-satir" data-siralama-yeri>${siralama}</div>
+    </div>`;
+  }).join('');
   return `<section class="vitrin" id="vitrin">
-    ${secici}
-    <p class="vitrin-ust">Son ${esc(sinavAdi(tur))} · ${tarihYaz(son.tarih)}</p>
-    <a class="vitrin-net" href="#/deneme/${esc(son.id)}" aria-label="Son ${esc(sinavAdi(tur))} denemesini aç">
-      <strong>${sayiYaz(son.net)}</strong><span>net</span> ${degisimYaz(fark)}
-    </a>
-    ${rekorSatiri || son.siralama ? `<p class="vitrin-rekor">${[rekorSatiri, son.siralama ? `Sıralama <b>${siralamaYaz(son)}</b>` : '']
-      .filter(Boolean).join(g.yeniRekor ? ' ' : ' · ')}</p>` : ''}
-    ${grafik}
+    <p class="vitrin-ust">Son denemelerin</p>
+    <div class="tur-kutulari">${kutular}</div>
     ${yeniDugme}
   </section>`;
+}
+
+// "7 Ara" gibi kısa tarih
+function kisaTarih(iso) {
+  return new Date(iso + 'T00:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
+}
+
+// Sıralama ve katılımcı metnini denetler. Boş bırakılabilir; "12.345" gibi ayraçlar atılır.
+function siralamaOku(siralamaMetin, katilimciMetin) {
+  const oku = (v) => {
+    v = String(v ?? '').replace(/[\s.,]/g, '');
+    if (v === '') return null;
+    return /^\d+$/.test(v) && Number(v) > 0 ? Number(v) : NaN;
+  };
+  const siralama = oku(siralamaMetin);
+  const katilimci = oku(katilimciMetin);
+  let hata = '';
+  if (Number.isNaN(siralama) || Number.isNaN(katilimci)) hata = 'Sıralama ve katılımcı sayısı 0\'dan büyük tam sayı olmalı.';
+  else if (katilimci && !siralama) hata = 'Katılımcı sayısını yazdıysan sıralamanı da yaz.';
+  else if (siralama && katilimci && siralama > katilimci) hata = 'Sıralama, katılımcı sayısından büyük olamaz.';
+  return { siralama, katilimci, hata };
+}
+
+// Bir yerin içine küçük sıralama formu açar; kaydedince veya vazgeçince sonra() çağrılır (sayfa yeniden çizilir)
+function siralamaFormuAc(yer, deneme, sonra) {
+  yer.innerHTML = `
+    <form class="siralama-mini" novalidate>
+      <label>Sıralaman<input type="text" inputmode="numeric" name="siralama" maxlength="9" placeholder="Örn. 12345" value="${deneme.siralama ?? ''}"></label>
+      <label>Katılımcı <span class="soluk">(isteğe bağlı)</span><input type="text" inputmode="numeric" name="katilimci" maxlength="9" placeholder="Örn. 150000" value="${deneme.katilimci ?? ''}"></label>
+      <p class="hata kucuk" hidden></p>
+      <div class="satir">
+        <button class="buton birincil" type="submit">Kaydet</button>
+        <button class="buton" type="button" data-vazgec>Vazgeç</button>
+      </div>
+    </form>`;
+  const form = yer.querySelector('form');
+  form.elements.siralama.focus();
+  form.querySelector('[data-vazgec]').addEventListener('click', () => sonra(false));
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const r = siralamaOku(form.elements.siralama.value, form.elements.katilimci.value);
+    const hataYeri = form.querySelector('.hata');
+    const hata = r.hata || (!r.siralama ? 'Sıralamanı yaz.' : '');
+    hataYeri.textContent = hata;
+    hataYeri.hidden = !hata;
+    if (hata) return;
+    const guncel = await db.getir('denemeler', deneme.id);
+    await db.kaydet('denemeler', { ...guncel, siralama: r.siralama, katilimci: r.katilimci });
+    sonra(true);
+  });
 }
 
 // Çizgi grafik: SVG çizgi + üstüne dokunulabilir HTML noktalar (her nokta bir denemeyi açar).
@@ -381,19 +418,10 @@ function denemeFormu(mevcut) {
     const bolumler = hesapla();
     const tarih = form.elements.tarih.value;
     let hata = '';
-    // Sıralama: boş bırakılabilir; noktalı/boşluklu yazılırsa ("12.345") ayraçlar atılır
-    const pozitifSayi = (ad) => {
-      const v = form.elements[ad].value.replace(/[\s.,]/g, '');
-      if (v === '') return null;
-      return /^\d+$/.test(v) && Number(v) > 0 ? Number(v) : NaN;
-    };
-    const siralama = pozitifSayi('siralama');
-    const katilimci = pozitifSayi('katilimci');
+    const { siralama, katilimci, hata: siralamaHatasi } = siralamaOku(form.elements.siralama.value, form.elements.katilimci.value);
     if (!bolumler) hata = 'Kırmızı bölümleri düzelt.';
     else if (!tarih) hata = 'Tarih seç.';
-    else if (Number.isNaN(siralama) || Number.isNaN(katilimci)) hata = 'Sıralama ve katılımcı sayısı 0\'dan büyük tam sayı olmalı.';
-    else if (katilimci && !siralama) hata = 'Katılımcı sayısını yazdıysan sıralamanı da yaz.';
-    else if (siralama && katilimci && siralama > katilimci) hata = 'Sıralama, katılımcı sayısından büyük olamaz.';
+    else if (siralamaHatasi) hata = siralamaHatasi;
     hataYeri.textContent = hata;
     hataYeri.hidden = !hata;
     if (hata) return;
@@ -441,7 +469,10 @@ async function denemeDetay(id) {
     </div>
     ${d.ad ? `<h2 class="baslik">${esc(d.ad)}</h2>` : ''}
     <div class="buyuk-net"><strong>${sayiYaz(t.net)}</strong> net</div>
-    ${d.siralama ? `<p class="detay-siralama">Sıralama <b>${siralamaYaz(d)}</b>${d.katilimci ? ` <span class="soluk">· ilk %${yuzdeYaz(d.siralama / d.katilimci * 100)}</span>` : ''}</p>` : ''}
+    <div class="detay-siralama" id="detaySiralama">${d.siralama
+      ? `Sıralama <b>${siralamaYaz(d)}</b>${d.katilimci ? ` <span class="soluk">· ilk %${yuzdeYaz(d.siralama / d.katilimci * 100)}</span>` : ''}
+         <button type="button" class="baglanti-dugme" id="siralamaDegistir">Değiştir</button>`
+      : `<button type="button" class="siralama-gir" id="siralamaDegistir">+ Sıralama gir</button>`}</div>
     <table class="tablo">
       <thead><tr><th>Bölüm</th><th>D</th><th>Y</th><th>B</th><th>Net</th></tr></thead>
       <tbody>
@@ -480,6 +511,9 @@ async function denemeDetay(id) {
       <button class="buton tehlike" id="sil" type="button">Denemeyi sil</button>
     </div>
   `;
+
+  document.getElementById('siralamaDegistir').addEventListener('click', () =>
+    siralamaFormuAc(document.getElementById('detaySiralama'), d, () => denemeDetay(d.id)));
 
   document.getElementById('sil').addEventListener('click', async () => {
     if (!confirm('Bu deneme ve ona eklenen sorular silinsin mi? Geri alınamaz.')) return;

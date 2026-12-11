@@ -1,6 +1,6 @@
 // Uygulamayı internet yokken de açılabilir yapar.
 // Önce internetten en yeni sürümü dener, olmazsa kayıtlı kopyayı verir.
-const ONBELLEK = 'yks-analiz-v8';
+const ONBELLEK = 'yks-analiz-v9';
 const DOSYALAR = [
   './',
   'index.html',
