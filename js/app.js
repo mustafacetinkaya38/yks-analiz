@@ -3,6 +3,7 @@ import * as db from './db.js';
 import { fotoKucult } from './foto.js';
 import { dersler, dersBul } from './konular.js';
 import { AiHatasi, VARSAYILAN_MODEL, soruyuAnalizEt, modelleriGetir } from './ai.js';
+import { denemeRaporu, tekrarOnerisi } from './rapor.js';
 
 const ana = document.getElementById('ana');
 
@@ -49,6 +50,8 @@ async function yonlendir() {
         return await denemeDuzenle(id);
       case 'soru':
         return await soruSayfasi(id);
+      case 'rapor':
+        return await raporSayfasi(id);
       case 'ayarlar':
         return await ayarlarSayfasi();
       default:
@@ -268,6 +271,8 @@ async function denemeDetay(id) {
         <td><strong>${sayiYaz(t.net)}</strong></td></tr></tfoot>` : ''}
     </table>
 
+    <section class="kutu" id="raporOzet"></section>
+
     <section class="kutu">
       <div class="kutu-ust">
         <h3>Yanlış ve boş sorular</h3>
@@ -367,6 +372,7 @@ async function soruBolumu(deneme, t) {
   }
 
   function ustBilgiyiYaz() {
+    raporOzetiCiz(deneme, sorular);
     const y = sorular.filter((s) => s.durum === 'yanlis').length;
     const b = sorular.length - y;
     document.getElementById('soruSayac').textContent = `Yanlış ${y}/${t.y} · Boş ${b}/${t.b}`;
@@ -677,6 +683,130 @@ function fotoBuyut(src) {
   pencere.showModal();
 }
 
+// ---- Deneme raporu ----
+
+function kayipYaz(n) {
+  return `−${sayiYaz(n)} net`;
+}
+
+function yanlisBosYaz(g) {
+  return [g.yanlis && `${g.yanlis} yanlış`, g.bos && `${g.bos} boş`].filter(Boolean).join(', ');
+}
+
+// Deneme sayfasındaki kısa özet: en çok net götüren 3 konu
+function raporOzetiCiz(deneme, sorular) {
+  const yer = document.getElementById('raporOzet');
+  if (!yer) return;
+  const r = denemeRaporu(sorular);
+  if (!r.konular.length) {
+    yer.innerHTML = `
+      <h3>En çok net götüren konular</h3>
+      <p class="soluk kucuk">Aşağıya yanlış ve boş soruların fotoğraflarını ekleyip analiz edince burada görünecek.</p>`;
+    return;
+  }
+  yer.innerHTML = `
+    <h3>En çok net götüren ${r.enCok.length === 3 ? '3 ' : ''}konu</h3>
+    <ol class="ilk-uc">
+      ${r.enCok.map((g, i) => `
+        <li>
+          <span class="sira">${i + 1}</span>
+          <span class="ilk-uc-ad"><strong>${esc(g.konu)}</strong>
+            <span class="soluk kucuk">${esc(g.ders)} · ${yanlisBosYaz(g)}</span></span>
+          <span class="kayip">${kayipYaz(g.kayip)}</span>
+        </li>`).join('')}
+    </ol>
+    <a class="kisayol" href="#/rapor/${esc(deneme.id)}">Raporun tamamı ve tekrar önerileri →</a>`;
+}
+
+// Yatay çubuklar: tek ölçü (net kaybı), tek renk; değer her satırda yazılı.
+function cubuklar(satirlar) {
+  const enBuyuk = Math.max(...satirlar.map((s) => s.deger), 0.0001);
+  return `<div class="cubuklar">${satirlar.map((s) => `
+    <div class="cubuk-satir">
+      <div class="cubuk-ust">
+        <span>${s.etiket}</span>
+        <span class="cubuk-deger">${s.degerYazi}</span>
+      </div>
+      <div class="cubuk" style="width:${Math.max(2, (s.deger / enBuyuk) * 100)}%"></div>
+    </div>`).join('')}</div>`;
+}
+
+async function raporSayfasi(id) {
+  const deneme = await db.getir('denemeler', id);
+  if (!deneme) return bulunamadi();
+  const sorular = await db.denemeninSorulari(id);
+  const t = toplamlar(deneme);
+  const r = denemeRaporu(sorular);
+  const sirasi = new Map(sorular.map((s, i) => [s.id, i + 1]));
+
+  const ust = `
+    <a class="geri" href="#/deneme/${esc(deneme.id)}">← Deneme</a>
+    <div class="kart-ust">
+      <span class="etiket tur-${esc(deneme.tur)}">${esc(sinavAdi(deneme.tur))}</span>
+      <span class="soluk">${tarihYaz(deneme.tarih)}</span>
+    </div>
+    <h2 class="baslik">Deneme raporu${deneme.ad ? ` · ${esc(deneme.ad)}` : ''}</h2>`;
+
+  if (!sorular.length) {
+    ana.innerHTML = ust + `<p class="bos">Bu denemeye henüz soru fotoğrafı eklenmedi.</p>`;
+    return;
+  }
+
+  const eksikFoto = t.y + t.b - sorular.length;
+  const enCokKartlari = r.enCok.map((g, i) => {
+    const hataSayilari = {};
+    g.sorular.forEach((s) => s.hataTuru && (hataSayilari[s.hataTuru] = (hataSayilari[s.hataTuru] ?? 0) + 1));
+    const nedenler = HATA_TURLERI.filter((h) => hataSayilari[h.kod])
+      .map((h) => `${h.ad} (${hataSayilari[h.kod]})`).join(', ');
+    return `
+      <div class="kutu rapor-kart">
+        <div class="kart-ust">
+          <span class="ilk-uc-ad"><span class="sira">${i + 1}</span> <strong>${esc(g.konu)}</strong></span>
+          <span class="kayip">${kayipYaz(g.kayip)}</span>
+        </div>
+        <p class="soluk kucuk">${esc(g.ders)} · ${yanlisBosYaz(g)}</p>
+        ${g.altKonular.length ? `<p class="kucuk"><b>Alt konular:</b> ${g.altKonular.map(esc).join(', ')}</p>` : ''}
+        ${nedenler ? `<p class="kucuk"><b>Neden kaçtı:</b> ${nedenler}</p>` : ''}
+        <div class="oneri"><strong>Tekrar önerisi</strong><p>${esc(tekrarOnerisi(g))}</p></div>
+        ${g.ipuclari.length ? `
+          <details class="kucuk"><summary>AI ipuçları (${g.ipuclari.length})</summary>
+            <ul>${g.ipuclari.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+          </details>` : ''}
+        <div class="mini-sorular">
+          ${g.sorular.map((s) => `
+            <a href="#/soru/${esc(s.id)}" aria-label="Soru ${sirasi.get(s.id)}">
+              <img src="${fotoUrl(s.foto)}" alt="Soru ${sirasi.get(s.id)}" loading="lazy">
+            </a>`).join('')}
+        </div>
+      </div>`;
+  }).join('');
+
+  ana.innerHTML = ust + `
+    <p>Fotoğrafı eklenen <b>${sorular.length} soru</b> toplam <b>${sayiYaz(r.toplam.kayip)} net</b> götürdü.</p>
+    ${eksikFoto > 0 ? `<p class="soluk kucuk">Denemede ${t.y} yanlış ve ${t.b} boş var. Rapor yalnızca fotoğrafı eklenen sorulara göre hazırlandı.</p>` : ''}
+    ${r.konusuz.soru ? `
+      <p class="uyari kucuk">${r.konusuz.soru} sorunun konusu belli değil (${kayipYaz(r.konusuz.kayip)}), konu sıralamasına girmedi.
+        <a href="#/deneme/${esc(deneme.id)}">Analiz et →</a></p>` : ''}
+
+    ${r.enCok.length ? `<h3 class="baslik">En çok net götüren ${r.enCok.length === 3 ? '3 ' : ''}konu</h3>${enCokKartlari}` : ''}
+
+    ${r.konular.length > 3 ? `
+      <h3 class="baslik">Konulara göre net kaybı</h3>
+      <div class="kutu">${cubuklar(r.konular.map((g) => ({
+        etiket: `${esc(g.konu)} <span class="soluk kucuk">${esc(g.ders)}</span>`,
+        deger: g.kayip,
+        degerYazi: `${kayipYaz(g.kayip)} · ${g.soru} soru`,
+      })))}</div>` : ''}
+
+    <h3 class="baslik">Hata türlerine göre net kaybı</h3>
+    <div class="kutu">${cubuklar(r.hataTurleri.map((h) => ({
+      etiket: h.kod ? esc(hataTuruAdi(h.kod)) : '<span class="soluk">İşaretlenmemiş</span>',
+      deger: h.kayip,
+      degerYazi: `${kayipYaz(h.kayip)} · ${h.soru} soru`,
+    })))}</div>
+  `;
+}
+
 // ---- Ayarlar ----
 
 async function ayarlarSayfasi() {
@@ -689,26 +819,30 @@ async function ayarlarSayfasi() {
 
     <section class="kutu">
       <h3>Gemini (AI analizi)</h3>
+      <ol class="adimlar kucuk">
+        <li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>
+          adresine Google hesabınla gir, <b>Create API key</b>'e bas ve çıkan anahtarı kopyala.</li>
+        <li>Anahtarı aşağıdaki kutuya yapıştır.</li>
+        <li><b>Kaydet ve dene</b>'ye bas. "Anahtar çalışıyor" yazısını görünce hazırsın.</li>
+      </ol>
       <label class="alan">API anahtarı
         <span class="satir">
-          <input type="password" id="anahtar" autocomplete="off" spellcheck="false" value="${esc(anahtar)}">
+          <input type="password" id="anahtar" autocomplete="off" spellcheck="false" placeholder="AIza…" value="${esc(anahtar)}">
           <button class="buton" type="button" id="goster">Göster</button>
         </span>
       </label>
+      <button class="buton birincil" type="button" id="ayarKaydet">Kaydet ve dene</button>
+      <p class="kucuk" id="anahtarMesaj" hidden></p>
+      <p class="soluk kucuk">Anahtar yalnızca bu cihazda saklanır, yedek dosyasına yazılmaz.</p>
+
       <label class="alan">Model
-        <span class="satir">
-          <input type="text" id="model" spellcheck="false" list="modelListesi" value="${esc(model)}">
-          <button class="buton" type="button" id="modelGetir">Modelleri getir</button>
-        </span>
+        <select id="model"></select>
       </label>
-      <datalist id="modelListesi"></datalist>
-      <p class="kucuk" id="modelMesaj" hidden></p>
-      <p class="soluk kucuk">
-        Anahtarı <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>
-        adresinden ücretsiz alabilirsin. Anahtar yalnızca bu cihazda saklanır, yedek dosyasına yazılmaz.
+      <p class="soluk kucuk" id="modelAciklama">
+        Değiştirmen gerekmez. "Önerilen" her zaman Google'ın en yeni Flash modelini kullanır.
+        "Kota doldu" hatası alırsan listeden başka bir Flash modeli seçebilirsin.
       </p>
-      <button class="buton birincil" type="button" id="ayarKaydet">Kaydet</button>
-      <span class="basari" id="ayarMesaj" hidden>Kaydedildi</span>
+      <span class="basari kucuk" id="modelMesaj" hidden>Model kaydedildi</span>
     </section>
 
     <section class="kutu">
@@ -734,30 +868,54 @@ async function ayarlarSayfasi() {
     e.target.textContent = gizli ? 'Gizle' : 'Göster';
   });
 
-  document.getElementById('modelGetir').addEventListener('click', async (e) => {
-    const m = document.getElementById('modelMesaj');
-    e.target.disabled = true;
+  // Model listesi: başta "Önerilen", ardından anahtarın erişebildiği modeller (Flash'lar önce).
+  const modelSec = document.getElementById('model');
+  let seciliModel = model;
+  function modelleriCiz(modeller = []) {
+    const liste = [{ ad: VARSAYILAN_MODEL, baslik: 'Önerilen: en yeni Flash (otomatik)' }, ...modeller];
+    if (!liste.some((m) => m.ad === seciliModel)) liste.push({ ad: seciliModel, baslik: seciliModel });
+    modelSec.innerHTML = liste.map((m) =>
+      `<option value="${esc(m.ad)}"${m.ad === seciliModel ? ' selected' : ''}>${esc(m.baslik)}</option>`).join('');
+  }
+  modelleriCiz();
+
+  const anahtarMesaj = document.getElementById('anahtarMesaj');
+  function anahtarDurumu(metin, tur) {
+    anahtarMesaj.textContent = metin;
+    anahtarMesaj.className = 'kucuk ' + tur;
+    anahtarMesaj.hidden = !metin;
+  }
+
+  // Anahtarı dener; çalışıyorsa model listesini doldurur. (Bu istek AI kotasından yemez.)
+  async function anahtariDene(sessiz) {
+    const deger = anahtarKutu.value.trim();
+    if (!deger) return anahtarDurumu(sessiz ? '' : 'Önce anahtarı yapıştır.', 'hata');
+    if (!sessiz) anahtarDurumu('Deneniyor…', 'soluk');
     try {
-      const modeller = await modelleriGetir(anahtarKutu.value.trim());
-      document.getElementById('modelListesi').innerHTML = modeller
-        .map((x) => `<option value="${esc(x.ad)}">${esc(x.baslik)}</option>`).join('');
-      m.textContent = `${modeller.length} model bulundu. Model kutusuna dokunup listeden seç, sonra Kaydet'e bas. "flash" modelleri hızlı ve ücretsiz kotası geniş olanlardır.`;
-      m.className = 'kucuk soluk';
+      modelleriCiz(await modelleriGetir(deger));
+      anahtarDurumu('Anahtar çalışıyor. AI analizi kullanıma hazır.', 'basari');
     } catch (err) {
-      m.textContent = err instanceof AiHatasi ? err.message : 'Modeller alınamadı.';
-      m.className = 'kucuk hata';
+      anahtarDurumu(err instanceof AiHatasi ? err.message : 'Anahtar denenemedi.', 'hata');
     }
-    m.hidden = false;
-    e.target.disabled = false;
+  }
+
+  const kaydetDugme = document.getElementById('ayarKaydet');
+  kaydetDugme.addEventListener('click', async () => {
+    kaydetDugme.disabled = true;
+    await db.ayarKaydet('geminiAnahtar', anahtarKutu.value.trim());
+    await anahtariDene(false);
+    kaydetDugme.disabled = false;
   });
 
-  document.getElementById('ayarKaydet').addEventListener('click', async () => {
-    await db.ayarKaydet('geminiAnahtar', anahtarKutu.value.trim());
-    await db.ayarKaydet('geminiModel', document.getElementById('model').value.trim() || VARSAYILAN_MODEL);
-    const m = document.getElementById('ayarMesaj');
+  modelSec.addEventListener('change', async () => {
+    seciliModel = modelSec.value;
+    await db.ayarKaydet('geminiModel', seciliModel);
+    const m = document.getElementById('modelMesaj');
     m.hidden = false;
     setTimeout(() => (m.hidden = true), 2000);
   });
+
+  if (anahtar) anahtariDene(true);
 
   const yedekMesaj = document.getElementById('yedekMesaj');
   function mesaj(metin, hata = false) {

@@ -19,7 +19,7 @@ function hataMesaji(kod, veri) {
     return new AiHatasi("API anahtarı geçersiz ya da yetkisiz. Ayarlar'dan kontrol et.", { durdur: true });
   }
   if (kod === 404) {
-    return new AiHatasi(`Model bulunamadı. Ayarlar'da "Modelleri getir" ile başka bir model seç.`, { durdur: true });
+    return new AiHatasi("Seçili model artık yok. Ayarlar'da Model listesinden \"Önerilen\"i ya da başka bir Flash modelini seç.", { durdur: true });
   }
   if (kod === 429) {
     return new AiHatasi('Gemini kotası doldu. Biraz bekleyip tekrar dene.', { durdur: true });
@@ -146,11 +146,15 @@ export async function soruyuAnalizEt(soru, tur, { anahtar, model }) {
   return { ...cevabiDuzelt(tur, cevap), model: modelAdi };
 }
 
-// Anahtarla kullanılabilen, metin üretebilen Gemini modelleri
+// Anahtarla kullanılabilen, fotoğraftan metin üretebilen Gemini modelleri; Flash'lar önce.
+// Ses, görsel üretme, canlı sohbet gibi işimize yaramayan modeller elenir.
+const ISE_YARAMAZ = /tts|image|live|audio|embed|robotics|computer-use|veo|imagen|native/i;
 export async function modelleriGetir(anahtar) {
   if (!anahtar) throw new AiHatasi('Önce API anahtarını yaz.');
   const veri = await istekAt('models?pageSize=1000', anahtar);
   return (veri.models ?? [])
-    .filter((m) => m.supportedGenerationMethods?.includes('generateContent') && /gemini/i.test(m.name))
-    .map((m) => ({ ad: m.name.replace(/^models\//, ''), baslik: m.displayName ?? '' }));
+    .filter((m) => m.supportedGenerationMethods?.includes('generateContent')
+      && /gemini/i.test(m.name) && !ISE_YARAMAZ.test(m.name))
+    .map((m) => ({ ad: m.name.replace(/^models\//, ''), baslik: m.displayName || m.name }))
+    .sort((a, b) => Number(/flash/i.test(b.ad)) - Number(/flash/i.test(a.ad)));
 }

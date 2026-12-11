@@ -1,0 +1,82 @@
+// Deneme raporu: konu başına net kaybı ve tekrar önerisi.
+// Yanlış 1,25 net götürür (1 doğru + 1/4 ceza), boş 1 net.
+import { HATA_TURLERI } from './sinavlar.js';
+
+export const KAYIP = { yanlis: 1.25, bos: 1 };
+
+export function soruKaybi(s) {
+  return KAYIP[s.durum] ?? KAYIP.yanlis;
+}
+
+function bosGrup() {
+  return { soru: 0, yanlis: 0, bos: 0, kayip: 0 };
+}
+
+function ekle(g, s) {
+  g.soru++;
+  g[s.durum === 'bos' ? 'bos' : 'yanlis']++;
+  g.kayip += soruKaybi(s);
+}
+
+// Konuya göre gruplar, en çok net götürenden aza sıralar.
+export function denemeRaporu(sorular) {
+  const konular = new Map();
+  const hataMap = new Map();
+  const toplam = bosGrup();
+  const konusuz = bosGrup();
+  konusuz.sorular = [];
+
+  for (const s of sorular) {
+    ekle(toplam, s);
+    const ht = s.hataTuru || '';
+    if (!hataMap.has(ht)) hataMap.set(ht, { kod: ht, ...bosGrup() });
+    ekle(hataMap.get(ht), s);
+
+    if (!s.konu) {
+      ekle(konusuz, s);
+      konusuz.sorular.push(s);
+      continue;
+    }
+    const anahtar = `${s.ders}|${s.konu}`;
+    if (!konular.has(anahtar)) {
+      konular.set(anahtar, { ders: s.ders, konu: s.konu, ...bosGrup(), altKonular: [], ipuclari: [], hatalar: {}, sorular: [] });
+    }
+    const g = konular.get(anahtar);
+    ekle(g, s);
+    g.sorular.push(s);
+    if (s.altKonu && !g.altKonular.includes(s.altKonu)) g.altKonular.push(s.altKonu);
+    if (s.ipucu && !g.ipuclari.includes(s.ipucu)) g.ipuclari.push(s.ipucu);
+    if (s.hataTuru) g.hatalar[s.hataTuru] = (g.hatalar[s.hataTuru] ?? 0) + soruKaybi(s);
+  }
+
+  const liste = [...konular.values()].sort(
+    (a, b) => b.kayip - a.kayip || b.soru - a.soru || a.konu.localeCompare(b.konu, 'tr')
+  );
+  // Hata türleri sabit sırada; işaretlenmemişler en sonda.
+  const sira = [...HATA_TURLERI.map((h) => h.kod), ''];
+  const hataTurleri = sira.filter((k) => hataMap.has(k)).map((k) => hataMap.get(k));
+
+  return { toplam, konular: liste, enCok: liste.slice(0, 3), konusuz, hataTurleri };
+}
+
+// Konuda en çok net götüren hata türü (eşitlikte listedeki sıra)
+export function baskinHata(g) {
+  let enIyi = '';
+  for (const h of HATA_TURLERI) {
+    if ((g.hatalar[h.kod] ?? 0) > (g.hatalar[enIyi] ?? 0)) enIyi = h.kod;
+  }
+  return enIyi;
+}
+
+const ONERILER = {
+  bilgi: 'Konu anlatımını baştan tekrar et, ardından kolaydan zora 20–30 soru çöz.',
+  islem: 'İşlemleri kâğıda eksiksiz yazarak bu konudan soru çöz; bulduğun sonucu soruya geri koyup kontrol et.',
+  dikkat: 'Soru kökünü işaretleyerek oku ("değildir", "en az" gibi ifadelerin altını çiz); şıkları acele etmeden ele.',
+  sure: 'Konuyu biliyorsun, hızlanman gerek: bu konudan 10 soruluk süreli mini testler çöz.',
+  anlamadim: 'Çözümlü örneklerle bu konunun soru tiplerini incele, sonra benzer soruları kendin çöz.',
+};
+
+export function tekrarOnerisi(g) {
+  return ONERILER[baskinHata(g)]
+    ?? 'Konuyu tekrar et ve 20 soru çöz. Soruların hata türünü işaretlersen öneri daha isabetli olur.';
+}

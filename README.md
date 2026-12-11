@@ -18,6 +18,7 @@ Kapatmak için açılan siyah pencereyi kapat.
 - `js/foto.js`: fotoğrafları saklamadan önce küçültme
 - `js/konular.js`: sabit YKS ders ve konu listesi (AI yalnızca buradan seçer)
 - `js/ai.js`: Gemini ile soru analizi
+- `js/rapor.js`: deneme raporu hesabı (net kaybı, tekrar önerisi)
 - `sw.js`, `manifest.webmanifest`, `icons/`: ana ekrana ekleme ve çevrimdışı çalışma
 
 ## Yapılanlar
@@ -27,5 +28,5 @@ Kapatmak için açılan siyah pencereyi kapat.
 - [x] 2. Yanlış/boş soru fotoğrafı: kamera, galeri (çoklu), yanlış/boş seçimi, büyütme, silme
 - [x] 3. AI analizi: ders, konu (sabit listeden), alt konu, ipucu; elle düzeltme
 - [x] 4. Hata türü: bilgi eksiği, işlem hatası, dikkat, süre, soruyu anlamadım (tek dokunuş)
-- [ ] 5. Deneme raporu (en çok net götüren 3 konu)
+- [x] 5. Deneme raporu: konu başına net kaybı (yanlış 1,25 / boş 1), en çok götüren 3 konu, tekrar önerisi, hata türlerine göre kayıp
 - [ ] 6. Geçmiş (tekrar eden hatalar)
