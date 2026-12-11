@@ -1,6 +1,6 @@
 // Uygulamayı internet yokken de açılabilir yapar.
 // Önce internetten en yeni sürümü dener, olmazsa kayıtlı kopyayı verir.
-const ONBELLEK = 'yks-analiz-v5';
+const ONBELLEK = 'yks-analiz-v6';
 const DOSYALAR = [
   './',
   'index.html',
@@ -34,8 +34,10 @@ self.addEventListener('fetch', (e) => {
   const istek = e.request;
   // Yalnızca kendi dosyalarımız; Gemini gibi dış adreslere karışma.
   if (istek.method !== 'GET' || new URL(istek.url).origin !== location.origin) return;
+  // cache: 'no-cache' → tarayıcının kendi önbelleğine güvenme, sunucuya "değişti mi?" diye sor.
+  // (GitHub Pages dosyaları 10 dakika önbellekte tutturuyor; yoksa güncelleme geç görünür.)
   e.respondWith(
-    fetch(istek)
+    fetch(istek, { cache: 'no-cache' })
       .then((yanit) => {
         if (yanit.ok) {
           const kopya = yanit.clone();
