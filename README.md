@@ -1,0 +1,28 @@
+# YKS Analiz (geçici ad)
+
+Deneme sonuçlarını kaydedip yanlış/boş soruları analiz eden web uygulaması (PWA).
+Kurulum, sunucu ve üyelik yok; veriler kullanılan cihazın tarayıcısında saklanır.
+
+## Bilgisayarda açmak
+
+`baslat.bat` dosyasına çift tıkla. Tarayıcıda `http://localhost:8000` açılır.
+Kapatmak için açılan siyah pencereyi kapat.
+
+## Dosyalar
+
+- `index.html`: sayfanın iskeleti
+- `css/style.css`: görünüm
+- `js/app.js`: ekranlar (deneme listesi, deneme formu, detay, ayarlar)
+- `js/sinavlar.js`: sınav türleri, bölümler, soru sayıları ve net hesabı
+- `js/db.js`: cihazdaki veritabanı ve yedek
+- `sw.js`, `manifest.webmanifest`, `icons/`: ana ekrana ekleme ve çevrimdışı çalışma
+
+## Yapılanlar
+
+- [x] 1. Deneme girişi: tarih, tür (TYT / AYT sayısal / YDT), bölüm bölüm D-Y-B, otomatik net
+- [x] Ayarlar: Gemini anahtarı ve modeli, JSON yedek al / geri yükle
+- [ ] 2. Yanlış/boş soru fotoğrafı (kamera, galeri, çoklu)
+- [ ] 3. AI analizi (ders, konu, alt konu, ipucu; elle düzeltme)
+- [ ] 4. Hata türü
+- [ ] 5. Deneme raporu (en çok net götüren 3 konu)
+- [ ] 6. Geçmiş (tekrar eden hatalar)
