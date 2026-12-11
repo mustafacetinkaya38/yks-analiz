@@ -12,10 +12,12 @@ Kapatmak için açılan siyah pencereyi kapat.
 
 - `index.html`: sayfanın iskeleti
 - `css/style.css`: görünüm
-- `js/app.js`: ekranlar (deneme listesi, deneme formu, detay, ayarlar)
+- `js/app.js`: ekranlar (deneme listesi, deneme formu, detay, soru sayfası, ayarlar)
 - `js/sinavlar.js`: sınav türleri, bölümler, soru sayıları ve net hesabı
 - `js/db.js`: cihazdaki veritabanı ve yedek
 - `js/foto.js`: fotoğrafları saklamadan önce küçültme
+- `js/konular.js`: sabit YKS ders ve konu listesi (AI yalnızca buradan seçer)
+- `js/ai.js`: Gemini ile soru analizi
 - `sw.js`, `manifest.webmanifest`, `icons/`: ana ekrana ekleme ve çevrimdışı çalışma
 
 ## Yapılanlar
@@ -23,7 +25,7 @@ Kapatmak için açılan siyah pencereyi kapat.
 - [x] 1. Deneme girişi: tarih, tür (TYT / AYT sayısal / YDT), bölüm bölüm D-Y-B, otomatik net
 - [x] Ayarlar: Gemini anahtarı ve modeli, JSON yedek al / geri yükle
 - [x] 2. Yanlış/boş soru fotoğrafı: kamera, galeri (çoklu), yanlış/boş seçimi, büyütme, silme
-- [ ] 3. AI analizi (ders, konu, alt konu, ipucu; elle düzeltme)
+- [x] 3. AI analizi: ders, konu (sabit listeden), alt konu, ipucu; elle düzeltme
 - [ ] 4. Hata türü
 - [ ] 5. Deneme raporu (en çok net götüren 3 konu)
 - [ ] 6. Geçmiş (tekrar eden hatalar)

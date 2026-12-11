@@ -1,9 +1,10 @@
 import { SINAVLAR, netHesapla, sayiYaz, toplamlar } from './sinavlar.js';
 import * as db from './db.js';
 import { fotoKucult } from './foto.js';
+import { dersler, dersBul } from './konular.js';
+import { AiHatasi, VARSAYILAN_MODEL, soruyuAnalizEt, modelleriGetir } from './ai.js';
 
 const ana = document.getElementById('ana');
-const VARSAYILAN_MODEL = 'gemini-2.5-flash';
 
 // ---- Yardımcılar ----
 
@@ -46,6 +47,8 @@ async function yonlendir() {
         return await denemeDetay(id);
       case 'duzenle':
         return await denemeDuzenle(id);
+      case 'soru':
+        return await soruSayfasi(id);
       case 'ayarlar':
         return await ayarlarSayfasi();
       default:
@@ -279,6 +282,7 @@ async function denemeDetay(id) {
           <input type="file" id="galeri" accept="image/*" multiple hidden>
         </label>
       </div>
+      <button type="button" class="buton genis ai-dugme" id="analizEt" hidden></button>
       <p class="kucuk" id="fotoDurum" hidden></p>
       <div class="soru-izgara" id="sorular"></div>
     </section>
@@ -312,29 +316,71 @@ function urlleriBirak() {
   acikUrller = [];
 }
 
+function konuEtiketi(s) {
+  if (s.konu) return `<span class="konu-etiket">${esc(s.ders)} · ${esc(s.konu)}</span>`;
+  if (s.analizHata) return `<span class="konu-etiket hata">Analiz edilemedi</span>`;
+  return `<span class="konu-etiket soluk">Analiz edilmedi</span>`;
+}
+
+async function ayarlariOku() {
+  return {
+    anahtar: (await db.ayarGetir('geminiAnahtar')) ?? '',
+    model: (await db.ayarGetir('geminiModel')) ?? VARSAYILAN_MODEL,
+  };
+}
+
+// Tek bir soruyu analiz edip kaydeder. Hata olursa soruya yazar ve hatayı fırlatır.
+async function soruAnalizi(soru, tur, ayarlar) {
+  try {
+    const sonuc = await soruyuAnalizEt(soru, tur, ayarlar);
+    Object.assign(soru, sonuc, { analizHata: '', analizTarihi: Date.now(), elle: false });
+  } catch (e) {
+    if (!(e instanceof AiHatasi)) console.error(e);
+    // Anahtar/kota gibi genel hatalar soruya yazılmaz; soru tekrar denenebilir kalır.
+    if (!(e instanceof AiHatasi && e.durdur)) {
+      soru.analizHata = e.message;
+      await db.kaydet('sorular', soru);
+    }
+    throw e;
+  }
+  await db.kaydet('sorular', soru);
+}
+
 async function soruBolumu(deneme, t) {
   const kutu = document.getElementById('sorular');
   const durumYazi = document.getElementById('fotoDurum');
+  const analizDugme = document.getElementById('analizEt');
   let sorular = await db.denemeninSorulari(deneme.id);
+  let analizSuruyor = false;
 
-  function sayaciYaz() {
+  function durumGoster(metin, tur = 'soluk') {
+    durumYazi.textContent = metin;
+    durumYazi.className = 'kucuk ' + tur;
+    durumYazi.hidden = !metin;
+  }
+
+  function ustBilgiyiYaz() {
     const y = sorular.filter((s) => s.durum === 'yanlis').length;
     const b = sorular.length - y;
     document.getElementById('soruSayac').textContent = `Yanlış ${y}/${t.y} · Boş ${b}/${t.b}`;
+    const bekleyen = sorular.filter((s) => !s.konu).length;
+    analizDugme.hidden = bekleyen === 0;
+    analizDugme.disabled = analizSuruyor;
+    analizDugme.textContent = `AI ile analiz et (${bekleyen} soru)`;
   }
 
   function soruKarti(s, sira) {
     return `
       <div class="soru-kart" data-id="${esc(s.id)}">
-        <button type="button" class="soru-foto" data-buyut aria-label="Soru ${sira}, büyüt">
+        <a class="soru-foto" href="#/soru/${esc(s.id)}" aria-label="Soru ${sira}, aç">
           <img src="${fotoUrl(s.foto)}" alt="Soru ${sira}" loading="lazy">
-        </button>
+        </a>
+        <div class="soru-bilgi">${konuEtiketi(s)}</div>
         <div class="soru-alt">
           <div class="mini-segment">
             <button type="button" data-durum="yanlis" aria-pressed="${s.durum === 'yanlis'}">Yanlış</button>
             <button type="button" data-durum="bos" aria-pressed="${s.durum === 'bos'}">Boş</button>
           </div>
-          <button type="button" class="sil-dugme" data-sil aria-label="Soru ${sira}, sil">Sil</button>
         </div>
       </div>`;
   }
@@ -342,18 +388,21 @@ async function soruBolumu(deneme, t) {
   function ciz() {
     urlleriBirak();
     kutu.innerHTML = sorular.map((s, i) => soruKarti(s, i + 1)).join('');
-    sayaciYaz();
+    ustBilgiyiYaz();
+  }
+
+  function kartBilgisiniYenile(soru) {
+    const yer = kutu.querySelector(`[data-id="${CSS.escape(soru.id)}"] .soru-bilgi`);
+    if (yer) yer.innerHTML = konuEtiketi(soru);
   }
 
   async function fotoEkle(dosyalar) {
     const resimler = [...dosyalar].filter((f) => f.type.startsWith('image/') || f.type === '');
     if (!resimler.length) return;
     const baslangic = Date.now();
-    durumYazi.className = 'kucuk soluk';
-    durumYazi.hidden = false;
     try {
       for (let i = 0; i < resimler.length; i++) {
-        durumYazi.textContent = `Fotoğraf hazırlanıyor (${i + 1}/${resimler.length})…`;
+        durumGoster(`Fotoğraf hazırlanıyor (${i + 1}/${resimler.length})…`);
         const soru = {
           id: db.yeniId(),
           denemeId: deneme.id,
@@ -364,13 +413,44 @@ async function soruBolumu(deneme, t) {
         await db.kaydet('sorular', soru);
         sorular.push(soru);
       }
-      durumYazi.hidden = true;
+      durumGoster('');
     } catch (e) {
       console.error(e);
-      durumYazi.className = 'kucuk hata';
-      durumYazi.textContent = `Fotoğraf eklenemedi: ${e.message}`;
+      durumGoster(`Fotoğraf eklenemedi: ${e.message}`, 'hata');
     }
     ciz();
+  }
+
+  async function hepsiniAnalizEt() {
+    const ayarlar = await ayarlariOku();
+    const bekleyen = sorular.filter((s) => !s.konu);
+    let hatali = 0;
+    analizSuruyor = true;
+    ustBilgiyiYaz();
+    try {
+      for (let i = 0; i < bekleyen.length; i++) {
+        durumGoster(`Analiz ediliyor (${i + 1}/${bekleyen.length})…`);
+        try {
+          await soruAnalizi(bekleyen[i], deneme.tur, ayarlar);
+        } catch (e) {
+          if (e instanceof AiHatasi && e.durdur) {
+            durumGoster(e.message, 'hata');
+            return;
+          }
+          hatali++;
+        }
+        kartBilgisiniYenile(bekleyen[i]);
+      }
+      durumGoster(
+        hatali
+          ? `${bekleyen.length - hatali} soru analiz edildi, ${hatali} soru analiz edilemedi. Soruya dokunup ayrıntıya bakabilirsin.`
+          : `${bekleyen.length} soru analiz edildi.`,
+        hatali ? 'hata' : 'basari'
+      );
+    } finally {
+      analizSuruyor = false;
+      ustBilgiyiYaz();
+    }
   }
 
   for (const id of ['kamera', 'galeri']) {
@@ -381,30 +461,177 @@ async function soruBolumu(deneme, t) {
     });
   }
 
-  kutu.addEventListener('click', async (e) => {
-    const kart = e.target.closest('.soru-kart');
-    if (!kart) return;
-    const soru = sorular.find((s) => s.id === kart.dataset.id);
+  analizDugme.addEventListener('click', hepsiniAnalizEt);
 
+  kutu.addEventListener('click', async (e) => {
     const durumDugme = e.target.closest('[data-durum]');
-    if (durumDugme) {
-      soru.durum = durumDugme.dataset.durum;
-      await db.kaydet('sorular', soru);
-      kart.querySelectorAll('[data-durum]').forEach((b) =>
-        b.setAttribute('aria-pressed', String(b === durumDugme))
-      );
-      sayaciYaz();
-    } else if (e.target.closest('[data-sil]')) {
-      if (!confirm('Bu soru silinsin mi?')) return;
-      await db.soruSil(soru.id);
-      sorular = sorular.filter((s) => s !== soru);
-      ciz();
-    } else if (e.target.closest('[data-buyut]')) {
-      fotoBuyut(kart.querySelector('img').src);
-    }
+    if (!durumDugme) return;
+    const kart = durumDugme.closest('.soru-kart');
+    const soru = sorular.find((s) => s.id === kart.dataset.id);
+    soru.durum = durumDugme.dataset.durum;
+    await db.kaydet('sorular', soru);
+    kart.querySelectorAll('[data-durum]').forEach((b) =>
+      b.setAttribute('aria-pressed', String(b === durumDugme))
+    );
+    ustBilgiyiYaz();
   });
 
   ciz();
+}
+
+// ---- Tek soru sayfası: büyük fotoğraf, analiz, elle düzeltme ----
+
+async function soruSayfasi(id) {
+  const soru = await db.getir('sorular', id);
+  const deneme = soru && (await db.getir('denemeler', soru.denemeId));
+  if (!soru || !deneme) {
+    ana.innerHTML = `<a class="geri" href="#/">← Denemeler</a><p class="bos">Bu soru bulunamadı. Silinmiş olabilir.</p>`;
+    return;
+  }
+  const kardesler = await db.denemeninSorulari(deneme.id);
+  const sira = kardesler.findIndex((s) => s.id === id);
+  const onceki = kardesler[sira - 1];
+  const sonraki = kardesler[sira + 1];
+  const tur = deneme.tur;
+
+  ana.innerHTML = `
+    <div class="kart-ust">
+      <a class="geri" href="#/deneme/${esc(deneme.id)}">← Deneme</a>
+      <span class="soluk kucuk">Soru ${sira + 1} / ${kardesler.length}</span>
+    </div>
+    <button type="button" class="soru-buyuk" id="buyut" aria-label="Fotoğrafı büyüt">
+      <img src="${fotoUrl(soru.foto)}" alt="Soru ${sira + 1}">
+    </button>
+    <div class="mini-segment genis-segment" id="durum">
+      <button type="button" data-durum="yanlis" aria-pressed="${soru.durum === 'yanlis'}">Yanlış</button>
+      <button type="button" data-durum="bos" aria-pressed="${soru.durum === 'bos'}">Boş</button>
+    </div>
+
+    <section class="kutu">
+      <div class="kutu-ust">
+        <h3>Konu</h3>
+        <span class="kucuk soluk" id="kayitDurum"></span>
+      </div>
+      <p class="kucuk hata" id="analizHata" ${soru.analizHata ? '' : 'hidden'}>${esc(soru.analizHata)}</p>
+      <label class="alan">Ders
+        <select id="ders"></select>
+      </label>
+      <label class="alan">Konu
+        <select id="konu"></select>
+      </label>
+      <label class="alan">Alt konu <span class="soluk">(isteğe bağlı)</span>
+        <input type="text" id="altKonu" maxlength="80" value="${esc(soru.altKonu)}">
+      </label>
+      <div class="ipucu" id="ipucu" ${soru.ipucu ? '' : 'hidden'}>
+        <strong>İpucu</strong><p>${esc(soru.ipucu)}</p>
+      </div>
+      <p class="kucuk soluk" id="analizBilgi"></p>
+      <button type="button" class="buton" id="analizEt"></button>
+    </section>
+
+    <div class="satir arasi">
+      ${onceki ? `<a class="buton" href="#/soru/${esc(onceki.id)}">← Önceki</a>` : '<span></span>'}
+      ${sonraki ? `<a class="buton" href="#/soru/${esc(sonraki.id)}">Sonraki →</a>` : ''}
+    </div>
+    <div class="satir">
+      <button type="button" class="buton tehlike" id="soruSil">Soruyu sil</button>
+    </div>
+  `;
+
+  const dersSec = document.getElementById('ders');
+  const konuSec = document.getElementById('konu');
+  const altKonu = document.getElementById('altKonu');
+  const analizDugme = document.getElementById('analizEt');
+  let geciciHata = '';
+
+  function secenekler(liste, secili, bosYazi) {
+    return `<option value="">${bosYazi}</option>` + liste.map((x) =>
+      `<option${x === secili ? ' selected' : ''}>${esc(x)}</option>`).join('');
+  }
+
+  function konulariDoldur() {
+    const ders = dersBul(tur, dersSec.value);
+    konuSec.innerHTML = secenekler(ders?.konular ?? [], soru.konu, ders ? 'Konu seç' : 'Önce ders seç');
+    konuSec.disabled = !ders;
+  }
+
+  function formuDoldur() {
+    dersSec.innerHTML = secenekler(dersler(tur).map((d) => d.ad), soru.ders, 'Ders seç');
+    konulariDoldur();
+    altKonu.value = soru.altKonu ?? '';
+    const ipucu = document.getElementById('ipucu');
+    ipucu.hidden = !soru.ipucu;
+    ipucu.querySelector('p').textContent = soru.ipucu ?? '';
+    const hata = document.getElementById('analizHata');
+    hata.textContent = geciciHata || soru.analizHata || '';
+    hata.hidden = !hata.textContent;
+    document.getElementById('analizBilgi').textContent = soru.elle
+      ? 'Elle düzeltildi.'
+      : soru.analizTarihi ? `AI analizi (${soru.model ?? ''}).` : '';
+    analizDugme.textContent = soru.analizTarihi || soru.konu ? 'AI ile yeniden analiz et' : 'AI ile analiz et';
+  }
+
+  function kaydedildi(metin = 'Kaydedildi') {
+    const yer = document.getElementById('kayitDurum');
+    yer.textContent = metin;
+    clearTimeout(kaydedildi.zaman);
+    kaydedildi.zaman = setTimeout(() => (yer.textContent = ''), 2000);
+  }
+
+  async function elleKaydet() {
+    soru.ders = dersSec.value;
+    soru.konu = dersSec.value ? konuSec.value : '';
+    soru.altKonu = altKonu.value.trim();
+    soru.elle = true;
+    soru.analizHata = '';
+    await db.kaydet('sorular', soru);
+    formuDoldur();
+    kaydedildi();
+  }
+
+  dersSec.addEventListener('change', () => {
+    soru.konu = '';
+    konulariDoldur();
+    elleKaydet();
+  });
+  konuSec.addEventListener('change', elleKaydet);
+  altKonu.addEventListener('change', elleKaydet);
+
+  document.getElementById('durum').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-durum]');
+    if (!b) return;
+    soru.durum = b.dataset.durum;
+    await db.kaydet('sorular', soru);
+    document.querySelectorAll('#durum [data-durum]').forEach((x) =>
+      x.setAttribute('aria-pressed', String(x === b)));
+    kaydedildi();
+  });
+
+  analizDugme.addEventListener('click', async () => {
+    if (soru.elle && !confirm('Elle yaptığın düzeltme AI sonucuyla değişecek. Devam edilsin mi?')) return;
+    analizDugme.disabled = true;
+    analizDugme.textContent = 'Analiz ediliyor…';
+    geciciHata = '';
+    try {
+      await soruAnalizi(soru, tur, await ayarlariOku());
+    } catch (e) {
+      // Anahtar/kota hataları soruya kaydedilmez, yalnızca ekranda görünür.
+      if (e instanceof AiHatasi && e.durdur) geciciHata = e.message;
+    }
+    analizDugme.disabled = false;
+    formuDoldur();
+  });
+
+  document.getElementById('buyut').addEventListener('click', (e) =>
+    fotoBuyut(e.currentTarget.querySelector('img').src));
+
+  document.getElementById('soruSil').addEventListener('click', async () => {
+    if (!confirm('Bu soru silinsin mi?')) return;
+    await db.soruSil(soru.id);
+    location.hash = sonraki ? `#/soru/${sonraki.id}` : onceki ? `#/soru/${onceki.id}` : `#/deneme/${deneme.id}`;
+  });
+
+  formuDoldur();
 }
 
 function fotoBuyut(src) {
@@ -436,8 +663,13 @@ async function ayarlarSayfasi() {
         </span>
       </label>
       <label class="alan">Model
-        <input type="text" id="model" spellcheck="false" value="${esc(model)}">
+        <span class="satir">
+          <input type="text" id="model" spellcheck="false" list="modelListesi" value="${esc(model)}">
+          <button class="buton" type="button" id="modelGetir">Modelleri getir</button>
+        </span>
       </label>
+      <datalist id="modelListesi"></datalist>
+      <p class="kucuk" id="modelMesaj" hidden></p>
       <p class="soluk kucuk">
         Anahtarı <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a>
         adresinden ücretsiz alabilirsin. Anahtar yalnızca bu cihazda saklanır, yedek dosyasına yazılmaz.
@@ -467,6 +699,23 @@ async function ayarlarSayfasi() {
     const gizli = anahtarKutu.type === 'password';
     anahtarKutu.type = gizli ? 'text' : 'password';
     e.target.textContent = gizli ? 'Gizle' : 'Göster';
+  });
+
+  document.getElementById('modelGetir').addEventListener('click', async (e) => {
+    const m = document.getElementById('modelMesaj');
+    e.target.disabled = true;
+    try {
+      const modeller = await modelleriGetir(anahtarKutu.value.trim());
+      document.getElementById('modelListesi').innerHTML = modeller
+        .map((x) => `<option value="${esc(x.ad)}">${esc(x.baslik)}</option>`).join('');
+      m.textContent = `${modeller.length} model bulundu. Model kutusuna dokunup listeden seç, sonra Kaydet'e bas. "flash" modelleri hızlı ve ücretsiz kotası geniş olanlardır.`;
+      m.className = 'kucuk soluk';
+    } catch (err) {
+      m.textContent = err instanceof AiHatasi ? err.message : 'Modeller alınamadı.';
+      m.className = 'kucuk hata';
+    }
+    m.hidden = false;
+    e.target.disabled = false;
   });
 
   document.getElementById('ayarKaydet').addEventListener('click', async () => {
