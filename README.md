@@ -31,3 +31,5 @@ Kapatmak için açılan siyah pencereyi kapat.
 - [x] 4. Hata türü: bilgi eksiği, işlem hatası, dikkat, süre, soruyu anlamadım (tek dokunuş)
 - [x] 5. Deneme raporu: konu başına net kaybı (yanlış 1,25 / boş 1), en çok götüren 3 konu, tekrar önerisi, hata türlerine göre kayıp
 - [x] 6. Geçmiş: sınav türüne göre konulardaki toplam kayıp, kaç denemede tekrarladığı, tekrar eden hatalar
+- [x] Net gidişatı: ana sayfada TYT / AYT / YDT seçmeli grafik ve rekor; geçmişte net ve sıralama grafiği, rekor / son / ortalama / en iyi sıralama
+- [x] Sıralama: denemeye isteğe bağlı sıralama ve katılımcı sayısı

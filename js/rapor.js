@@ -1,6 +1,6 @@
 // Deneme raporu: konu başına net kaybı ve tekrar önerisi.
 // Yanlış 1,25 net götürür (1 doğru + 1/4 ceza), boş 1 net.
-import { HATA_TURLERI } from './sinavlar.js';
+import { HATA_TURLERI, toplamlar } from './sinavlar.js';
 
 export const KAYIP = { yanlis: 1.25, bos: 1 };
 
@@ -105,4 +105,31 @@ export function gecmisRaporu(denemeler, sorular, tur) {
   const sorusuOlan = new Set(ilgili.map((s) => s.denemeId)).size;
 
   return { ...r, denemeSayisi: secili.length, sorusuOlan, tekrarEdenler };
+}
+
+// Bir sınav türündeki denemelerin net gidişatı (eskiden yeniye).
+// rekor: en yüksek net (eşitlikte ilk ulaşılan); yeniRekor: son deneme öncekilerin hepsini geçtiyse.
+// enIyiSiralama: sıralaması girilmiş denemeler içinde en küçük sıralama.
+export function gidisat(denemeler, tur) {
+  const liste = denemeler
+    .filter((d) => d.tur === tur)
+    .sort((a, b) => a.tarih.localeCompare(b.tarih) || a.olusturma - b.olusturma)
+    .map((d) => ({
+      id: d.id, tarih: d.tarih, ad: d.ad ?? '', net: toplamlar(d).net,
+      siralama: d.siralama ?? null, katilimci: d.katilimci ?? null,
+    }));
+  if (!liste.length) return null;
+  const son = liste[liste.length - 1];
+  const rekor = liste.reduce((a, b) => (b.net > a.net + 1e-9 ? b : a));
+  const sirali = liste.filter((x) => x.siralama);
+  return {
+    liste,
+    son,
+    onceki: liste.length > 1 ? liste[liste.length - 2] : null,
+    rekor,
+    yeniRekor: liste.length > 1 && rekor === son,
+    ortalama: liste.reduce((t, x) => t + x.net, 0) / liste.length,
+    sirali,
+    enIyiSiralama: sirali.length ? sirali.reduce((a, b) => (b.siralama < a.siralama ? b : a)) : null,
+  };
 }

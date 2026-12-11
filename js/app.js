@@ -3,7 +3,7 @@ import * as db from './db.js';
 import { fotoKucult } from './foto.js';
 import { dersler, dersBul, konununDersi } from './konular.js';
 import { AiHatasi, VARSAYILAN_MODEL, ILGILI_SINIRI, ilgiliKonulariDuzelt, soruyuAnalizEt, modelleriGetir } from './ai.js';
-import { denemeRaporu, gecmisRaporu, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
+import { denemeRaporu, gecmisRaporu, gidisat, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
 
 const ana = document.getElementById('ana');
 
@@ -119,53 +119,129 @@ async function anaSayfa() {
         </div>
         ${d.ad ? `<div class="kart-ad">${esc(d.ad)}</div>` : ''}
         <div class="kart-net"><strong>${sayiYaz(t.net)}</strong> net ${degisimYaz(degisim.get(d.id))}</div>
+        ${d.siralama ? `<div class="kart-siralama">Sıralama <b>${siralamaYaz(d)}</b></div>` : ''}
         ${d.bolumler.length > 1 ? `<div class="bolum-netleri">${ozet}</div>` : ''}
       </a>`;
   }).join('');
 
   ustCubuk('YKS Analiz');
   ana.innerHTML = `
-    ${vitrin(denemeler, degisim)}
+    <section id="vitrin"></section>
     ${denemeler.length ? `<h2 class="baslik">Denemelerin</h2>${liste}` : ''}
   `;
+  vitrinCiz(denemeler);
 }
 
-// Ana sayfanın üstü: son denemenin neti ve aynı türdeki son denemelerin gidişatı
+// Ana sayfanın üstü: seçilen sınav türünün son neti, rekoru ve gidişat grafiği.
+// Birden fazla tür varsa üstte TYT / AYT / YDT seçici çıkar.
 const GRAFIK_SINIRI = 10;
-function vitrin(denemeler, degisim) {
+let vitrinTuru = null; // kullanıcının vitrinde seçtiği tür (sayfa açık kaldıkça hatırlanır)
+
+function vitrinCiz(denemeler) {
+  const yer = document.getElementById('vitrin');
+  if (!yer) return;
+  yer.outerHTML = vitrin(denemeler);
+  document.querySelectorAll('[data-vitrin-tur]').forEach((b) =>
+    b.addEventListener('click', () => {
+      vitrinTuru = b.dataset.vitrinTur;
+      vitrinCiz(denemeler);
+    })
+  );
+}
+
+function vitrin(denemeler) {
   const yeniDugme = `<a class="buton birincil genis" href="#/yeni">+ Yeni deneme</a>`;
   if (!denemeler.length) {
-    return `<section class="vitrin">
+    return `<section class="vitrin" id="vitrin">
       <p class="vitrin-ust">Hoş geldin.</p>
       <p>Bir deneme çözdükten sonra sonuçlarını gir, yanlış ve boş sorularının fotoğrafını ekle.
       Hangi konuların sana en çok net kaybettirdiğini burada göreceksin.</p>
       ${yeniDugme}
     </section>`;
   }
-  const son = denemeler[0];
-  const ayniTur = denemeler.filter((d) => d.tur === son.tur).slice(0, GRAFIK_SINIRI).reverse();
-  const netler = ayniTur.map((d) => toplamlar(d).net);
-  let grafik = '';
-  if (netler.length >= 2) {
-    const enAz = Math.min(...netler);
-    const enCok = Math.max(...netler);
-    const aralik = enCok - enAz || 1;
-    const noktalar = netler.map((n, i) =>
-      `${((i / (netler.length - 1)) * 100).toFixed(2)},${(36 - ((n - enAz) / aralik) * 32).toFixed(2)}`);
-    grafik = `
-      <svg class="cizgi-grafik" viewBox="0 0 100 40" preserveAspectRatio="none" role="img"
-        aria-label="Son ${netler.length} ${esc(sinavAdi(son.tur))} denemesinin netleri: ${netler.map(sayiYaz).join(', ')}">
-        <polygon class="alan-dolgu" points="0,40 ${noktalar.join(' ')} 100,40"/>
-        <polyline points="${noktalar.join(' ')}"/>
-      </svg>
-      <p class="grafik-not">Son ${netler.length} ${esc(sinavAdi(son.tur))} denemesi · en düşük ${sayiYaz(enAz)}, en yüksek ${sayiYaz(enCok)}</p>`;
-  }
-  return `<section class="vitrin">
-    <p class="vitrin-ust">Son deneme · ${esc(sinavAdi(son.tur))} · ${tarihYaz(son.tarih)}</p>
-    <div class="vitrin-net"><strong>${sayiYaz(toplamlar(son).net)}</strong><span>net</span> ${degisimYaz(degisim.get(son.id))}</div>
+  const turler = Object.keys(SINAVLAR).filter((k) => denemeler.some((d) => d.tur === k));
+  // Seçim yoksa (veya o türün denemeleri silindiyse) en son girilen denemenin türü
+  const tur = turler.includes(vitrinTuru) ? vitrinTuru : denemeler[0].tur;
+  const g = gidisat(denemeler, tur);
+  const son = g.son;
+  const fark = g.onceki ? son.net - g.onceki.net : undefined;
+
+  const secici = turler.length > 1 ? `
+    <div class="vitrin-sekmeler" role="group" aria-label="Grafikte gösterilecek sınav türü">
+      ${turler.map((k) => `<button type="button" data-vitrin-tur="${k}" aria-pressed="${k === tur}">${k}</button>`).join('')}
+    </div>` : '';
+
+  let rekorSatiri;
+  if (g.yeniRekor) rekorSatiri = `<span class="rozet">★ Yeni rekor!</span>`;
+  else if (g.liste.length > 1) rekorSatiri = `Rekor <b>${sayiYaz(g.rekor.net)}</b> net · ${tarihYaz(g.rekor.tarih)}`;
+  else rekorSatiri = '';
+
+  const sonDeneme = g.liste.slice(-GRAFIK_SINIRI);
+  const grafik = sonDeneme.length >= 2
+    ? cizgiGrafik(sonDeneme.map((x) => ({ deger: x.net, id: x.id, rekor: x === g.rekor, baslik: `${tarihYaz(x.tarih)}: ${sayiYaz(x.net)} net` })),
+      { sinif: 'kucuk', etiket: `Son ${sonDeneme.length} ${sinavAdi(tur)} denemesinin netleri` })
+      + `<p class="grafik-not">Son ${sonDeneme.length} ${esc(sinavAdi(tur))} denemesi · en düşük ${sayiYaz(Math.min(...sonDeneme.map((x) => x.net)))}, en yüksek ${sayiYaz(Math.max(...sonDeneme.map((x) => x.net)))}</p>`
+    : `<p class="grafik-not grafik-bos">Grafik için bir ${esc(sinavAdi(tur))} denemesi daha gir.</p>`;
+
+  return `<section class="vitrin" id="vitrin">
+    ${secici}
+    <p class="vitrin-ust">Son ${esc(sinavAdi(tur))} · ${tarihYaz(son.tarih)}</p>
+    <a class="vitrin-net" href="#/deneme/${esc(son.id)}" aria-label="Son ${esc(sinavAdi(tur))} denemesini aç">
+      <strong>${sayiYaz(son.net)}</strong><span>net</span> ${degisimYaz(fark)}
+    </a>
+    ${rekorSatiri || son.siralama ? `<p class="vitrin-rekor">${[rekorSatiri, son.siralama ? `Sıralama <b>${siralamaYaz(son)}</b>` : '']
+      .filter(Boolean).join(g.yeniRekor ? ' ' : ' · ')}</p>` : ''}
     ${grafik}
     ${yeniDugme}
   </section>`;
+}
+
+// Çizgi grafik: SVG çizgi + üstüne dokunulabilir HTML noktalar (her nokta bir denemeyi açar).
+// noktalar: [{deger, id, baslik, rekor}] (eskiden yeniye). tersine: küçük değer yukarıda (sıralama).
+// Değer etiketi yalnızca son noktada ve rekor noktasında yazar.
+function cizgiGrafik(noktalar, { sinif = '', etiket = '', tersine = false, yaz = sayiYaz } = {}) {
+  const degerler = noktalar.map((n) => n.deger);
+  const enAz = Math.min(...degerler);
+  const enCok = Math.max(...degerler);
+  const aralik = enCok - enAz;
+  const n = noktalar.length;
+  const konum = noktalar.map((p, i) => {
+    const x = n === 1 ? 50 : (i / (n - 1)) * 100;
+    let oran = aralik ? (p.deger - enAz) / aralik : 0.5; // 0 = en düşük, 1 = en yüksek
+    if (tersine) oran = 1 - oran;
+    const y = 88 - oran * 64; // üstte etikete, altta boşluğa yer kalsın
+    return { x, y };
+  });
+  const cizgi = konum.map((k) => `${k.x.toFixed(2)},${k.y.toFixed(2)}`).join(' ');
+  const noktaHtml = noktalar.map((p, i) => {
+    const { x, y } = konum[i];
+    const sonMu = i === n - 1;
+    // Rekor son noktaya çok yakınsa yalnızca halkayla işaretlenir; etiketler üst üste binmesin
+    const etiketli = sonMu || (p.rekor && 100 - x >= 28);
+    const hiza = x > 85 ? 'sag' : x < 15 ? 'sol' : '';
+    return `<a class="nokta${p.rekor ? ' rekor' : ''}${sonMu ? ' son' : ''}" href="#/deneme/${esc(p.id)}"
+        style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%" title="${esc(p.baslik)}" aria-label="${esc(p.baslik)}">${
+        etiketli ? `<span class="nokta-deger ${hiza}">${p.rekor ? '★ ' : ''}${yaz(p.deger)}</span>` : ''}</a>`;
+  }).join('');
+  return `<div class="grafik ${sinif}" role="group" aria-label="${esc(etiket)}">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <polygon class="alan-dolgu" points="0,100 ${cizgi} 100,100"/>
+      <polyline points="${cizgi}"/>
+    </svg>
+    ${noktaHtml}
+  </div>`;
+}
+
+// Yüzdelik dilim: 0,8 → "0,8"; 12,34 → "12,3"
+function yuzdeYaz(y) {
+  return y.toLocaleString('tr-TR', { maximumFractionDigits: y < 1 ? 2 : 1 });
+}
+
+// "12.345 / 150.000" veya yalnızca "12.345"
+function siralamaYaz(d) {
+  if (!d?.siralama) return '';
+  const s = d.siralama.toLocaleString('tr-TR');
+  return d.katilimci ? `${s} / ${d.katilimci.toLocaleString('tr-TR')}` : s;
 }
 
 // "↑ 2,5" / "↓ 1" / "= 0"; ok + yazı, yalnızca renge dayanmaz
@@ -198,6 +274,20 @@ function denemeFormu(mevcut) {
       <p class="soluk kucuk">Doğru ve yanlış sayısını yaz; boş kendiliğinden hesaplanır.</p>
       <div id="bolumler"></div>
       <div class="toplam-net" id="toplam"></div>
+      <fieldset class="siralama-alani">
+        <legend>Sıralama <span class="soluk">(isteğe bağlı)</span></legend>
+        <p class="soluk kucuk">Deneme sonucunda Türkiye geneli sıralaman yazıyorsa gir; gidişatta grafiği çıkar.</p>
+        <div class="iki-alan">
+          <label class="alan">Sıralaman
+            <input type="text" inputmode="numeric" name="siralama" maxlength="9" placeholder="Örn. 12345"
+              value="${mevcut?.siralama ?? ''}">
+          </label>
+          <label class="alan">Katılımcı sayısı
+            <input type="text" inputmode="numeric" name="katilimci" maxlength="9" placeholder="Örn. 150000"
+              value="${mevcut?.katilimci ?? ''}">
+          </label>
+        </div>
+      </fieldset>
       <p class="hata" id="formHata" hidden></p>
       <button class="buton birincil genis" type="submit">Kaydet</button>
     </form>
@@ -291,8 +381,19 @@ function denemeFormu(mevcut) {
     const bolumler = hesapla();
     const tarih = form.elements.tarih.value;
     let hata = '';
+    // Sıralama: boş bırakılabilir; noktalı/boşluklu yazılırsa ("12.345") ayraçlar atılır
+    const pozitifSayi = (ad) => {
+      const v = form.elements[ad].value.replace(/[\s.,]/g, '');
+      if (v === '') return null;
+      return /^\d+$/.test(v) && Number(v) > 0 ? Number(v) : NaN;
+    };
+    const siralama = pozitifSayi('siralama');
+    const katilimci = pozitifSayi('katilimci');
     if (!bolumler) hata = 'Kırmızı bölümleri düzelt.';
     else if (!tarih) hata = 'Tarih seç.';
+    else if (Number.isNaN(siralama) || Number.isNaN(katilimci)) hata = 'Sıralama ve katılımcı sayısı 0\'dan büyük tam sayı olmalı.';
+    else if (katilimci && !siralama) hata = 'Katılımcı sayısını yazdıysan sıralamanı da yaz.';
+    else if (siralama && katilimci && siralama > katilimci) hata = 'Sıralama, katılımcı sayısından büyük olamaz.';
     hataYeri.textContent = hata;
     hataYeri.hidden = !hata;
     if (hata) return;
@@ -303,6 +404,8 @@ function denemeFormu(mevcut) {
       tur,
       ad: form.elements.ad.value.trim(),
       bolumler,
+      siralama,
+      katilimci,
       olusturma: mevcut?.olusturma ?? Date.now(),
     };
     await db.kaydet('denemeler', kayit);
@@ -338,6 +441,7 @@ async function denemeDetay(id) {
     </div>
     ${d.ad ? `<h2 class="baslik">${esc(d.ad)}</h2>` : ''}
     <div class="buyuk-net"><strong>${sayiYaz(t.net)}</strong> net</div>
+    ${d.siralama ? `<p class="detay-siralama">Sıralama <b>${siralamaYaz(d)}</b>${d.katilimci ? ` <span class="soluk">· ilk %${yuzdeYaz(d.siralama / d.katilimci * 100)}</span>` : ''}</p>` : ''}
     <table class="tablo">
       <thead><tr><th>Bölüm</th><th>D</th><th>Y</th><th>B</th><th>Net</th></tr></thead>
       <tbody>
@@ -975,8 +1079,9 @@ async function gecmisSayfasi(turParam) {
     ana.innerHTML = ust + sekmeler + `<p class="bos">Bu türde henüz deneme yok.</p>`;
     return;
   }
+  const gidisatBolumu = gidisatCiz(gidisat(denemeler, tur), tur);
   if (!r.toplam.soru) {
-    ana.innerHTML = ust + sekmeler + `
+    ana.innerHTML = ust + sekmeler + gidisatBolumu + `
       <p class="bos">${r.denemeSayisi} deneme var ama hiçbirine soru fotoğrafı eklenmemiş.
       Denemelerine yanlış ve boş soruları ekledikçe burada konuların görünecek.</p>`;
     return;
@@ -994,7 +1099,8 @@ async function gecmisSayfasi(turParam) {
     tekrarBolumu = `<p class="soluk kucuk kutu">Şimdilik hiçbir konu birden fazla denemede çıkmadı.</p>`;
   }
 
-  ana.innerHTML = ust + sekmeler + `
+  ana.innerHTML = ust + sekmeler + gidisatBolumu + `
+    <h3 class="baslik">Konular</h3>
     <p>${r.denemeSayisi} deneme · fotoğrafı eklenen <b>${r.toplam.soru} soru</b> toplam
       <b>${sayiYaz(r.toplam.kayip)} net</b> götürdü.</p>
     ${r.sorusuOlan < r.denemeSayisi ? `<p class="soluk kucuk">${r.denemeSayisi - r.sorusuOlan} denemeye henüz soru eklenmedi; onlar hesaba girmedi.</p>` : ''}
@@ -1018,6 +1124,59 @@ async function gecmisSayfasi(turParam) {
       degerYazi: `${kayipYaz(h.kayip)} · ${h.soru} soru`,
     })))}</div>
   `;
+}
+
+// Geçmişin üstü: net grafiği, rekor / son / ortalama / en iyi sıralama, varsa sıralama grafiği
+const GECMIS_GRAFIK_SINIRI = 20;
+function gidisatCiz(g, tur) {
+  const ad = sinavAdi(tur);
+  const liste = g.liste.slice(-GECMIS_GRAFIK_SINIRI);
+  const baslik = (x) => `${tarihYaz(x.tarih)}${x.ad ? ` · ${x.ad}` : ''}`;
+  const netGrafigi = liste.length >= 2
+    ? cizgiGrafik(liste.map((x) => ({ deger: x.net, id: x.id, rekor: x === g.rekor, baslik: `${baslik(x)}: ${sayiYaz(x.net)} net` })),
+      { etiket: `${ad} netleri, eskiden yeniye` })
+      + `<div class="grafik-tarihler"><span>${tarihYaz(liste[0].tarih)}</span><span>${tarihYaz(liste[liste.length - 1].tarih)}</span></div>`
+    : `<p class="soluk kucuk">Grafik için en az iki ${esc(ad)} denemesi gerekiyor.</p>`;
+
+  const fark = g.onceki ? g.son.net - g.onceki.net : undefined;
+  const rakamlar = [
+    { ad: 'Rekor', deger: `${sayiYaz(g.rekor.net)}`, alt: g.yeniRekor ? '<span class="rozet kucuk-rozet">★ Yeni</span>' : tarihYaz(g.rekor.tarih), href: g.rekor.id },
+    { ad: 'Son', deger: sayiYaz(g.son.net), alt: degisimYaz(fark) || tarihYaz(g.son.tarih), href: g.son.id },
+    { ad: 'Ortalama', deger: sayiYaz(Math.round(g.ortalama * 100) / 100), alt: `${g.liste.length} deneme` },
+  ];
+  if (g.enIyiSiralama) {
+    rakamlar.push({ ad: 'En iyi sıralama', deger: g.enIyiSiralama.siralama.toLocaleString('tr-TR'),
+      alt: g.enIyiSiralama.katilimci ? `/ ${g.enIyiSiralama.katilimci.toLocaleString('tr-TR')}` : tarihYaz(g.enIyiSiralama.tarih),
+      href: g.enIyiSiralama.id });
+  }
+  const rakamHtml = `<div class="rakamlar">${rakamlar.map((k) => {
+    const ic = `<span class="rakam-ad">${k.ad}</span><strong>${k.deger}</strong><span class="rakam-alt">${k.alt}</span>`;
+    return k.href ? `<a class="rakam" href="#/deneme/${esc(k.href)}">${ic}</a>` : `<div class="rakam">${ic}</div>`;
+  }).join('')}</div>`;
+
+  let siralamaBolumu = '';
+  const sirali = g.sirali.slice(-GECMIS_GRAFIK_SINIRI);
+  if (sirali.length >= 2) {
+    siralamaBolumu = `
+      <h3 class="baslik">Sıralama</h3>
+      <div class="kutu">
+        <p class="soluk kucuk">Küçük sıralama daha iyi; bu yüzden yukarı çıkan çizgi iyileşme demek.</p>
+        ${cizgiGrafik(sirali.map((x) => ({ deger: x.siralama, id: x.id, rekor: x === g.enIyiSiralama,
+          baslik: `${baslik(x)}: ${siralamaYaz(x)}` })),
+          { tersine: true, etiket: `${ad} sıralamaları, eskiden yeniye`, yaz: (v) => v.toLocaleString('tr-TR') })}
+        <div class="grafik-tarihler"><span>${tarihYaz(sirali[0].tarih)}</span><span>${tarihYaz(sirali[sirali.length - 1].tarih)}</span></div>
+      </div>`;
+  } else if (g.sirali.length === 1) {
+    siralamaBolumu = `<p class="soluk kucuk">Sıralama grafiği için bir denemene daha sıralama gir.</p>`;
+  }
+
+  return `
+    <h3 class="baslik baslik-ilk">Net gidişatı</h3>
+    <div class="kutu">
+      ${netGrafigi}
+    </div>
+    ${rakamHtml}
+    ${siralamaBolumu}`;
 }
 
 // ---- Ayarlar ----
