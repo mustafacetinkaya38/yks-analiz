@@ -32,12 +32,37 @@ function sinavAdi(tur) {
   return SINAVLAR[tur]?.ad ?? tur;
 }
 
+// ---- Üst çubuk ve alt menü ----
+
+// Sayfa başlığını ve (varsa) geri düğmesini üst çubuğa yazar. sag: sağ köşedeki bağlantı.
+function ustCubuk(baslik, geri = null, sag = null) {
+  document.getElementById('ustBaslik').textContent = baslik;
+  const geriDugme = document.getElementById('ustGeri');
+  geriDugme.hidden = !geri;
+  if (geri) geriDugme.href = geri;
+  const sagYer = document.getElementById('ustSag');
+  sagYer.innerHTML = sag ? `<a href="${esc(sag.href)}">${esc(sag.yazi)}</a>` : '';
+  document.title = baslik === 'YKS Analiz' ? baslik : `${baslik} · YKS Analiz`;
+}
+
+const SEKMELER = { '': 'denemeler', yeni: 'denemeler', deneme: 'denemeler', duzenle: 'denemeler',
+  soru: 'denemeler', rapor: 'denemeler', gecmis: 'gecmis', ayarlar: 'ayarlar' };
+
+function sekmeSec(sayfa) {
+  document.querySelectorAll('.alt-menu a').forEach((a) => {
+    if (a.dataset.sekme === SEKMELER[sayfa]) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
+}
+
 // ---- Sayfa yönlendirme (#/..., #/yeni, #/deneme/ID ...) ----
 
 async function yonlendir() {
   const [sayfa, id] = location.hash.replace(/^#\/?/, '').split('/');
   window.scrollTo(0, 0);
   urlleriBirak();
+  sekmeSec(sayfa);
+  ustCubuk('YKS Analiz');
   try {
     switch (sayfa) {
       case '':
@@ -72,30 +97,49 @@ async function anaSayfa() {
     (a, b) => b.tarih.localeCompare(a.tarih) || b.olusturma - a.olusturma
   );
 
+  // Aynı türdeki bir önceki denemeye göre net değişimi (liste yeniden eskiye sıralı)
+  const degisim = new Map();
+  for (let i = 0; i < denemeler.length; i++) {
+    const onceki = denemeler.slice(i + 1).find((x) => x.tur === denemeler[i].tur);
+    if (onceki) degisim.set(denemeler[i].id, toplamlar(denemeler[i]).net - toplamlar(onceki).net);
+  }
+
   const liste = denemeler.map((d) => {
     const t = toplamlar(d);
     const ozet = d.bolumler
-      .map((b) => `${esc(b.kisa ?? b.ad)} ${sayiYaz(netHesapla(b.d, b.y))}`)
-      .join(' · ');
+      .map((b) => `<span>${esc(b.kisa ?? b.ad)} <b>${sayiYaz(netHesapla(b.d, b.y))}</b></span>`)
+      .join('');
     return `
-      <a class="kart" href="#/deneme/${esc(d.id)}">
+      <a class="kart deneme-kart" href="#/deneme/${esc(d.id)}">
         <div class="kart-ust">
           <span class="etiket tur-${esc(d.tur)}">${esc(sinavAdi(d.tur))}</span>
-          <span class="soluk">${tarihYaz(d.tarih)}</span>
+          <span class="soluk kucuk">${tarihYaz(d.tarih)}</span>
         </div>
         ${d.ad ? `<div class="kart-ad">${esc(d.ad)}</div>` : ''}
-        <div class="kart-net"><strong>${sayiYaz(t.net)}</strong> net</div>
-        <div class="soluk kucuk">${ozet}</div>
+        <div class="kart-net"><strong>${sayiYaz(t.net)}</strong> net ${degisimYaz(degisim.get(d.id))}</div>
+        ${d.bolumler.length > 1 ? `<div class="bolum-netleri">${ozet}</div>` : ''}
       </a>`;
   }).join('');
 
+  ustCubuk('YKS Analiz');
   ana.innerHTML = `
     <a class="buton birincil genis" href="#/yeni">+ Yeni deneme</a>
-    ${denemeler.length ? `<a class="buton genis gecmis-dugme" href="#/gecmis">Geçmiş ve tekrar eden hatalar</a>` : ''}
     ${denemeler.length
       ? `<h2 class="baslik">Denemelerin</h2>${liste}`
-      : `<p class="bos">Henüz deneme yok. İlk denemeni ekleyerek başla.</p>`}
+      : `<div class="bos-durum">
+          <p><strong>Henüz deneme yok.</strong></p>
+          <p class="soluk">Bir deneme çözdükten sonra sonuçlarını gir, yanlış ve boş sorularının fotoğrafını ekle.
+          Uygulama hangi konuların sana en çok net kaybettirdiğini gösterecek.</p>
+        </div>`}
   `;
+}
+
+// "↑ 2,5" / "↓ 1" / "= 0"; ok + yazı, yalnızca renge dayanmaz
+function degisimYaz(fark) {
+  if (fark === undefined) return '';
+  if (Math.abs(fark) < 0.001) return `<span class="degisim ayni" title="Önceki denemeyle aynı">= öncekiyle aynı</span>`;
+  const artis = fark > 0;
+  return `<span class="degisim ${artis ? 'artis' : 'dusus'}" title="Aynı türdeki önceki denemeye göre">${artis ? '↑' : '↓'} ${sayiYaz(Math.abs(fark))}</span>`;
 }
 
 // ---- Deneme formu (yeni ve düzenleme) ----
@@ -103,9 +147,8 @@ async function anaSayfa() {
 function denemeFormu(mevcut) {
   let tur = mevcut?.tur ?? 'TYT';
 
+  ustCubuk(mevcut ? 'Denemeyi düzenle' : 'Yeni deneme', mevcut ? `#/deneme/${mevcut.id}` : '#/');
   ana.innerHTML = `
-    <a class="geri" href="${mevcut ? `#/deneme/${esc(mevcut.id)}` : '#/'}">← Geri</a>
-    <h2 class="baslik">${mevcut ? 'Denemeyi düzenle' : 'Yeni deneme'}</h2>
     <form id="form" novalidate>
       <div class="segment" role="radiogroup" aria-label="Sınav türü">
         ${Object.entries(SINAVLAR).map(([k, s]) => `
@@ -244,9 +287,8 @@ async function denemeDuzenle(id) {
 // ---- Deneme detayı ----
 
 function bulunamadi() {
-  ana.innerHTML = `
-    <a class="geri" href="#/">← Denemeler</a>
-    <p class="bos">Bu deneme bulunamadı. Silinmiş olabilir.</p>`;
+  ustCubuk('Bulunamadı', '#/');
+  ana.innerHTML = `<p class="bos">Bu deneme bulunamadı. Silinmiş olabilir.</p>`;
 }
 
 async function denemeDetay(id) {
@@ -254,8 +296,8 @@ async function denemeDetay(id) {
   if (!d) return bulunamadi();
   const t = toplamlar(d);
 
+  ustCubuk('Deneme', '#/', { href: `#/duzenle/${d.id}`, yazi: 'Düzenle' });
   ana.innerHTML = `
-    <a class="geri" href="#/">← Denemeler</a>
     <div class="kart-ust">
       <span class="etiket tur-${esc(d.tur)}">${esc(sinavAdi(d.tur))}</span>
       <span class="soluk">${tarihYaz(d.tarih)}</span>
@@ -297,8 +339,7 @@ async function denemeDetay(id) {
     </section>
 
     <div class="satir">
-      <a class="buton" href="#/duzenle/${esc(d.id)}">Düzenle</a>
-      <button class="buton tehlike" id="sil" type="button">Sil</button>
+      <button class="buton tehlike" id="sil" type="button">Denemeyi sil</button>
     </div>
   `;
 
@@ -508,7 +549,8 @@ async function soruSayfasi(id) {
   const soru = await db.getir('sorular', id);
   const deneme = soru && (await db.getir('denemeler', soru.denemeId));
   if (!soru || !deneme) {
-    ana.innerHTML = `<a class="geri" href="#/">← Denemeler</a><p class="bos">Bu soru bulunamadı. Silinmiş olabilir.</p>`;
+    ustCubuk('Bulunamadı', '#/');
+    ana.innerHTML = `<p class="bos">Bu soru bulunamadı. Silinmiş olabilir.</p>`;
     return;
   }
   const kardesler = await db.denemeninSorulari(deneme.id);
@@ -517,11 +559,8 @@ async function soruSayfasi(id) {
   const sonraki = kardesler[sira + 1];
   const tur = deneme.tur;
 
+  ustCubuk(`Soru ${sira + 1} / ${kardesler.length}`, `#/deneme/${deneme.id}`);
   ana.innerHTML = `
-    <div class="kart-ust">
-      <a class="geri" href="#/deneme/${esc(deneme.id)}">← Deneme</a>
-      <span class="soluk kucuk">Soru ${sira + 1} / ${kardesler.length}</span>
-    </div>
     <button type="button" class="soru-buyuk" id="buyut" aria-label="Fotoğrafı büyüt">
       <img src="${fotoUrl(soru.foto)}" alt="Soru ${sira + 1}">
     </button>
@@ -777,13 +816,13 @@ async function raporSayfasi(id) {
   const r = denemeRaporu(sorular);
   const sirasi = new Map(sorular.map((s, i) => [s.id, i + 1]));
 
+  ustCubuk('Deneme raporu', `#/deneme/${deneme.id}`);
   const ust = `
-    <a class="geri" href="#/deneme/${esc(deneme.id)}">← Deneme</a>
     <div class="kart-ust">
       <span class="etiket tur-${esc(deneme.tur)}">${esc(sinavAdi(deneme.tur))}</span>
       <span class="soluk">${tarihYaz(deneme.tarih)}</span>
     </div>
-    <h2 class="baslik">Deneme raporu${deneme.ad ? ` · ${esc(deneme.ad)}` : ''}</h2>`;
+    ${deneme.ad ? `<h2 class="baslik">${esc(deneme.ad)}</h2>` : ''}`;
 
   if (!sorular.length) {
     ana.innerHTML = ust + `<p class="bos">Bu denemeye henüz soru fotoğrafı eklenmedi.</p>`;
@@ -826,7 +865,8 @@ async function raporSayfasi(id) {
 
 async function gecmisSayfasi(turParam) {
   const denemeler = await db.hepsi('denemeler');
-  const ust = `<a class="geri" href="#/">← Denemeler</a><h2 class="baslik">Geçmiş</h2>`;
+  ustCubuk('Geçmiş');
+  const ust = '';
   if (!denemeler.length) {
     ana.innerHTML = ust + `<p class="bos">Henüz deneme yok.</p>`;
     return;
@@ -898,10 +938,8 @@ async function ayarlarSayfasi() {
   const anahtar = (await db.ayarGetir('geminiAnahtar')) ?? '';
   const model = (await db.ayarGetir('geminiModel')) ?? VARSAYILAN_MODEL;
 
+  ustCubuk('Ayarlar');
   ana.innerHTML = `
-    <a class="geri" href="#/">← Denemeler</a>
-    <h2 class="baslik">Ayarlar</h2>
-
     <section class="kutu">
       <h3>Gemini (AI analizi)</h3>
       <ol class="adimlar kucuk">

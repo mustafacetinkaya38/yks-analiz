@@ -4,7 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>YKS Analiz</title>
-  <meta name="theme-color" content="#1f4fd1">
+  <meta name="theme-color" content="#1f4fd1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#141821" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
@@ -14,10 +16,27 @@
 </head>
 <body>
   <header class="ust">
-    <a class="marka" href="#/">YKS Analiz</a>
-    <a class="ayarlar-link" href="#/ayarlar" aria-label="Ayarlar">⚙︎</a>
+    <a class="ust-geri" id="ustGeri" href="#/" aria-label="Geri" hidden>
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </a>
+    <h1 id="ustBaslik">YKS Analiz</h1>
+    <span class="ust-sag" id="ustSag"></span>
   </header>
   <main id="ana"><p class="bos">Yükleniyor…</p></main>
+  <nav class="alt-menu" aria-label="Ana menü">
+    <a href="#/" data-sekme="denemeler">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5M9 10h6M9 14h6M9 18h3"/></svg>
+      <span>Denemeler</span>
+    </a>
+    <a href="#/gecmis" data-sekme="gecmis">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V6M17 16v-8"/></svg>
+      <span>Geçmiş</span>
+    </a>
+    <a href="#/ayarlar" data-sekme="ayarlar">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg>
+      <span>Ayarlar</span>
+    </a>
+  </nav>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>
