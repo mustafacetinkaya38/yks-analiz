@@ -1,5 +1,6 @@
 import { SINAVLAR, netHesapla, sayiYaz, toplamlar } from './sinavlar.js';
 import * as db from './db.js';
+import { fotoKucult } from './foto.js';
 
 const ana = document.getElementById('ana');
 const VARSAYILAN_MODEL = 'gemini-2.5-flash';
@@ -34,6 +35,7 @@ function sinavAdi(tur) {
 async function yonlendir() {
   const [sayfa, id] = location.hash.replace(/^#\/?/, '').split('/');
   window.scrollTo(0, 0);
+  urlleriBirak();
   try {
     switch (sayfa) {
       case '':
@@ -264,8 +266,21 @@ async function denemeDetay(id) {
     </table>
 
     <section class="kutu">
-      <h3>Yanlış ve boş sorular</h3>
-      <p class="soluk">Soru fotoğrafı ekleme ve AI ile konu analizi bir sonraki adımda gelecek.</p>
+      <div class="kutu-ust">
+        <h3>Yanlış ve boş sorular</h3>
+        <span class="soluk kucuk" id="soruSayac"></span>
+      </div>
+      <p class="soluk kucuk">Her fotoğraf bir soru. Fotoğrafta yalnızca o soru görünsün.</p>
+      <div class="satir">
+        <label class="buton birincil">Fotoğraf çek
+          <input type="file" id="kamera" accept="image/*" capture="environment" hidden>
+        </label>
+        <label class="buton">Galeriden seç
+          <input type="file" id="galeri" accept="image/*" multiple hidden>
+        </label>
+      </div>
+      <p class="kucuk" id="fotoDurum" hidden></p>
+      <div class="soru-izgara" id="sorular"></div>
     </section>
 
     <div class="satir">
@@ -279,6 +294,127 @@ async function denemeDetay(id) {
     await db.denemeSil(d.id);
     location.hash = '#/';
   });
+
+  await soruBolumu(d, t);
+}
+
+// ---- Yanlış/boş soru fotoğrafları ----
+
+// Fotoğrafları göstermek için açılan geçici adresler; sayfa değişince bırakılır.
+let acikUrller = [];
+function fotoUrl(blob) {
+  const u = URL.createObjectURL(blob);
+  acikUrller.push(u);
+  return u;
+}
+function urlleriBirak() {
+  acikUrller.forEach((u) => URL.revokeObjectURL(u));
+  acikUrller = [];
+}
+
+async function soruBolumu(deneme, t) {
+  const kutu = document.getElementById('sorular');
+  const durumYazi = document.getElementById('fotoDurum');
+  let sorular = await db.denemeninSorulari(deneme.id);
+
+  function sayaciYaz() {
+    const y = sorular.filter((s) => s.durum === 'yanlis').length;
+    const b = sorular.length - y;
+    document.getElementById('soruSayac').textContent = `Yanlış ${y}/${t.y} · Boş ${b}/${t.b}`;
+  }
+
+  function soruKarti(s, sira) {
+    return `
+      <div class="soru-kart" data-id="${esc(s.id)}">
+        <button type="button" class="soru-foto" data-buyut aria-label="Soru ${sira}, büyüt">
+          <img src="${fotoUrl(s.foto)}" alt="Soru ${sira}" loading="lazy">
+        </button>
+        <div class="soru-alt">
+          <div class="mini-segment">
+            <button type="button" data-durum="yanlis" aria-pressed="${s.durum === 'yanlis'}">Yanlış</button>
+            <button type="button" data-durum="bos" aria-pressed="${s.durum === 'bos'}">Boş</button>
+          </div>
+          <button type="button" class="sil-dugme" data-sil aria-label="Soru ${sira}, sil">Sil</button>
+        </div>
+      </div>`;
+  }
+
+  function ciz() {
+    urlleriBirak();
+    kutu.innerHTML = sorular.map((s, i) => soruKarti(s, i + 1)).join('');
+    sayaciYaz();
+  }
+
+  async function fotoEkle(dosyalar) {
+    const resimler = [...dosyalar].filter((f) => f.type.startsWith('image/') || f.type === '');
+    if (!resimler.length) return;
+    const baslangic = Date.now();
+    durumYazi.className = 'kucuk soluk';
+    durumYazi.hidden = false;
+    try {
+      for (let i = 0; i < resimler.length; i++) {
+        durumYazi.textContent = `Fotoğraf hazırlanıyor (${i + 1}/${resimler.length})…`;
+        const soru = {
+          id: db.yeniId(),
+          denemeId: deneme.id,
+          foto: await fotoKucult(resimler[i]),
+          durum: 'yanlis',
+          olusturma: baslangic + i,
+        };
+        await db.kaydet('sorular', soru);
+        sorular.push(soru);
+      }
+      durumYazi.hidden = true;
+    } catch (e) {
+      console.error(e);
+      durumYazi.className = 'kucuk hata';
+      durumYazi.textContent = `Fotoğraf eklenemedi: ${e.message}`;
+    }
+    ciz();
+  }
+
+  for (const id of ['kamera', 'galeri']) {
+    document.getElementById(id).addEventListener('change', async (e) => {
+      const dosyalar = [...e.target.files];
+      e.target.value = '';
+      await fotoEkle(dosyalar);
+    });
+  }
+
+  kutu.addEventListener('click', async (e) => {
+    const kart = e.target.closest('.soru-kart');
+    if (!kart) return;
+    const soru = sorular.find((s) => s.id === kart.dataset.id);
+
+    const durumDugme = e.target.closest('[data-durum]');
+    if (durumDugme) {
+      soru.durum = durumDugme.dataset.durum;
+      await db.kaydet('sorular', soru);
+      kart.querySelectorAll('[data-durum]').forEach((b) =>
+        b.setAttribute('aria-pressed', String(b === durumDugme))
+      );
+      sayaciYaz();
+    } else if (e.target.closest('[data-sil]')) {
+      if (!confirm('Bu soru silinsin mi?')) return;
+      await db.soruSil(soru.id);
+      sorular = sorular.filter((s) => s !== soru);
+      ciz();
+    } else if (e.target.closest('[data-buyut]')) {
+      fotoBuyut(kart.querySelector('img').src);
+    }
+  });
+
+  ciz();
+}
+
+function fotoBuyut(src) {
+  const pencere = document.createElement('dialog');
+  pencere.className = 'buyuk-foto';
+  pencere.innerHTML = `<img src="${src}" alt="Soru fotoğrafı"><button type="button" class="buton">Kapat</button>`;
+  pencere.addEventListener('click', () => pencere.close());
+  pencere.addEventListener('close', () => pencere.remove());
+  document.body.append(pencere);
+  pencere.showModal();
 }
 
 // ---- Ayarlar ----

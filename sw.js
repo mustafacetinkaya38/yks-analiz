@@ -1,6 +1,6 @@
 // Uygulamayı internet yokken de açılabilir yapar.
 // Önce internetten en yeni sürümü dener, olmazsa kayıtlı kopyayı verir.
-const ONBELLEK = 'yks-analiz-v1';
+const ONBELLEK = 'yks-analiz-v2';
 const DOSYALAR = [
   './',
   'index.html',
@@ -8,6 +8,7 @@ const DOSYALAR = [
   'js/app.js',
   'js/db.js',
   'js/sinavlar.js',
+  'js/foto.js',
   'manifest.webmanifest',
   'icons/icon-192.png',
   'icons/icon-512.png',

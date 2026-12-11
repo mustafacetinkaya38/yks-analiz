@@ -15,13 +15,14 @@ Kapatmak için açılan siyah pencereyi kapat.
 - `js/app.js`: ekranlar (deneme listesi, deneme formu, detay, ayarlar)
 - `js/sinavlar.js`: sınav türleri, bölümler, soru sayıları ve net hesabı
 - `js/db.js`: cihazdaki veritabanı ve yedek
+- `js/foto.js`: fotoğrafları saklamadan önce küçültme
 - `sw.js`, `manifest.webmanifest`, `icons/`: ana ekrana ekleme ve çevrimdışı çalışma
 
 ## Yapılanlar
 
 - [x] 1. Deneme girişi: tarih, tür (TYT / AYT sayısal / YDT), bölüm bölüm D-Y-B, otomatik net
 - [x] Ayarlar: Gemini anahtarı ve modeli, JSON yedek al / geri yükle
-- [ ] 2. Yanlış/boş soru fotoğrafı (kamera, galeri, çoklu)
+- [x] 2. Yanlış/boş soru fotoğrafı: kamera, galeri (çoklu), yanlış/boş seçimi, büyütme, silme
 - [ ] 3. AI analizi (ders, konu, alt konu, ipucu; elle düzeltme)
 - [ ] 4. Hata türü
 - [ ] 5. Deneme raporu (en çok net götüren 3 konu)

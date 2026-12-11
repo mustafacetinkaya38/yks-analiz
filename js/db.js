@@ -1,6 +1,7 @@
 // Cihazdaki veritabanı (IndexedDB). Sunucu yok; her şey bu tarayıcıda saklanır.
 //  denemeler: { id, tarih, tur, ad, bolumler: [{ ad, soru, d, y, b }], olusturma }
-//  sorular:   yanlış/boş soru fotoğrafları ve analizleri (sonraki adımda)
+//  sorular:   { id, denemeId, foto: Blob, durum: 'yanlis' | 'bos', olusturma }
+//             (AI analizi ve hata türü sonraki adımlarda eklenecek)
 //  ayarlar:   anahtar → değer (Gemini anahtarı, model)
 
 const DB_ADI = 'yks-analiz';
@@ -81,6 +82,17 @@ export async function denemeSil(id) {
   const istek = sorular.index('denemeId').getAllKeys(id);
   istek.onsuccess = () => istek.result.forEach((k) => sorular.delete(k));
   return bitince(tx);
+}
+
+// Bir denemenin soruları, eklenme sırasıyla
+export async function denemeninSorulari(denemeId) {
+  const depoS = await depo('sorular');
+  const sorular = await bekle(depoS.index('denemeId').getAll(denemeId));
+  return sorular.sort((a, b) => a.olusturma - b.olusturma);
+}
+
+export async function soruSil(id) {
+  return bekle((await depo('sorular', 'readwrite')).delete(id));
 }
 
 export async function ayarGetir(anahtar) {
