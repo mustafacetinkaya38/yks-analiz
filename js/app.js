@@ -42,6 +42,8 @@ function ustCubuk(baslik, geri = null, sag = null) {
   if (geri) geriDugme.href = geri;
   const sagYer = document.getElementById('ustSag');
   sagYer.innerHTML = sag ? `<a href="${esc(sag.href)}">${esc(sag.yazi)}</a>` : '';
+  // Ana sekmelerde (geri düğmesi yokken) büyük, sola yaslı başlık
+  document.querySelector('.ust').classList.toggle('buyuk', !geri && !sag);
   document.title = baslik === 'YKS Analiz' ? baslik : `${baslik} · YKS Analiz`;
 }
 
@@ -123,15 +125,47 @@ async function anaSayfa() {
 
   ustCubuk('YKS Analiz');
   ana.innerHTML = `
-    <a class="buton birincil genis" href="#/yeni">+ Yeni deneme</a>
-    ${denemeler.length
-      ? `<h2 class="baslik">Denemelerin</h2>${liste}`
-      : `<div class="bos-durum">
-          <p><strong>Henüz deneme yok.</strong></p>
-          <p class="soluk">Bir deneme çözdükten sonra sonuçlarını gir, yanlış ve boş sorularının fotoğrafını ekle.
-          Uygulama hangi konuların sana en çok net kaybettirdiğini gösterecek.</p>
-        </div>`}
+    ${vitrin(denemeler, degisim)}
+    ${denemeler.length ? `<h2 class="baslik">Denemelerin</h2>${liste}` : ''}
   `;
+}
+
+// Ana sayfanın üstü: son denemenin neti ve aynı türdeki son denemelerin gidişatı
+const GRAFIK_SINIRI = 10;
+function vitrin(denemeler, degisim) {
+  const yeniDugme = `<a class="buton birincil genis" href="#/yeni">+ Yeni deneme</a>`;
+  if (!denemeler.length) {
+    return `<section class="vitrin">
+      <p class="vitrin-ust">Hoş geldin.</p>
+      <p>Bir deneme çözdükten sonra sonuçlarını gir, yanlış ve boş sorularının fotoğrafını ekle.
+      Hangi konuların sana en çok net kaybettirdiğini burada göreceksin.</p>
+      ${yeniDugme}
+    </section>`;
+  }
+  const son = denemeler[0];
+  const ayniTur = denemeler.filter((d) => d.tur === son.tur).slice(0, GRAFIK_SINIRI).reverse();
+  const netler = ayniTur.map((d) => toplamlar(d).net);
+  let grafik = '';
+  if (netler.length >= 2) {
+    const enAz = Math.min(...netler);
+    const enCok = Math.max(...netler);
+    const aralik = enCok - enAz || 1;
+    const noktalar = netler.map((n, i) =>
+      `${((i / (netler.length - 1)) * 100).toFixed(2)},${(36 - ((n - enAz) / aralik) * 32).toFixed(2)}`);
+    grafik = `
+      <svg class="cizgi-grafik" viewBox="0 0 100 40" preserveAspectRatio="none" role="img"
+        aria-label="Son ${netler.length} ${esc(sinavAdi(son.tur))} denemesinin netleri: ${netler.map(sayiYaz).join(', ')}">
+        <polygon class="alan-dolgu" points="0,40 ${noktalar.join(' ')} 100,40"/>
+        <polyline points="${noktalar.join(' ')}"/>
+      </svg>
+      <p class="grafik-not">Son ${netler.length} ${esc(sinavAdi(son.tur))} denemesi · en düşük ${sayiYaz(enAz)}, en yüksek ${sayiYaz(enCok)}</p>`;
+  }
+  return `<section class="vitrin">
+    <p class="vitrin-ust">Son deneme · ${esc(sinavAdi(son.tur))} · ${tarihYaz(son.tarih)}</p>
+    <div class="vitrin-net"><strong>${sayiYaz(toplamlar(son).net)}</strong><span>net</span> ${degisimYaz(degisim.get(son.id))}</div>
+    ${grafik}
+    ${yeniDugme}
+  </section>`;
 }
 
 // "↑ 2,5" / "↓ 1" / "= 0"; ok + yazı, yalnızca renge dayanmaz
@@ -934,7 +968,7 @@ async function gecmisSayfasi(turParam) {
   const sekmeler = `
     <nav class="segment" aria-label="Sınav türü">
       ${Object.entries(SINAVLAR).map(([k, s]) => `
-        <a href="#/gecmis/${k}" ${k === tur ? 'aria-current="page"' : ''}>${s.ad}${sayilar[k] ? ` (${sayilar[k]})` : ''}</a>`).join('')}
+        <a href="#/gecmis/${k}" ${k === tur ? 'aria-current="page"' : ''} title="${s.ad}">${k}${sayilar[k] ? ` (${sayilar[k]})` : ''}</a>`).join('')}
     </nav>`;
 
   if (!r.denemeSayisi) {

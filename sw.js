@@ -1,6 +1,6 @@
 // Uygulamayı internet yokken de açılabilir yapar.
 // Önce internetten en yeni sürümü dener, olmazsa kayıtlı kopyayı verir.
-const ONBELLEK = 'yks-analiz-v6';
+const ONBELLEK = 'yks-analiz-v7';
 const DOSYALAR = [
   './',
   'index.html',
@@ -15,6 +15,10 @@ const DOSYALAR = [
   'manifest.webmanifest',
   'icons/icon-192.png',
   'icons/icon-512.png',
+  'fonts/inter-latin.woff2',
+  'fonts/inter-latin-ext.woff2',
+  'fonts/intertight-latin.woff2',
+  'fonts/intertight-latin-ext.woff2',
 ];
 
 self.addEventListener('install', (e) => {
