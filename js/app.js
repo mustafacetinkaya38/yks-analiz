@@ -3,7 +3,7 @@ import * as db from './db.js';
 import { fotoKucult } from './foto.js';
 import { dersler, dersBul } from './konular.js';
 import { AiHatasi, VARSAYILAN_MODEL, soruyuAnalizEt, modelleriGetir } from './ai.js';
-import { denemeRaporu, tekrarOnerisi } from './rapor.js';
+import { denemeRaporu, gecmisRaporu, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
 
 const ana = document.getElementById('ana');
 
@@ -52,6 +52,8 @@ async function yonlendir() {
         return await soruSayfasi(id);
       case 'rapor':
         return await raporSayfasi(id);
+      case 'gecmis':
+        return await gecmisSayfasi(id);
       case 'ayarlar':
         return await ayarlarSayfasi();
       default:
@@ -89,6 +91,7 @@ async function anaSayfa() {
 
   ana.innerHTML = `
     <a class="buton birincil genis" href="#/yeni">+ Yeni deneme</a>
+    ${denemeler.length ? `<a class="buton genis gecmis-dugme" href="#/gecmis">Geçmiş ve tekrar eden hatalar</a>` : ''}
     ${denemeler.length
       ? `<h2 class="baslik">Denemelerin</h2>${liste}`
       : `<p class="bos">Henüz deneme yok. İlk denemeni ekleyerek başla.</p>`}
@@ -551,7 +554,7 @@ async function soruSayfasi(id) {
         <input type="text" id="altKonu" maxlength="80" value="${esc(soru.altKonu)}">
       </label>
       <div class="ipucu" id="ipucu" ${soru.ipucu ? '' : 'hidden'}>
-        <strong>İpucu</strong><p>${esc(soru.ipucu)}</p>
+        <strong>AI ipucu</strong> <span class="soluk kucuk">· yanlış olabilir</span><p>${esc(soru.ipucu)}</p>
       </div>
       <p class="kucuk soluk" id="analizBilgi"></p>
       <button type="button" class="buton" id="analizEt"></button>
@@ -731,6 +734,41 @@ function cubuklar(satirlar) {
     </div>`).join('')}</div>`;
 }
 
+// Bir konunun kartı (deneme raporu ve geçmiş ortak kullanır)
+const MINI_FOTO_SINIRI = 8;
+function konuKarti(g, sira, { altSatir, ekSatir = '', soruAdi = () => 'Soru' }) {
+  const hataSayilari = {};
+  g.sorular.forEach((s) => s.hataTuru && (hataSayilari[s.hataTuru] = (hataSayilari[s.hataTuru] ?? 0) + 1));
+  const nedenler = HATA_TURLERI.filter((h) => hataSayilari[h.kod])
+    .map((h) => `${h.ad} (${hataSayilari[h.kod]})`).join(', ');
+  // En yeni sorular önce
+  const fotolar = [...g.sorular].reverse();
+  const fazla = fotolar.length - MINI_FOTO_SINIRI;
+  return `
+    <div class="kutu rapor-kart">
+      <div class="kart-ust">
+        <span class="ilk-uc-ad"><span class="sira">${sira}</span> <strong>${esc(g.konu)}</strong></span>
+        <span class="kayip">${kayipYaz(g.kayip)}</span>
+      </div>
+      <p class="soluk kucuk">${altSatir}</p>
+      ${ekSatir}
+      ${g.altKonular.length ? `<p class="kucuk"><b>Alt konular:</b> ${g.altKonular.map(esc).join(', ')}</p>` : ''}
+      ${nedenler ? `<p class="kucuk"><b>Neden kaçtı:</b> ${nedenler}</p>` : ''}
+      <div class="oneri"><strong>Tekrar önerisi</strong><p>${esc(tekrarOnerisi(g))}</p></div>
+      ${g.ipuclari.length ? `
+        <details class="kucuk"><summary>AI ipuçları (${g.ipuclari.length}) <span class="soluk">· yanlış olabilir</span></summary>
+          <ul>${g.ipuclari.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
+        </details>` : ''}
+      <div class="mini-sorular">
+        ${fotolar.slice(0, MINI_FOTO_SINIRI).map((s) => `
+          <a href="#/soru/${esc(s.id)}" aria-label="${soruAdi(s)}">
+            <img src="${fotoUrl(s.foto)}" alt="${soruAdi(s)}" loading="lazy">
+          </a>`).join('')}
+        ${fazla > 0 ? `<span class="mini-fazla">+${fazla}</span>` : ''}
+      </div>
+    </div>`;
+}
+
 async function raporSayfasi(id) {
   const deneme = await db.getir('denemeler', id);
   if (!deneme) return bulunamadi();
@@ -753,33 +791,10 @@ async function raporSayfasi(id) {
   }
 
   const eksikFoto = t.y + t.b - sorular.length;
-  const enCokKartlari = r.enCok.map((g, i) => {
-    const hataSayilari = {};
-    g.sorular.forEach((s) => s.hataTuru && (hataSayilari[s.hataTuru] = (hataSayilari[s.hataTuru] ?? 0) + 1));
-    const nedenler = HATA_TURLERI.filter((h) => hataSayilari[h.kod])
-      .map((h) => `${h.ad} (${hataSayilari[h.kod]})`).join(', ');
-    return `
-      <div class="kutu rapor-kart">
-        <div class="kart-ust">
-          <span class="ilk-uc-ad"><span class="sira">${i + 1}</span> <strong>${esc(g.konu)}</strong></span>
-          <span class="kayip">${kayipYaz(g.kayip)}</span>
-        </div>
-        <p class="soluk kucuk">${esc(g.ders)} · ${yanlisBosYaz(g)}</p>
-        ${g.altKonular.length ? `<p class="kucuk"><b>Alt konular:</b> ${g.altKonular.map(esc).join(', ')}</p>` : ''}
-        ${nedenler ? `<p class="kucuk"><b>Neden kaçtı:</b> ${nedenler}</p>` : ''}
-        <div class="oneri"><strong>Tekrar önerisi</strong><p>${esc(tekrarOnerisi(g))}</p></div>
-        ${g.ipuclari.length ? `
-          <details class="kucuk"><summary>AI ipuçları (${g.ipuclari.length})</summary>
-            <ul>${g.ipuclari.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>
-          </details>` : ''}
-        <div class="mini-sorular">
-          ${g.sorular.map((s) => `
-            <a href="#/soru/${esc(s.id)}" aria-label="Soru ${sirasi.get(s.id)}">
-              <img src="${fotoUrl(s.foto)}" alt="Soru ${sirasi.get(s.id)}" loading="lazy">
-            </a>`).join('')}
-        </div>
-      </div>`;
-  }).join('');
+  const enCokKartlari = r.enCok.map((g, i) => konuKarti(g, i + 1, {
+    altSatir: `${esc(g.ders)} · ${yanlisBosYaz(g)}`,
+    soruAdi: (s) => `Soru ${sirasi.get(s.id)}`,
+  })).join('');
 
   ana.innerHTML = ust + `
     <p>Fotoğrafı eklenen <b>${sorular.length} soru</b> toplam <b>${sayiYaz(r.toplam.kayip)} net</b> götürdü.</p>
@@ -799,6 +814,76 @@ async function raporSayfasi(id) {
       })))}</div>` : ''}
 
     <h3 class="baslik">Hata türlerine göre net kaybı</h3>
+    <div class="kutu">${cubuklar(r.hataTurleri.map((h) => ({
+      etiket: h.kod ? esc(hataTuruAdi(h.kod)) : '<span class="soluk">İşaretlenmemiş</span>',
+      deger: h.kayip,
+      degerYazi: `${kayipYaz(h.kayip)} · ${h.soru} soru`,
+    })))}</div>
+  `;
+}
+
+// ---- Geçmiş: bütün denemelerde konulara göre kayıp ve tekrar eden hatalar ----
+
+async function gecmisSayfasi(turParam) {
+  const denemeler = await db.hepsi('denemeler');
+  const ust = `<a class="geri" href="#/">← Denemeler</a><h2 class="baslik">Geçmiş</h2>`;
+  if (!denemeler.length) {
+    ana.innerHTML = ust + `<p class="bos">Henüz deneme yok.</p>`;
+    return;
+  }
+  const enYeni = [...denemeler].sort((a, b) => b.tarih.localeCompare(a.tarih) || b.olusturma - a.olusturma)[0];
+  const tur = SINAVLAR[turParam] ? turParam : enYeni.tur;
+  const sayilar = {};
+  denemeler.forEach((d) => (sayilar[d.tur] = (sayilar[d.tur] ?? 0) + 1));
+  const r = gecmisRaporu(denemeler, await db.hepsi('sorular'), tur);
+
+  const sekmeler = `
+    <nav class="segment" aria-label="Sınav türü">
+      ${Object.entries(SINAVLAR).map(([k, s]) => `
+        <a href="#/gecmis/${k}" ${k === tur ? 'aria-current="page"' : ''}>${s.ad}${sayilar[k] ? ` (${sayilar[k]})` : ''}</a>`).join('')}
+    </nav>`;
+
+  if (!r.denemeSayisi) {
+    ana.innerHTML = ust + sekmeler + `<p class="bos">Bu türde henüz deneme yok.</p>`;
+    return;
+  }
+  if (!r.toplam.soru) {
+    ana.innerHTML = ust + sekmeler + `
+      <p class="bos">${r.denemeSayisi} deneme var ama hiçbirine soru fotoğrafı eklenmemiş.
+      Denemelerine yanlış ve boş soruları ekledikçe burada konuların görünecek.</p>`;
+    return;
+  }
+
+  let tekrarBolumu;
+  if (r.tekrarEdenler.length) {
+    tekrarBolumu = r.tekrarEdenler.map((g, i) => konuKarti(g, i + 1, {
+      altSatir: `${esc(g.ders)} · ${g.soru} soru`,
+      ekSatir: `<p class="tekrar-bilgi"><b>${g.denemeSayisi} / ${r.sorusuOlan} denemede</b> çıktı · son: ${tarihYaz(g.sonTarih)}</p>`,
+    })).join('');
+  } else if (r.sorusuOlan < TEKRAR_ESIGI) {
+    tekrarBolumu = `<p class="soluk kucuk kutu">Tekrar eden hataları görmek için en az ${TEKRAR_ESIGI} denemeye soru fotoğrafı ekle.</p>`;
+  } else {
+    tekrarBolumu = `<p class="soluk kucuk kutu">Şimdilik hiçbir konu birden fazla denemede çıkmadı.</p>`;
+  }
+
+  ana.innerHTML = ust + sekmeler + `
+    <p>${r.denemeSayisi} deneme · fotoğrafı eklenen <b>${r.toplam.soru} soru</b> toplam
+      <b>${sayiYaz(r.toplam.kayip)} net</b> götürdü.</p>
+    ${r.sorusuOlan < r.denemeSayisi ? `<p class="soluk kucuk">${r.denemeSayisi - r.sorusuOlan} denemeye henüz soru eklenmedi; onlar hesaba girmedi.</p>` : ''}
+    ${r.konusuz.soru ? `<p class="uyari kucuk">${r.konusuz.soru} sorunun konusu belli değil (${kayipYaz(r.konusuz.kayip)}), konu listesine girmedi.</p>` : ''}
+
+    <h3 class="baslik">Tekrar eden hatalar</h3>
+    <p class="soluk kucuk">En az ${TEKRAR_ESIGI} farklı denemede soru kaçırdığın konular; en çok tekrar eden önce.</p>
+    ${tekrarBolumu}
+
+    <h3 class="baslik">Konulara göre toplam net kaybı</h3>
+    <div class="kutu">${cubuklar(r.konular.map((g) => ({
+      etiket: `${esc(g.konu)} <span class="soluk kucuk">${esc(g.ders)}</span>`,
+      deger: g.kayip,
+      degerYazi: `${kayipYaz(g.kayip)} · ${g.denemeSayisi} denemede`,
+    })))}</div>
+
+    <h3 class="baslik">Hata türlerine göre toplam net kaybı</h3>
     <div class="kutu">${cubuklar(r.hataTurleri.map((h) => ({
       etiket: h.kod ? esc(hataTuruAdi(h.kod)) : '<span class="soluk">İşaretlenmemiş</span>',
       deger: h.kayip,

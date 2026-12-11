@@ -283,3 +283,17 @@ details ul { margin: 6px 0; padding-left: 20px; }
 .cubuk-deger { white-space: nowrap; color: var(--yazi); font-size: 14px; }
 .cubuk { height: 8px; background: var(--ana-renk); border-radius: 0 4px 4px 0; }
 p.basari { margin-left: 0; }
+
+/* Geçmiş */
+.gecmis-dugme { margin-top: 10px; }
+.segment a {
+  flex: 1; padding: 10px 4px; border-radius: 9px; text-align: center; text-decoration: none;
+  font-weight: 600; font-size: 15px; color: var(--soluk);
+}
+.segment a[aria-current="page"] { background: var(--ana-renk); color: #fff; }
+nav.segment { margin-bottom: 14px; }
+.tekrar-bilgi { font-size: 14px; }
+.mini-fazla {
+  display: inline-grid; place-items: center; width: 56px; height: 56px;
+  border: 1px solid var(--cizgi); border-radius: 8px; color: var(--soluk); font-weight: 600;
+}

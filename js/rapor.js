@@ -80,3 +80,28 @@ export function tekrarOnerisi(g) {
   return ONERILER[baskinHata(g)]
     ?? 'Konuyu tekrar et ve 20 soru çöz. Soruların hata türünü işaretlersen öneri daha isabetli olur.';
 }
+
+// ---- Geçmiş: bir sınav türündeki bütün denemeler ----
+// Tekrar eden hata: aynı konudan en az 2 farklı denemede soru kaçmış olması.
+export const TEKRAR_ESIGI = 2;
+
+export function gecmisRaporu(denemeler, sorular, tur) {
+  const secili = denemeler.filter((d) => d.tur === tur);
+  const denemeMap = new Map(secili.map((d) => [d.id, d]));
+  const ilgili = sorular.filter((s) => denemeMap.has(s.denemeId));
+  const r = denemeRaporu(ilgili);
+
+  for (const g of r.konular) {
+    const idler = new Set(g.sorular.map((s) => s.denemeId));
+    g.denemeSayisi = idler.size;
+    g.sonTarih = [...idler].map((id) => denemeMap.get(id).tarih).sort().at(-1);
+  }
+  const tekrarEdenler = r.konular
+    .filter((g) => g.denemeSayisi >= TEKRAR_ESIGI)
+    .sort((a, b) => b.denemeSayisi - a.denemeSayisi || b.kayip - a.kayip || a.konu.localeCompare(b.konu, 'tr'));
+
+  // Fotoğrafı eklenmiş en az bir sorusu olan deneme sayısı (analizin kapsamı)
+  const sorusuOlan = new Set(ilgili.map((s) => s.denemeId)).size;
+
+  return { ...r, denemeSayisi: secili.length, sorusuOlan, tekrarEdenler };
+}
