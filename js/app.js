@@ -701,7 +701,7 @@ function soruSecimi(sayfalar, uyarilar) {
     pencere.className = 'secim-ekrani';
     const secim = new Map(); // "sayfa-aday" → seçim
     const urller = [];
-    // AI'ın boş ya da yanlış gördüğü sorular baştan seçili gelir; kullanıcı düzeltir
+    // Kontrol kalemiyle işaretlenmiş sorular baştan seçili gelir; kullanıcı düzeltir
     sayfalar.forEach((s, si) => s.adaylar.forEach((a, ai) => {
       if (a.isaret === 'bos' || a.isaret === 'yanlis') secim.set(`${si}-${ai}`, a.isaret);
     }));
@@ -718,7 +718,7 @@ function soruSecimi(sayfalar, uyarilar) {
           <div class="secim-ust">
             <h2>Hangi soruları yapamadın?</h2>
             <p class="soluk kucuk">Yanlış yaptığın ya da boş bıraktığın sorulara dokun.</p>
-            ${aiSecti ? `<p class="secim-ai kucuk">Yapay zeka kalem işaretlerine bakıp boş ve yanlış gördüklerini seçti.
+            ${aiSecti ? `<p class="secim-ai kucuk">Yapay zeka kontrol kalemiyle işaretlenmiş soruları seçti.
               Yanlış seçtiyse dokunarak düzelt.</p>` : ''}
             ${uyarilar.map((u) => `<p class="uyari kucuk">${esc(u)}</p>`).join('')}
           </div>

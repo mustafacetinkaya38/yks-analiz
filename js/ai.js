@@ -191,29 +191,21 @@ Sayfa iki sütunluysa sütunlara dikkat et; kutu başka sütundaki soruyu içine
 Soru numarası görünüyorsa "numara" alanına yalnızca rakamı yaz, görünmüyorsa boş bırak.
 Kenarda yarısı kesik kalmış soruları da ekle. Fotoğrafta hiç soru yoksa boş liste ver.
 
-Her soru için öğrencinin işaretini de oku ("isaret" alanı). Sayfada iki tür kalem izi olabilir:
+Her sorudaki kalem izlerine de bak. Sayfada iki tür iz olabilir:
 - Öğrencinin kendi izleri: sınav sırasında kurşun kalemle yapılır (gri, mat, grafit). Cevabını bir şıkkı
-  daire içine alarak, şıkka çarpı, tik ya da çizgi atarak işaretler. İşlemler, karalamalar, altı çizili
-  yerler ve şekil üstüne çizimler de kurşun kalemledir; bunlar tek başına cevap sayılmaz.
+  daire içine alarak, şıkka çarpı, tik ya da çizgi atarak işaretler. İşlemler, karalamalar ve şekil üstüne
+  çizimler de kurşun kalemledir.
 - Kontrol kalemi: sınavdan sonra cevap anahtarına bakarken kullanılan renkli kalem. Genelde kırmızı tükenmez
-  ya da mor fosforlu kalemdir (bazen pembe, turuncu, yeşil, mavi tükenmez/keçeli ya da başka renk fosforlu).
-  Fosforlu kalem izi geniş, yarı saydam bir renk şerididir; şıkkın üstünden geçer ya da şıkkı boyar. Kontrol kalemiyle yapılan işaretler öğrencinin cevabı DEĞİLDİR; doğru
-  şıkkı ya da kontrol sonucunu gösterir (doğru şıkkı daire içine alma, çarpı, tik, soru numarasına işaret).
-İzleri rengine göre ayır, sonra karar ver:
-- "bos": Kurşun kalemle hiçbir şık işaretlenmemiş. Soruda kurşun kalemle işlem olsa da, bir şık kontrol
-  kalemiyle (kırmızıyla) işaretlenmiş olsa da soru boştur.
-- "yanlis": Kurşun kalemle bir şık işaretlenmiş ve kontrol kalemi bunun yanlış olduğunu gösteriyor: kontrol
-  kalemiyle başka bir şık işaretlenmiş ya da soruya, numarasına veya öğrencinin şıkkına çarpı atılmış.
-- "dogru": Kurşun kalemle bir şık işaretlenmiş ve kontrol kalemi yanlış olduğunu göstermiyor (aynı şık
-  onaylanmış, tik atılmış ya da soruda hiç kontrol işareti yok).
-- "belirsiz": İzleri ayırt edemiyorsan ya da emin değilsen.
-Örnek: Soruda işlemler kurşun kalemle yapılmış, bir şık kurşun kalemle, başka bir şık kırmızı kalemle
-işaretli. Öğrenci kurşun kalemle işaretlediği şıkkı seçmiş, doğru cevap kırmızıyla işaretli şık: "yanlis".
-Kırmızı yerine mor fosforlu kalemle boyanmış şık için de aynı kural geçerli.`;
+  ya da mor fosforlu kalemdir; pembe, turuncu, yeşil, mavi tükenmez/keçeli ya da başka renk fosforlu da olabilir.
+  Fosforlu kalem izi geniş, yarı saydam bir renk şerididir; şıkkın ya da yazının üstünü boyar.
+  Kitapçığın kendi baskı renkleri (renkli başlık, şekil, tablo, logo) kontrol kalemi DEĞİLDİR.
+Her soru için:
+- "izler": Soruda gördüğün elle yapılmış izleri çok kısa yaz (örn. "kurşun: işlem, B daire; kırmızı: D daire").
+- "kontrolIsareti": Soruda kurşun kalem dışında, kontrol kalemiyle yapılmış herhangi bir iz varsa true, yoksa false.
+- "kursunCevap": Kurşun kalemle bir şık işaretlenmişse true, hiçbir şık işaretlenmemişse false (işlem yapılmış
+  olması şık işaretlemek sayılmaz).`;
 
-// Öğrencinin soruya bıraktığı işaretin AI'a göre anlamı
-const ISARETLER = ['bos', 'yanlis', 'dogru', 'belirsiz'];
-
+// Kontrol kalemiyle işaretlenen soru seçili gelir: kurşunla şık işaretliyse yanlış, değilse boş
 const AYIRMA_SEMASI = {
   type: 'OBJECT',
   properties: {
@@ -224,10 +216,12 @@ const AYIRMA_SEMASI = {
         properties: {
           numara: { type: 'STRING' },
           kutu: { type: 'ARRAY', items: { type: 'INTEGER' } },
-          isaret: { type: 'STRING', enum: ISARETLER },
+          izler: { type: 'STRING' },
+          kontrolIsareti: { type: 'BOOLEAN' },
+          kursunCevap: { type: 'BOOLEAN' },
         },
-        required: ['numara', 'kutu', 'isaret'],
-        propertyOrdering: ['numara', 'kutu', 'isaret'],
+        required: ['numara', 'kutu', 'izler', 'kontrolIsareti', 'kursunCevap'],
+        propertyOrdering: ['numara', 'kutu', 'izler', 'kontrolIsareti', 'kursunCevap'],
       },
     },
   },
@@ -245,7 +239,7 @@ export function kutulariDuzelt(liste) {
       // Çok küçük ya da ters kutular atılır
       if (alt - ust < 30 || sag - sol < 30) return null;
       const numara = String(s.numara ?? '').replace(/\D/g, '').slice(0, 3);
-      const isaret = ISARETLER.includes(s.isaret) ? s.isaret : '';
+      const isaret = s.kontrolIsareti !== true ? '' : s.kursunCevap === true ? 'yanlis' : 'bos';
       return { numara, kutu, isaret };
     })
     .filter(Boolean);
