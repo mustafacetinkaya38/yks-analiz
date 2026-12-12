@@ -195,8 +195,9 @@ Her soru için öğrencinin işaretini de oku ("isaret" alanı). Sayfada iki tü
 - Öğrencinin kendi izleri: sınav sırasında kurşun kalemle yapılır (gri, mat, grafit). Cevabını bir şıkkı
   daire içine alarak, şıkka çarpı, tik ya da çizgi atarak işaretler. İşlemler, karalamalar, altı çizili
   yerler ve şekil üstüne çizimler de kurşun kalemledir; bunlar tek başına cevap sayılmaz.
-- Kontrol kalemi: sınavdan sonra cevap anahtarına bakarken kullanılan kırmızı (bazen pembe, turuncu, yeşil
-  ya da mavi) tükenmez/keçeli kalem. Kontrol kalemiyle yapılan işaretler öğrencinin cevabı DEĞİLDİR; doğru
+- Kontrol kalemi: sınavdan sonra cevap anahtarına bakarken kullanılan renkli kalem. Genelde kırmızı tükenmez
+  ya da mor fosforlu kalemdir (bazen pembe, turuncu, yeşil, mavi tükenmez/keçeli ya da başka renk fosforlu).
+  Fosforlu kalem izi geniş, yarı saydam bir renk şerididir; şıkkın üstünden geçer ya da şıkkı boyar. Kontrol kalemiyle yapılan işaretler öğrencinin cevabı DEĞİLDİR; doğru
   şıkkı ya da kontrol sonucunu gösterir (doğru şıkkı daire içine alma, çarpı, tik, soru numarasına işaret).
 İzleri rengine göre ayır, sonra karar ver:
 - "bos": Kurşun kalemle hiçbir şık işaretlenmemiş. Soruda kurşun kalemle işlem olsa da, bir şık kontrol
@@ -207,7 +208,8 @@ Her soru için öğrencinin işaretini de oku ("isaret" alanı). Sayfada iki tü
   onaylanmış, tik atılmış ya da soruda hiç kontrol işareti yok).
 - "belirsiz": İzleri ayırt edemiyorsan ya da emin değilsen.
 Örnek: Soruda işlemler kurşun kalemle yapılmış, bir şık kurşun kalemle, başka bir şık kırmızı kalemle
-işaretli. Öğrenci kurşun kalemle işaretlediği şıkkı seçmiş, doğru cevap kırmızıyla işaretli şık: "yanlis".`;
+işaretli. Öğrenci kurşun kalemle işaretlediği şıkkı seçmiş, doğru cevap kırmızıyla işaretli şık: "yanlis".
+Kırmızı yerine mor fosforlu kalemle boyanmış şık için de aynı kural geçerli.`;
 
 // Öğrencinin soruya bıraktığı işaretin AI'a göre anlamı
 const ISARETLER = ['bos', 'yanlis', 'dogru', 'belirsiz'];
