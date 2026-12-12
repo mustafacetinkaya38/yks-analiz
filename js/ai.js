@@ -343,6 +343,21 @@ function altiUzat(kutu, hepsi) {
   return [ust, sol, Math.min(alt + ALT_UZATMA, enYakin), sag];
 }
 
+// AI kısa satırlı soruda kutuyu bazen sağdan dar kesiyor (v1.27'de 7. soru: C şıkkı ve "Boş" yazısı dışarıda kaldı).
+// Aynı sütundaki soruların sol ve sağ kenarı, sütundaki en geniş sınıra eşitlenir.
+// Aynı sütun: yatayda ortak kısım, iki kutudan genişinin en az %60'ı (sayfa boyu bir kutu sütun kutusunu genişletmez).
+function sutunaHizala(kutu, hepsi) {
+  let [ust, sol, alt, sag] = kutu;
+  for (const o of hepsi) {
+    const ortak = Math.min(kutu[3], o[3]) - Math.max(kutu[1], o[1]);
+    if (ortak > 0.6 * Math.max(kutu[3] - kutu[1], o[3] - o[1])) {
+      sol = Math.min(sol, o[1]);
+      sag = Math.max(sag, o[3]);
+    }
+  }
+  return [ust, sol, alt, sag];
+}
+
 // Geçerli kutuları süzer (tamamı görünmeyen, kesik sorular atılır), sıralar: numara varsa numaraya göre, yoksa sütun sütun yukarıdan aşağı.
 export function kutulariDuzelt(liste) {
   const okunan = (Array.isArray(liste) ? liste : [])
@@ -351,12 +366,12 @@ export function kutulariDuzelt(liste) {
     .filter((x) => x.kutu);
   // Uzatma sınırı için kesik sorular da sayılır: kutu onların içine girmesin
   const hepsi = okunan.map((x) => x.kutu);
-  const temiz = okunan
-    .filter((x) => x.s.tamGorunuyor !== false)
-    .map(({ s, kutu }) => ({
-      numara: String(s.numara ?? '').replace(/\D/g, '').slice(0, 3),
-      kutu: altiUzat(kutu, hepsi),
-    }));
+  const tamlar = okunan.filter((x) => x.s.tamGorunuyor !== false);
+  const tamKutular = tamlar.map((x) => x.kutu);
+  const temiz = tamlar.map(({ s, kutu }) => ({
+    numara: String(s.numara ?? '').replace(/\D/g, '').slice(0, 3),
+    kutu: sutunaHizala(altiUzat(kutu, hepsi), tamKutular),
+  }));
   const hepsiNumarali = temiz.length && temiz.every((s) => s.numara);
   return temiz.sort((a, b) => hepsiNumarali
     ? Number(a.numara) - Number(b.numara)
