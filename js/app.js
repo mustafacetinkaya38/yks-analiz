@@ -9,7 +9,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, tekrarDurumu, tekrarListesi, cozdumSon
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.23';
+const SURUM = '1.24';
 
 // ---- Yardımcılar ----
 
@@ -634,6 +634,14 @@ function fotoUrl(blob) {
   acikUrller.push(u);
   return u;
 }
+// Fotoğraf sayfaya konmadan önce açılır; boyutu img'ye yazılır ki yer baştan ayrılsın ve sayfa kaymasın
+async function hazirFoto(blob) {
+  const src = fotoUrl(blob);
+  const img = new Image();
+  img.src = src;
+  try { await img.decode(); } catch { /* açılamazsa boyutsuz gösterilir */ }
+  return { src, boyut: img.naturalWidth ? ` width="${img.naturalWidth}" height="${img.naturalHeight}"` : '' };
+}
 function urlleriBirak() {
   acikUrller.forEach((u) => URL.revokeObjectURL(u));
   acikUrller = [];
@@ -1023,10 +1031,11 @@ async function soruSayfasi(id) {
   const sonraki = kardesler[sira + 1];
   const tur = deneme.tur;
 
+  const foto = await hazirFoto(soru.foto);
   ustCubuk(`Soru ${sira + 1} / ${kardesler.length}`, `#/deneme/${deneme.id}`);
   ana.innerHTML = `
     <button type="button" class="soru-buyuk" id="buyut" aria-label="Fotoğrafı büyüt">
-      <img src="${fotoUrl(soru.foto)}" alt="Soru ${sira + 1}">
+      <img src="${foto.src}"${foto.boyut} alt="Soru ${sira + 1}">
       ${soru.numara ? `<span class="soru-no">${esc(soru.numara)}. soru</span>` : ''}
       <span class="buyut-etiket" aria-hidden="true">⤢ Büyüt</span>
     </button>
@@ -1062,7 +1071,7 @@ async function soruSayfasi(id) {
         <select id="ilgiliEkle" aria-label="İlgili konu ekle"></select>
       </div>
       <label class="alan">Alt konu <span class="soluk">(isteğe bağlı)</span>
-        <input type="text" id="altKonu" maxlength="80" value="${esc(soru.altKonu)}">
+        <textarea id="altKonu" maxlength="80" rows="1" class="uzayan">${esc(soru.altKonu)}</textarea>
       </label>
       <div class="ipucu" id="ipucu" ${soru.ipucu ? '' : 'hidden'}>
         <strong>AI ipucu</strong> <span class="soluk kucuk">· yanlış olabilir</span><p>${esc(soru.ipucu)}</p>
@@ -1086,6 +1095,14 @@ async function soruSayfasi(id) {
   const dersSec = document.getElementById('ders');
   const konuSec = document.getElementById('konu');
   const altKonu = document.getElementById('altKonu');
+  // Yazı uzayınca kutu da uzar; Enter yeni satır açmaz
+  const altKonuBoyu = () => { altKonu.style.height = 'auto'; altKonu.style.height = `${altKonu.scrollHeight + 2}px`; };
+  altKonu.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); altKonu.blur(); } });
+  altKonu.addEventListener('input', () => {
+    if (/\n/.test(altKonu.value)) altKonu.value = altKonu.value.replace(/\s*\n+\s*/g, ' ');
+    altKonuBoyu();
+  });
+  requestAnimationFrame(altKonuBoyu);
   const analizDugme = document.getElementById('analizEt');
   let geciciHata = '';
 
@@ -1121,7 +1138,7 @@ async function soruSayfasi(id) {
     dersSec.innerHTML = secenekler(dersler(tur).map((d) => d.ad), soru.ders, 'Ders seç');
     konulariDoldur();
     ilgilileriDoldur();
-    if (document.activeElement !== altKonu) altKonu.value = soru.altKonu ?? '';
+    if (document.activeElement !== altKonu) { altKonu.value = soru.altKonu ?? ''; altKonuBoyu(); }
     const ipucu = document.getElementById('ipucu');
     ipucu.hidden = !soru.ipucu;
     ipucu.querySelector('p').textContent = soru.ipucu ?? '';
@@ -1151,6 +1168,7 @@ async function soruSayfasi(id) {
       elle: true,
       analizHata: '',
     });
+    if (!altKonu.isConnected) return; // başka sayfaya geçildiyse kayıt yapıldı, ekran tazelenmez
     formuDoldur();
     kaydedildi();
   }
@@ -1761,6 +1779,7 @@ async function tekrarSayfasi(mod) {
     : s.durum === 'bos'
       ? 'Denemede bu soruya süre yetmediği için bakamamıştın. Şimdi sakin kafayla çöz.'
       : 'Denemede bu soruda süre yetmemişti. Şimdi sakin kafayla çöz.';
+  const foto = await hazirFoto(s.foto);
   ana.innerHTML = `
     ${mesajHtml}
     ${rakamlar}
@@ -1772,7 +1791,7 @@ async function tekrarSayfasi(mod) {
       </div>
       <p class="kucuk">${ilkAciklama}${s.tekrar?.sayi ? ` · ${s.tekrar.sayi + 1}. deneyiş` : ''}</p>
       <button type="button" class="soru-buyuk" id="buyut" aria-label="Fotoğrafı büyüt">
-        <img src="${fotoUrl(s.foto)}" alt="Tekrar sorusu">
+        <img src="${foto.src}"${foto.boyut} alt="Tekrar sorusu">
         <span class="buyut-etiket" aria-hidden="true">⤢ Büyüt</span>
       </button>
       ${s.konu || s.ipucu ? `

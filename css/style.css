@@ -296,12 +296,13 @@ main > .vitrin { margin-top: -16px; }
 
 /* ---------- Form ---------- */
 .alan { display: block; margin: 16px 0; font-weight: 600; }
-input[type="text"], input[type="date"], input[type="password"], input[type="number"], select {
+input[type="text"], input[type="date"], input[type="password"], input[type="number"], select, textarea.uzayan {
   width: 100%; min-height: 46px; margin-top: 6px; padding: 10px 12px;
   border: 1px solid var(--cizgi); border-radius: 12px; background: var(--yuzey); color: var(--yazi);
   font: inherit; font-size: 16px; font-weight: 400;
 }
-input:focus, select:focus { outline: 2px solid var(--ana-renk); outline-offset: -1px; background: var(--kart); }
+textarea.uzayan { display: block; resize: none; overflow: hidden; line-height: 1.4; }
+input:focus, select:focus, textarea.uzayan:focus { outline: 2px solid var(--ana-renk); outline-offset: -1px; background: var(--kart); }
 select { appearance: auto; }
 select:disabled { color: var(--soluk); }
 
@@ -373,7 +374,7 @@ nav.segment { margin-bottom: 16px; }
 .ai-dugme { margin-top: 10px; border-color: var(--ana-renk); color: var(--ana-renk); background: var(--vurgu-yuzey); }
 
 .soru-buyuk { position: relative; display: block; width: 100%; margin: 0 0 12px; padding: 0; border: 1px solid var(--cizgi); border-radius: var(--yaricap); overflow: hidden; background: #fff; cursor: zoom-in; }
-.soru-buyuk img { display: block; width: 100%; max-height: 60vh; object-fit: contain; }
+.soru-buyuk img { display: block; width: 100%; height: auto; max-height: 60vh; object-fit: contain; }
 .buyuk-foto {
   max-width: 100vw; max-height: 100vh; width: 100%; height: 100%; margin: 0; padding: 12px; border: 0;
   background: rgba(0, 0, 0, .94); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
