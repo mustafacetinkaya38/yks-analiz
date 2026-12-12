@@ -343,6 +343,24 @@ function altiUzat(kutu, hepsi) {
   return [ust, sol, Math.min(alt + ALT_UZATMA, enYakin), sag];
 }
 
+// AI kutunun üstünü de bazen fazla aşağıdan başlatıyor (v1.28'de 8 ve 9: numara ve ilk satır dışarıda kaldı).
+// Üst kenar, aynı sütunda üstteki sorunun (AI'ın verdiği) alt kenarına kadar yukarı çekilir (en fazla UST_UZATMA).
+// Böylece iki soru arasındaki boşluk ikisinin kırpıntısında da görünür. Üstünde soru yoksa UST_UZATMA_TEK kadar.
+const UST_UZATMA = 60;
+const UST_UZATMA_TEK = 40;
+function ustuUzat(kutu, hepsi) {
+  const [ust, sol, alt, sag] = kutu;
+  const ustekiler = hepsi
+    .filter((o) => o !== kutu && o[0] < ust
+      && Math.min(sag, o[3]) - Math.max(sol, o[1]) > 0.5 * Math.min(sag - sol, o[3] - o[1]))
+    .map((o) => o[2]);
+  if (!ustekiler.length) return [Math.max(0, ust - UST_UZATMA_TEK), sol, alt, sag];
+  const enYakin = Math.max(...ustekiler);
+  // Üst üste binen kutular uzatılmaz
+  if (enYakin >= ust) return kutu;
+  return [Math.max(ust - UST_UZATMA, enYakin), sol, alt, sag];
+}
+
 // AI kısa satırlı soruda kutuyu bazen sağdan dar kesiyor (v1.27'de 7. soru: C şıkkı ve "Boş" yazısı dışarıda kaldı).
 // Aynı sütundaki soruların sol ve sağ kenarı, sütundaki en geniş sınıra eşitlenir.
 // Aynı sütun: yatayda ortak kısım, iki kutudan genişinin en az %60'ı (sayfa boyu bir kutu sütun kutusunu genişletmez).
@@ -370,7 +388,7 @@ export function kutulariDuzelt(liste) {
   const tamKutular = tamlar.map((x) => x.kutu);
   const temiz = tamlar.map(({ s, kutu }) => ({
     numara: String(s.numara ?? '').replace(/\D/g, '').slice(0, 3),
-    kutu: sutunaHizala(altiUzat(kutu, hepsi), tamKutular),
+    kutu: sutunaHizala(ustuUzat(altiUzat(kutu, hepsi), hepsi), tamKutular),
   }));
   const hepsiNumarali = temiz.length && temiz.every((s) => s.numara);
   return temiz.sort((a, b) => hepsiNumarali
