@@ -2,14 +2,14 @@ import { SINAVLAR, HATA_TURLERI, hataTuruAdi, netHesapla, sayiYaz, toplamlar } f
 import * as db from './db.js';
 import { fotoKucult, sayfaHazirla } from './foto.js';
 import { dersler, dersBul, konununDersi } from './konular.js';
-import { AiHatasi, VARSAYILAN_MODEL, ILGILI_SINIRI, ilgiliKonulariDuzelt, soruyuAnalizEt, sayfayiAyir, modelleriGetir } from './ai.js';
+import { AiHatasi, VARSAYILAN_MODEL, ISARET_VARSAYILAN, ILGILI_SINIRI, ilgiliKonulariDuzelt, soruyuAnalizEt, sayfayiAyir, modelleriGetir } from './ai.js';
 import { denemeRaporu, gecmisRaporu, gidisat, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
 import { ARALIK, sureMi, tekCozumYeterMi, tekrarDurumu, tekrarListesi, cozdumSonucu, cozemedimSonucu } from './tekrar.js';
 
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.24';
+const SURUM = '1.25';
 
 // ---- Yardımcılar ----
 
@@ -612,9 +612,10 @@ async function denemeDetay(id) {
           <input type="file" id="galeri" accept="image/*" multiple hidden>
         </label>
       </div>
-      <button type="button" class="buton genis ai-dugme" id="analizEt" hidden></button>
-      <a class="kisayol" id="hataKisayol" hidden></a>
       <p class="kucuk" id="fotoDurum" role="status" hidden></p>
+      <button type="button" class="buton genis ai-dugme" id="analizEt" hidden></button>
+      <p class="kucuk" id="analizDurum" role="status" hidden></p>
+      <a class="kisayol" id="hataKisayol" hidden></a>
       <div class="soru-izgara" id="sorular"></div>
     </section>
   `;
@@ -667,6 +668,7 @@ async function ayarlariOku() {
   return {
     anahtar: (await db.ayarGetir('geminiAnahtar')) ?? '',
     model: (await db.ayarGetir('geminiModel')) ?? VARSAYILAN_MODEL,
+    isaretModeli: (await db.ayarGetir('isaretModeli')) ?? ISARET_VARSAYILAN,
   };
 }
 
@@ -814,21 +816,36 @@ function soruSecimi(sayfalar, uyarilar) {
 
 // Süren toplu analiz (deneme id'si). Sayfadan çıkıp dönünce ikinci bir analiz başlamasın.
 let surenAnaliz = null;
+// Fotoğraflar sırayla işlenir: biri işlenirken çekilen fotoğraf sıraya girer, seçim ekranları üst üste açılmaz
+let fotoSirasi = Promise.resolve();
+let siradakiFoto = 0;
 
 async function soruBolumu(deneme, t) {
   const kutu = document.getElementById('sorular');
   const durumYazi = document.getElementById('fotoDurum');
+  const analizYazi = document.getElementById('analizDurum');
   const analizDugme = document.getElementById('analizEt');
   let sorular = await db.denemeninSorulari(deneme.id);
   // Bu sayfa hâlâ açık mı? (Kullanıcı başka sayfaya geçince eski ekrana yazılmaz.)
   const ekranda = () => kutu.isConnected;
 
-  function durumGoster(metin, tur = 'soluk') {
+  function yaz(yer, metin, tur) {
     if (!ekranda()) return;
-    durumYazi.textContent = metin;
-    durumYazi.className = 'kucuk ' + tur;
-    durumYazi.hidden = !metin;
+    yer.textContent = metin;
+    yer.className = 'kucuk ' + tur;
+    yer.hidden = !metin;
   }
+  // Fotoğraf satırı (ayırma ve sıra) ile analiz satırı ayrı: biri ötekinin yazısını ezmez
+  let fotoMetni = '';
+  let fotoTuru = 'soluk';
+  function durumGoster(metin, tur = 'soluk') {
+    fotoMetni = metin;
+    fotoTuru = tur;
+    const sira = siradakiFoto ? `Sırada ${siradakiFoto} fotoğraf daha var.` : '';
+    yaz(durumYazi, [metin, sira].filter(Boolean).join(' '), tur);
+  }
+  const siraYenile = () => durumGoster(fotoMetni, fotoTuru);
+  const analizGoster = (metin, tur = 'soluk') => yaz(analizYazi, metin, tur);
 
   function ustBilgiyiYaz() {
     if (!ekranda()) return;
@@ -851,7 +868,7 @@ async function soruBolumu(deneme, t) {
     }
   }
 
-  if (surenAnaliz === deneme.id) setTimeout(() => durumGoster('Analiz sürüyor; bitince bu sayfa kendiliğinden yenilenecek.'));
+  if (surenAnaliz === deneme.id) setTimeout(() => analizGoster('Analiz sürüyor; bitince bu sayfa kendiliğinden yenilenecek.'));
 
   function soruKarti(s, sira) {
     return `
@@ -950,36 +967,46 @@ async function soruBolumu(deneme, t) {
     if (ayarlar.anahtar && !surenAnaliz) hepsiniAnalizEt();
   }
 
+  // Bekleyen soruları sırayla analiz eder. Analiz sürerken eklenen sorular da (bu sayfadan ya da sayfa yeniden
+  // açıldıktan sonra eklenmiş olsun) aynı turda analiz edilir; her soru bir turda en fazla bir kez denenir.
   async function hepsiniAnalizEt() {
     if (surenAnaliz) return;
-    const ayarlar = await ayarlariOku();
-    const bekleyen = sorular.filter((s) => !s.konu);
-    let hatali = 0;
     surenAnaliz = deneme.id;
     ustBilgiyiYaz();
+    const denenen = new Set();
+    let tamam = 0;
+    let hatali = 0;
     try {
-      for (let i = 0; i < bekleyen.length; i++) {
-        // Bu arada silinen soruyu atla
-        if (!(await db.getir('sorular', bekleyen[i].id))) continue;
-        durumGoster(`Analiz ediliyor (${i + 1}/${bekleyen.length})…`);
-        try {
-          await soruAnalizi(bekleyen[i], deneme.tur, ayarlar, (bilgi) => durumGoster(bilgi));
-        } catch (e) {
-          if (e instanceof AiHatasi && e.durdur) {
-            durumGoster(e.message, 'hata');
-            if (/Ayarlar/.test(e.message) && ekranda()) {
-              durumYazi.insertAdjacentHTML('beforeend', ' <a href="#/ayarlar">Ayarlar\'a git →</a>');
+      const ayarlar = await ayarlariOku();
+      const bekleyenler = async () => (await db.denemeninSorulari(deneme.id)).filter((s) => !s.konu && !denenen.has(s.id));
+      for (let kuyruk = await bekleyenler(); kuyruk.length; kuyruk = await bekleyenler()) {
+        for (const kayit of kuyruk) {
+          denenen.add(kayit.id);
+          // Bu sayfada gösterilen nesne varsa onu kullan (kart güncellensin)
+          const soru = sorular.find((s) => s.id === kayit.id) ?? kayit;
+          if (!(await db.getir('sorular', soru.id))) continue; // bu arada silindi
+          const sira = tamam + hatali + 1;
+          analizGoster(`Analiz ediliyor (${sira}/${sira + kuyruk.length - kuyruk.indexOf(kayit) - 1})…`);
+          try {
+            await soruAnalizi(soru, deneme.tur, ayarlar, (bilgi) => analizGoster(bilgi));
+            tamam++;
+          } catch (e) {
+            if (e instanceof AiHatasi && e.durdur) {
+              analizGoster(e.message, 'hata');
+              if (/Ayarlar/.test(e.message) && ekranda()) {
+                analizYazi.insertAdjacentHTML('beforeend', ' <a href="#/ayarlar">Ayarlar\'a git →</a>');
+              }
+              return;
             }
-            return;
+            hatali++;
           }
-          hatali++;
+          kartBilgisiniYenile(soru);
         }
-        kartBilgisiniYenile(bekleyen[i]);
       }
-      durumGoster(
+      analizGoster(
         hatali
-          ? `${bekleyen.length - hatali} soru analiz edildi, ${hatali} soru analiz edilemedi. Soruya dokunup ayrıntıya bakabilirsin.`
-          : `${bekleyen.length} soru analiz edildi.`,
+          ? `${tamam} soru analiz edildi, ${hatali} soru analiz edilemedi. Soruya dokunup ayrıntıya bakabilirsin.`
+          : 'Bütün sorular analiz edildi.',
         hatali ? 'hata' : 'basari'
       );
     } finally {
@@ -994,7 +1021,12 @@ async function soruBolumu(deneme, t) {
     document.getElementById(id).addEventListener('change', async (e) => {
       const dosyalar = [...e.target.files];
       e.target.value = '';
-      await fotoEkle(dosyalar);
+      if (!dosyalar.length) return;
+      siradakiFoto++;
+      siraYenile();
+      fotoSirasi = fotoSirasi
+        .then(() => { siradakiFoto--; return fotoEkle(dosyalar); })
+        .catch((err) => console.error(err));
     });
   }
 
@@ -1859,6 +1891,7 @@ async function sonYedegiYaz() {
 async function ayarlarSayfasi() {
   const anahtar = (await db.ayarGetir('geminiAnahtar')) ?? '';
   const model = (await db.ayarGetir('geminiModel')) ?? VARSAYILAN_MODEL;
+  const isaretModeli = (await db.ayarGetir('isaretModeli')) ?? ISARET_VARSAYILAN;
 
   ustCubuk('Ayarlar');
   const gemini = `
@@ -1881,13 +1914,17 @@ async function ayarlarSayfasi() {
       <p class="soluk kucuk">Anahtar yalnızca bu cihazda saklanır, yedek dosyasına yazılmaz.</p>
 
       <details class="gelismis">
-        <summary>Model <span class="soluk">(değiştirmen gerekmez)</span></summary>
-        <label class="alan">Model
-          <select id="model"></select>
+        <summary>Modeller <span class="soluk">(değiştirmen gerekmez)</span></summary>
+        <label class="alan">Soruları ayırma ve konu analizi
+          <select id="model" data-ayar="geminiModel"></select>
+        </label>
+        <label class="alan">İşaret kontrolü (Yanlış / Boş)
+          <select id="isaretModeli" data-ayar="isaretModeli"></select>
         </label>
         <p class="soluk kucuk" id="modelAciklama">
-          "Önerilen" her zaman Google'ın en yeni Flash modelini kullanır.
-          "Kota doldu" hatası alırsan listeden başka bir Flash modeli seçebilirsin.
+          Ücretsiz kotada Flash günde az istek verir, Flash Lite çok daha fazla. Bu yüzden çok istek harcayan
+          işler Lite ile, Yanlış/Boş kararını veren işaret kontrolü (sayfa başına 1 istek) daha tutarlı olan Flash
+          ile yapılır. Flash'ın günlük kotası biterse işaretler o gün kendiliğinden Lite ile okunur.
         </p>
         <span class="basari kucuk" id="modelMesaj" hidden>Model kaydedildi</span>
       </details>
@@ -1921,14 +1958,20 @@ async function ayarlarSayfasi() {
     e.target.textContent = gizli ? 'Gizle' : 'Göster';
   });
 
-  // Model listesi: başta "Önerilen", ardından anahtarın erişebildiği modeller (Flash'lar önce).
-  const modelSec = document.getElementById('model');
-  let seciliModel = model;
+  // Model listeleri: başta önerilen, ardından anahtarın erişebildiği modeller (Flash'lar önce).
+  const secimler = [
+    { kutu: document.getElementById('model'), secili: model,
+      oneri: { ad: VARSAYILAN_MODEL, baslik: 'Önerilen: en yeni Flash Lite (otomatik)' } },
+    { kutu: document.getElementById('isaretModeli'), secili: isaretModeli,
+      oneri: { ad: ISARET_VARSAYILAN, baslik: 'Önerilen: en yeni Flash (otomatik)' } },
+  ];
   function modelleriCiz(modeller = []) {
-    const liste = [{ ad: VARSAYILAN_MODEL, baslik: 'Önerilen: en yeni Flash (otomatik)' }, ...modeller];
-    if (!liste.some((m) => m.ad === seciliModel)) liste.push({ ad: seciliModel, baslik: seciliModel });
-    modelSec.innerHTML = liste.map((m) =>
-      `<option value="${esc(m.ad)}"${m.ad === seciliModel ? ' selected' : ''}>${esc(m.baslik)}</option>`).join('');
+    for (const s of secimler) {
+      const liste = [s.oneri, ...modeller.filter((m) => m.ad !== s.oneri.ad)];
+      if (!liste.some((m) => m.ad === s.secili)) liste.push({ ad: s.secili, baslik: s.secili });
+      s.kutu.innerHTML = liste.map((m) =>
+        `<option value="${esc(m.ad)}"${m.ad === s.secili ? ' selected' : ''}>${esc(m.baslik)}</option>`).join('');
+    }
   }
   modelleriCiz();
 
@@ -1960,13 +2003,15 @@ async function ayarlarSayfasi() {
     kaydetDugme.disabled = false;
   });
 
-  modelSec.addEventListener('change', async () => {
-    seciliModel = modelSec.value;
-    await db.ayarKaydet('geminiModel', seciliModel);
-    const m = document.getElementById('modelMesaj');
-    m.hidden = false;
-    setTimeout(() => (m.hidden = true), 2000);
-  });
+  for (const s of secimler) {
+    s.kutu.addEventListener('change', async () => {
+      s.secili = s.kutu.value;
+      await db.ayarKaydet(s.kutu.dataset.ayar, s.secili);
+      const m = document.getElementById('modelMesaj');
+      m.hidden = false;
+      setTimeout(() => (m.hidden = true), 2000);
+    });
+  }
 
   if (anahtar) anahtariDene(true);
 

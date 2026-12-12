@@ -4,7 +4,10 @@ import { SINAVLAR } from './sinavlar.js';
 import { renkOlcer, kirp, kirpAlani } from './foto.js';
 
 const TEMEL = 'https://generativelanguage.googleapis.com/v1beta';
-export const VARSAYILAN_MODEL = 'gemini-flash-latest';
+// Ücretsiz kotada Flash günde çok az istek veriyor, Lite çok daha fazla. Bu yüzden işler bölünür:
+// soruları ayırma ve konu analizi Lite ile; Yanlış/Boş kararını veren işaret kontrolü (sayfa başına 1 istek) Flash ile.
+export const VARSAYILAN_MODEL = 'gemini-flash-lite-latest';
+export const ISARET_VARSAYILAN = 'gemini-flash-latest';
 
 // Kullanıcıya olduğu gibi gösterilebilen hata
 export class AiHatasi extends Error {
@@ -29,6 +32,7 @@ function hataMesaji(kod, veri) {
     const gunluk = detaylar.some((d) => (d.violations ?? []).some((v) => /PerDay/i.test(v.quotaId ?? '')));
     const gecikme = detaylar.find((d) => d.retryDelay)?.retryDelay;
     const saniye = gecikme ? Math.ceil(parseFloat(gecikme)) : NaN;
+    hata.gunluk = gunluk;
     if (!gunluk) hata.bekle = Number.isFinite(saniye) ? saniye : 30;
     if (gunluk) hata.message = 'Gemini günlük kotası doldu. Yarın tekrar dene ya da Ayarlar\'dan başka bir Flash modeli seç.';
     return hata;
@@ -43,31 +47,60 @@ function hataMesaji(kod, veri) {
 
 const ZAMAN_ASIMI = 60000; // zayıf bağlantıda istek sonsuza dek beklemesin
 
+// Sayfa yeniden görünür olunca (kamera kapanıp uygulamaya dönülünce) çözülür
+function gorunurOlunca() {
+  if (!document.hidden) return Promise.resolve();
+  return new Promise((coz) => {
+    const bak = () => {
+      if (document.hidden) return;
+      document.removeEventListener('visibilitychange', bak);
+      coz();
+    };
+    document.addEventListener('visibilitychange', bak);
+  });
+}
+
+// Kamera açılınca telefon tarayıcıyı arka plana alır ve süren istek kopabilir.
+// İstek sırasında uygulama arka plandaysa, dönünce istek bir kez daha gönderilir.
 async function istekAt(yol, anahtar, govde) {
-  let yanit;
-  const iptal = new AbortController();
-  const zamanlayici = setTimeout(() => iptal.abort(), ZAMAN_ASIMI);
-  try {
-    yanit = await fetch(`${TEMEL}/${yol}`, {
-      method: govde ? 'POST' : 'GET',
-      headers: {
-        'x-goog-api-key': anahtar,
-        ...(govde ? { 'Content-Type': 'application/json' } : {}),
-      },
-      body: govde ? JSON.stringify(govde) : undefined,
-      signal: iptal.signal,
-    });
-  } catch {
-    clearTimeout(zamanlayici);
-    throw new AiHatasi(
-      iptal.signal.aborted ? 'Gemini 1 dakikada yanıt vermedi. İnternet bağlantını kontrol edip tekrar dene.' : 'İnternete bağlanılamadı.',
-      { durdur: true }
-    );
+  for (let deneme = 0; ; deneme++) {
+    let yanit;
+    let arkaPlanda = document.hidden;
+    const izle = () => { if (document.hidden) arkaPlanda = true; };
+    document.addEventListener('visibilitychange', izle);
+    const iptal = new AbortController();
+    const zamanlayici = setTimeout(() => iptal.abort(), ZAMAN_ASIMI);
+    try {
+      yanit = await fetch(`${TEMEL}/${yol}`, {
+        method: govde ? 'POST' : 'GET',
+        headers: {
+          'x-goog-api-key': anahtar,
+          ...(govde ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: govde ? JSON.stringify(govde) : undefined,
+        signal: iptal.signal,
+      });
+    } catch {
+      if ((arkaPlanda || document.hidden) && deneme < 2) {
+        await gorunurOlunca();
+        continue;
+      }
+      throw new AiHatasi(
+        iptal.signal.aborted ? 'Gemini 1 dakikada yanıt vermedi. İnternet bağlantını kontrol edip tekrar dene.' : 'İnternete bağlanılamadı.',
+        { durdur: true }
+      );
+    } finally {
+      clearTimeout(zamanlayici);
+      document.removeEventListener('visibilitychange', izle);
+    }
+    const veri = await yanit.json().catch(() => ({}));
+    if (!yanit.ok) {
+      const hata = hataMesaji(yanit.status, veri);
+      hata.kod = yanit.status;
+      throw hata;
+    }
+    return veri;
   }
-  clearTimeout(zamanlayici);
-  const veri = await yanit.json().catch(() => ({}));
-  if (!yanit.ok) throw hataMesaji(yanit.status, veri);
-  return veri;
 }
 
 function base64(blob) {
@@ -373,8 +406,27 @@ export function isaretleriBelirle(sorular, isaretler, olc) {
 // 400 hatası verirse istek bir kez de bu ayar olmadan gönderilir.
 const YAKIN_PLAN = { level: 'MEDIA_RESOLUTION_ULTRA_HIGH' };
 
+// İşaret kontrolü modelinin günlük kotası bitince o gün bir daha denenmez (her sayfada boşa istek gitmesin).
+// Google'ın günlük kotası Pasifik saatiyle gece yarısı (yaklaşık 08:00 UTC, Türkiye'de 10–11 arası) yenilenir.
+const KOTA_KAYDI = 'isaretKotasiBitti';
+function kotaBittiMi(model) {
+  try {
+    const k = JSON.parse(localStorage.getItem(KOTA_KAYDI) ?? 'null');
+    return k?.model === model && Date.now() < k.bitis;
+  } catch { return false; }
+}
+function kotaBittiKaydet(model) {
+  const simdi = new Date();
+  const bitis = new Date(Date.UTC(simdi.getUTCFullYear(), simdi.getUTCMonth(), simdi.getUTCDate(), 8));
+  if (bitis <= simdi) bitis.setUTCDate(bitis.getUTCDate() + 1);
+  try { localStorage.setItem(KOTA_KAYDI, JSON.stringify({ model, bitis: bitis.getTime() })); } catch { /* olmazsa her sayfada bir kez denenir */ }
+}
+const kotaUyarisi = (isaret, genel) => `${isaret} modelinin bugünkü ücretsiz kotası bitti; işaretler bugün ${genel} ile okunuyor `
+  + '(daha az tutarlı, AI satırına göz at). Kota her gün 10–11 arası yenilenir.';
+
 // Sonuç: { sorular: [{numara, kutu, foto, isaret, okuma}], uyari }. İkinci adım olmazsa sorular işaretsiz gelir.
-export async function sayfayiAyir(sayfa, { anahtar, model }, durumBildir = () => {}) {
+// model: soruları ayırma modeli. isaretModeli: Yanlış/Boş için işaret kontrolü modeli; kotası biterse model kullanılır.
+export async function sayfayiAyir(sayfa, { anahtar, model, isaretModeli }, durumBildir = () => {}) {
   if (!anahtar) {
     throw new AiHatasi("Önce Ayarlar'a Gemini API anahtarını gir.", { durdur: true });
   }
@@ -405,28 +457,46 @@ export async function sayfayiAyir(sayfa, { anahtar, model }, durumBildir = () =>
   try {
     const veriler = [];
     for (const f of fotolar) veriler.push(await base64(f));
-    const istek = (yakin) => {
+    const istek = (hangi, yakin) => {
       const parcalar = [];
       veriler.forEach((data, i) => parcalar.push(
         { text: `Soru ${i + 1}:` },
         { inlineData: { mimeType: 'image/jpeg', data }, ...(yakin ? { mediaResolution: YAKIN_PLAN } : {}) },
       ));
       parcalar.push({ text: isaretIstemi(veriler.length) });
-      return jsonUret(modelAdi, anahtar, {
+      return jsonUret(hangi, anahtar, {
         contents: [{ role: 'user', parts: parcalar }],
         generationConfig: ayar(ISARET_SEMASI),
       }, durumBildir);
     };
+    // En yüksek çözünürlüğü desteklemeyen model 400 verirse ayarsız tekrar
+    const iste = async (hangi) => {
+      try {
+        return await istek(hangi, true);
+      } catch (e) {
+        if (e.kod !== 400) throw e;
+        return istek(hangi, false);
+      }
+    };
+    const isaretAdi = (isaretModeli || ISARET_VARSAYILAN).replace(/^models\//, '');
+    let kullanilan = isaretAdi !== modelAdi && kotaBittiMi(isaretAdi) ? modelAdi : isaretAdi;
+    let uyari = kullanilan !== isaretAdi ? kotaUyarisi(isaretAdi, modelAdi) : '';
     let cevap2;
     try {
-      cevap2 = await istek(true);
+      cevap2 = await iste(kullanilan);
     } catch (e) {
-      if (e.kod !== 400) throw e;
-      cevap2 = await istek(false);
+      // İşaret modelinin kotası bittiyse ya da model yoksa bu sayfa genel modelle okunur
+      if (kullanilan === modelAdi || (e.kod !== 429 && e.kod !== 404)) throw e;
+      if (e.gunluk) kotaBittiKaydet(isaretAdi);
+      uyari = e.gunluk ? kotaUyarisi(isaretAdi, modelAdi)
+        : `${isaretAdi} modeli şu an kullanılamadı; bu sayfanın işaretleri ${modelAdi} ile okundu.`;
+      kullanilan = modelAdi;
+      durumBildir('AI işaretli soruları kontrol ediyor…');
+      cevap2 = await iste(modelAdi);
     }
     const okunan = isaretleriOku(cevap2.sorular, kutular.length);
     const olc = await renkOlcer(sayfa);
-    return { sorular: sonuc(isaretleriBelirle(kutular, okunan, olc), okunan), uyari: '' };
+    return { sorular: sonuc(isaretleriBelirle(kutular, okunan, olc), okunan), uyari };
   } catch (e) {
     if (!(e instanceof AiHatasi)) console.error(e);
     return { sorular: sonuc(), uyari: `İşaretler okunamadı (${e.message}); yapamadığın soruları kendin seç.` };
