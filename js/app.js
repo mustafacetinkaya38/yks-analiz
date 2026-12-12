@@ -9,7 +9,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, tekrarDurumu, tekrarListesi, cozdumSon
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.26';
+const SURUM = '1.27';
 
 // ---- Yardımcılar ----
 
@@ -862,11 +862,14 @@ async function soruBolumu(deneme, t) {
   // aynı yazı menünün üstünde sabit bir şeritte görünür.
   const bant = document.getElementById('isBandi');
   const yazidaGorunuyor = new Map([[durumYazi, false], [analizYazi, false]]);
+  let dugmeGorunuyor = false;
   function bandiGuncelle() {
     if (!ekranda()) return;
     let metin = '';
     if (!durumYazi.hidden && fotoTuru === 'soluk' && !yazidaGorunuyor.get(durumYazi)) metin = durumYazi.textContent;
-    else if (surenAnaliz === deneme.id && analizMetni && analizTuru === 'soluk' && !yazidaGorunuyor.get(analizYazi)) metin = analizMetni;
+    // "Analiz sürüyor…" butonu ekrandaysa şerit çıkmaz (v1.26'da butonun üstüne biniyordu)
+    else if (surenAnaliz === deneme.id && analizMetni && analizTuru === 'soluk'
+      && !yazidaGorunuyor.get(analizYazi) && !dugmeGorunuyor) metin = analizMetni;
     bant.textContent = metin;
     bant.hidden = !metin;
   }
@@ -876,6 +879,11 @@ async function soruBolumu(deneme, t) {
   }, { rootMargin: '0px 0px -120px 0px' }); // alttaki menünün ve şeridin kapladığı yer sayılmaz
   gozcu.observe(durumYazi);
   gozcu.observe(analizYazi);
+  // Buton için yalnızca alttaki menünün kapladığı yer sayılmaz
+  new IntersectionObserver(([g]) => {
+    dugmeGorunuyor = g.isIntersecting;
+    bandiGuncelle();
+  }, { rootMargin: '0px 0px -64px 0px' }).observe(analizDugme);
 
   function ustBilgiyiYaz() {
     if (!ekranda()) return;

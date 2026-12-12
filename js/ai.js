@@ -223,6 +223,8 @@ const AYIRMA_ISTEMI = `Bu fotoğraf bir YKS deneme kitapçığından bir sayfa (
 Sayfadaki her soruyu ayrı ayrı bul. Soruyu ÇÖZME.
 Her soru için şu kutuyu ver: [üst, sol, alt, sağ], görüntü boyutuna göre 0–1000 arası tam sayılar.
 Kutu sorunun tamamını kapsasın: soru numarası, soru metni, şekil/tablo/grafik ve A–E şıklarının hepsi.
+Kutunun alt kenarı en alttaki şıkların altında olsun. Şıkların çevresinde el yazısı, karalama ya da işaret olsa bile
+şıkları kesme; şıkların üstünde biten kutu yanlıştır.
 Birden çok soru ortak bir metne, şekle ya da tabloya bağlıysa (örn. "1. ve 2. soruları aşağıdaki metne göre cevaplayınız"),
 o ortak bölümü her sorunun kutusuna dahil et; kutular üst üste binebilir.
 Sayfa iki sütunluysa sütunlara dikkat et; kutu başka sütundaki soruyu içine almasın.
@@ -322,17 +324,39 @@ function kutuOku(ham, enAz) {
   return kutu;
 }
 
+// AI kutuyu bazen şıkların üstünde bitiriyor (v1.26'da 9. soru: şıklar görünmedi, daire okunamadı).
+// Kutunun altı, aynı sütunda alttaki sorunun başına kadar uzatılır (en fazla ALT_UZATMA).
+// Altında soru yoksa yalnızca ALT_UZATMA_TEK kadar uzar: AI'ın bulamadığı bir sorunun içine fazla girmesin.
+const ALT_UZATMA = 150;
+const ALT_UZATMA_TEK = 60;
+function altiUzat(kutu, hepsi) {
+  const [ust, sol, alt, sag] = kutu;
+  // Aynı sütunda, bu sorudan sonra başlayan kutuların üst kenarları
+  const alttakiler = hepsi
+    .filter((o) => o !== kutu && o[0] > ust
+      && Math.min(sag, o[3]) - Math.max(sol, o[1]) > 0.5 * Math.min(sag - sol, o[3] - o[1]))
+    .map((o) => o[0]);
+  if (!alttakiler.length) return [ust, sol, Math.min(1000, alt + ALT_UZATMA_TEK), sag];
+  const enYakin = Math.min(...alttakiler);
+  // Üst üste binen kutular (ortak metne bağlı sorular) uzatılmaz
+  if (enYakin <= alt) return kutu;
+  return [ust, sol, Math.min(alt + ALT_UZATMA, enYakin), sag];
+}
+
 // Geçerli kutuları süzer (tamamı görünmeyen, kesik sorular atılır), sıralar: numara varsa numaraya göre, yoksa sütun sütun yukarıdan aşağı.
 export function kutulariDuzelt(liste) {
-  const temiz = (Array.isArray(liste) ? liste : [])
-    .map((s) => {
-      // Çok küçük ya da ters kutular atılır
-      const kutu = kutuOku(s?.kutu, 30);
-      if (!kutu || s.tamGorunuyor === false) return null;
-      const numara = String(s.numara ?? '').replace(/\D/g, '').slice(0, 3);
-      return { numara, kutu };
-    })
-    .filter(Boolean);
+  const okunan = (Array.isArray(liste) ? liste : [])
+    // Çok küçük ya da ters kutular atılır
+    .map((s) => ({ s, kutu: kutuOku(s?.kutu, 30) }))
+    .filter((x) => x.kutu);
+  // Uzatma sınırı için kesik sorular da sayılır: kutu onların içine girmesin
+  const hepsi = okunan.map((x) => x.kutu);
+  const temiz = okunan
+    .filter((x) => x.s.tamGorunuyor !== false)
+    .map(({ s, kutu }) => ({
+      numara: String(s.numara ?? '').replace(/\D/g, '').slice(0, 3),
+      kutu: altiUzat(kutu, hepsi),
+    }));
   const hepsiNumarali = temiz.length && temiz.every((s) => s.numara);
   return temiz.sort((a, b) => hepsiNumarali
     ? Number(a.numara) - Number(b.numara)
