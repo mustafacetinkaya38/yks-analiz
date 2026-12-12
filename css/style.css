@@ -388,6 +388,19 @@ nav.segment { margin-bottom: 16px; }
   position: absolute; top: 8px; right: 8px; padding: 2px 8px; border-radius: 99px;
   background: rgba(0, 0, 0, .65); color: #fff; font-size: 12px; font-weight: 700;
 }
+.is-bandi {
+  position: fixed; left: 12px; right: 12px; z-index: 11; max-width: 520px; margin: 0 auto;
+  bottom: calc(var(--menu-yukseklik) + env(safe-area-inset-bottom) + 8px);
+  display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+  border: 1px solid var(--cizgi); border-radius: 12px; background: var(--kart); color: var(--yazi);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, .25); font-size: 14px;
+}
+.is-bandi::before {
+  content: ''; flex: none; width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid var(--cizgi); border-top-color: var(--ana-renk); animation: donme .8s linear infinite;
+}
+@keyframes donme { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .is-bandi::before { animation: none; } }
 .sil-alani { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--cizgi); }
 .sil-alani p { margin: 8px 0 0; }
 

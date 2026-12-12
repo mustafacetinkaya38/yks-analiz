@@ -421,8 +421,11 @@ function kotaBittiKaydet(model) {
   if (bitis <= simdi) bitis.setUTCDate(bitis.getUTCDate() + 1);
   try { localStorage.setItem(KOTA_KAYDI, JSON.stringify({ model, bitis: bitis.getTime() })); } catch { /* olmazsa her sayfada bir kez denenir */ }
 }
-const kotaUyarisi = (isaret, genel) => `${isaret} modelinin bugünkü ücretsiz kotası bitti; işaretler bugün ${genel} ile okunuyor `
-  + '(daha az tutarlı, AI satırına göz at). Kota her gün 10–11 arası yenilenir.';
+// Kota o gün ilk bittiğinde uzun açıklama, sonraki sayfalarda tek satır
+const kotaUyarisi = (isaret, genel, ilk) => (ilk
+  ? `${isaret} modelinin bugünkü ücretsiz kotası bitti; işaretler bugün ${genel} ile okunuyor `
+    + '(daha az tutarlı, AI satırına göz at). Kota her gün 10–11 arası yenilenir.'
+  : `İşaretler bugün ${genel} ile okunuyor (Flash kotası bitti).`);
 
 // Sonuç: { sorular: [{numara, kutu, foto, isaret, okuma}], uyari }. İkinci adım olmazsa sorular işaretsiz gelir.
 // model: soruları ayırma modeli. isaretModeli: Yanlış/Boş için işaret kontrolü modeli; kotası biterse model kullanılır.
@@ -480,7 +483,7 @@ export async function sayfayiAyir(sayfa, { anahtar, model, isaretModeli }, durum
     };
     const isaretAdi = (isaretModeli || ISARET_VARSAYILAN).replace(/^models\//, '');
     let kullanilan = isaretAdi !== modelAdi && kotaBittiMi(isaretAdi) ? modelAdi : isaretAdi;
-    let uyari = kullanilan !== isaretAdi ? kotaUyarisi(isaretAdi, modelAdi) : '';
+    let uyari = kullanilan !== isaretAdi ? kotaUyarisi(isaretAdi, modelAdi, false) : '';
     let cevap2;
     try {
       cevap2 = await iste(kullanilan);
@@ -488,7 +491,7 @@ export async function sayfayiAyir(sayfa, { anahtar, model, isaretModeli }, durum
       // İşaret modelinin kotası bittiyse ya da model yoksa bu sayfa genel modelle okunur
       if (kullanilan === modelAdi || (e.kod !== 429 && e.kod !== 404)) throw e;
       if (e.gunluk) kotaBittiKaydet(isaretAdi);
-      uyari = e.gunluk ? kotaUyarisi(isaretAdi, modelAdi)
+      uyari = e.gunluk ? kotaUyarisi(isaretAdi, modelAdi, true)
         : `${isaretAdi} modeli şu an kullanılamadı; bu sayfanın işaretleri ${modelAdi} ile okundu.`;
       kullanilan = modelAdi;
       durumBildir('AI işaretli soruları kontrol ediyor…');

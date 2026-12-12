@@ -9,7 +9,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, tekrarDurumu, tekrarListesi, cozdumSon
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.25';
+const SURUM = '1.26';
 
 // ---- Yardımcılar ----
 
@@ -617,6 +617,7 @@ async function denemeDetay(id) {
       <p class="kucuk" id="analizDurum" role="status" hidden></p>
       <a class="kisayol" id="hataKisayol" hidden></a>
       <div class="soru-izgara" id="sorular"></div>
+      <p class="is-bandi" id="isBandi" aria-hidden="true" hidden></p>
     </section>
   `;
 
@@ -843,9 +844,38 @@ async function soruBolumu(deneme, t) {
     fotoTuru = tur;
     const sira = siradakiFoto ? `Sırada ${siradakiFoto} fotoğraf daha var.` : '';
     yaz(durumYazi, [metin, sira].filter(Boolean).join(' '), tur);
+    bandiGuncelle();
   }
   const siraYenile = () => durumGoster(fotoMetni, fotoTuru);
-  const analizGoster = (metin, tur = 'soluk') => yaz(analizYazi, metin, tur);
+  let analizMetni = '';
+  let analizTuru = 'soluk';
+  function analizGoster(metin, tur = 'soluk') {
+    analizMetni = metin;
+    analizTuru = tur;
+    yaz(analizYazi, metin, tur);
+    bandiGuncelle();
+    // "Bütün sorular analiz edildi" gibi bitiş yazısı birkaç saniye sonra kaybolur
+    if (tur === 'basari') setTimeout(() => { if (analizMetni === metin) analizGoster(''); }, 5000);
+  }
+
+  // İş sürerken durum yazısı ekranın dışında kaldıysa (kameradan dönünce sayfa yukarıda açılır)
+  // aynı yazı menünün üstünde sabit bir şeritte görünür.
+  const bant = document.getElementById('isBandi');
+  const yazidaGorunuyor = new Map([[durumYazi, false], [analizYazi, false]]);
+  function bandiGuncelle() {
+    if (!ekranda()) return;
+    let metin = '';
+    if (!durumYazi.hidden && fotoTuru === 'soluk' && !yazidaGorunuyor.get(durumYazi)) metin = durumYazi.textContent;
+    else if (surenAnaliz === deneme.id && analizMetni && analizTuru === 'soluk' && !yazidaGorunuyor.get(analizYazi)) metin = analizMetni;
+    bant.textContent = metin;
+    bant.hidden = !metin;
+  }
+  const gozcu = new IntersectionObserver((girdiler) => {
+    for (const g of girdiler) yazidaGorunuyor.set(g.target, g.isIntersecting);
+    bandiGuncelle();
+  }, { rootMargin: '0px 0px -120px 0px' }); // alttaki menünün ve şeridin kapladığı yer sayılmaz
+  gozcu.observe(durumYazi);
+  gozcu.observe(analizYazi);
 
   function ustBilgiyiYaz() {
     if (!ekranda()) return;
@@ -859,6 +889,7 @@ async function soruBolumu(deneme, t) {
     analizDugme.disabled = analizSuruyor;
     analizDugme.textContent = analizSuruyor ? 'Analiz sürüyor…' : `AI ile analiz et (${bekleyen} soru)`;
     if (analizSuruyor) analizDugme.hidden = false;
+    bandiGuncelle();
     const isaretsiz = sorular.filter((s) => !s.hataTuru);
     const kisayol = document.getElementById('hataKisayol');
     kisayol.hidden = isaretsiz.length === 0;
