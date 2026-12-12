@@ -203,10 +203,14 @@ Ayrıca kontrol kalemi izlerini bul. Sayfada iki tür el izi olabilir:
 "kontrolIzleri" listesine kontrol kalemiyle yapılmış her ayrı izi ekle: "kutu" o izin kendisini sıkıca saran
 [üst, sol, alt, sağ] (0–1000), "renk" de rengi (örn. "mor", "kırmızı"). İzin hangi soruya ait olduğunu sen
 yazma; bunu kutuların yerinden hesaplayacağız. Renkli iz yoksa boş liste ver. Emin değilsen ekleme.
-Her soru için "kursunCevap": Kurşun kalemle bir şık işaretlenmişse true, hiçbir şık işaretlenmemişse false
-(işlem yapılmış olması şık işaretlemek sayılmaz).`;
+Her soru için şıklara TEK TEK bak (A, B, C, D, E) ve iki alanı doldur:
+- "kontrolSik": Kontrol kalemiyle (renkli: mor fosforlu, kırmızı…) işaretlenmiş şıkkın harfi; yoksa "yok".
+- "kursunSik": KURŞUN KALEMLE işaretlenmiş şıkkın harfi; yoksa "yok". Şık daire içine alınmış, harfine ya da
+  üstüne çarpı, tik, çizgi atılmışsa işaretlidir. Renkli kalemle işaretlenmiş şık burada SAYILMAZ; işlemler,
+  karalamalar ve öncüllere (I, II, III) atılan çarpılar da şık işaretlemek değildir.`;
 
 const KUTU = { type: 'ARRAY', items: { type: 'INTEGER' } };
+const SIKLAR = ['yok', 'A', 'B', 'C', 'D', 'E'];
 const AYIRMA_SEMASI = {
   type: 'OBJECT',
   properties: {
@@ -217,10 +221,11 @@ const AYIRMA_SEMASI = {
         properties: {
           numara: { type: 'STRING' },
           kutu: KUTU,
-          kursunCevap: { type: 'BOOLEAN' },
+          kontrolSik: { type: 'STRING', enum: SIKLAR },
+          kursunSik: { type: 'STRING', enum: SIKLAR },
         },
-        required: ['numara', 'kutu', 'kursunCevap'],
-        propertyOrdering: ['numara', 'kutu', 'kursunCevap'],
+        required: ['numara', 'kutu', 'kontrolSik', 'kursunSik'],
+        propertyOrdering: ['numara', 'kutu', 'kontrolSik', 'kursunSik'],
       },
     },
     kontrolIzleri: {
@@ -254,7 +259,10 @@ export function kutulariDuzelt(liste) {
       const kutu = kutuOku(s?.kutu, 30);
       if (!kutu) return null;
       const numara = String(s.numara ?? '').replace(/\D/g, '').slice(0, 3);
-      return { numara, kutu, kursunCevap: s.kursunCevap === true };
+      const sik = (v) => (SIKLAR.includes(v) && v !== 'yok' ? v : '');
+      const kursun = sik(s.kursunSik);
+      // Kurşunla işaretli şık kontrol kalemiyle işaretli şıkla aynıysa AI ikisini karıştırmıştır: cevap yok sayılır
+      return { numara, kutu, kursunCevap: !!kursun && kursun !== sik(s.kontrolSik) };
     })
     .filter(Boolean);
   const hepsiNumarali = temiz.length && temiz.every((s) => s.numara);

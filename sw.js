@@ -1,7 +1,7 @@
 // Uygulamayı internet yokken de açılabilir yapar.
 // Önce internetten en yeni sürümü dener, olmazsa kayıtlı kopyayı verir.
-// Sürüm: js/app.js'teki SURUM ile birlikte artırılır (1.17 → v17)
-const ONBELLEK = 'yks-analiz-v17';
+// Sürüm: js/app.js'teki SURUM ile birlikte artırılır (1.18 → v18)
+const ONBELLEK = 'yks-analiz-v18';
 const DOSYALAR = [
   './',
   'index.html',
