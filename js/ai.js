@@ -36,7 +36,9 @@ function hataMesaji(kod, veri) {
   if (kod >= 500) {
     return new AiHatasi('Gemini şu an yanıt vermiyor. Biraz sonra tekrar dene.', { durdur: true });
   }
-  return new AiHatasi(`Gemini hatası (${kod}): ${m}`);
+  const hata = new AiHatasi(`Gemini hatası (${kod}): ${m}`);
+  hata.kod = kod;
+  return hata;
 }
 
 const ZAMAN_ASIMI = 60000; // zayıf bağlantıda istek sonsuza dek beklemesin
@@ -216,29 +218,31 @@ const isaretIstemi = (adet) => `Yukarıda bir YKS deneme kitapçığı sayfasın
 fotoğrafın ortasındaki asıl soruya ait izleri say (kenarda komşu sorudan bir parça görünebilir, onu sayma).
 
 Soruda iki tür el izi olabilir:
-- Öğrencinin kendi izleri: sınav sırasında KURŞUN KALEMLE yapılır (gri, siyahımsı, mat, grafit). Cevabını bir
-  şıkkı daire içine alarak, şıkka çarpı, tik ya da çizgi atarak işaretler. İşlemler, karalamalar, öncüllere atılan
+- Öğrencinin kendi izleri: sınav sırasında KURŞUN KALEMLE yapılır (gri, siyahımsı, mat, grafit, bazen çok soluk).
+  Öğrenci seçtiği cevabı DAİRE İÇİNE ALIR. Yanlış bulduğu şıkları elemek için şıkkın yanına çarpı atar ya da
+  şıkkın üstünü çizer; bunlar eleme izidir, cevap DEĞİLDİR. İşlemler, karalamalar, öncüllere (I, II, III) atılan
   çarpılar ve şekil üstüne çizimler de kurşun kalemledir. Bunlar ne kadar koyu olursa olsun kontrol kalemi DEĞİLDİR.
 - Kontrol kalemi: sınavdan sonra cevap anahtarına bakarken kullanılan RENKLİ kalem. Genelde mor fosforlu ya da
   kırmızı tükenmezdir; pembe, turuncu, yeşil, mavi ya da başka renk de olabilir. Fosforlu kalem izi geniş, yarı
   saydam bir renk şerididir; şıkkın, numaranın ya da yazının üstünü boyar. Tükenmez izi ince renkli bir çizgi,
-  daire, tik ya da çarpıdır.
+  daire, tik ya da çarpıdır. Kontrol kalemi genelde doğru şıkkı işaretler.
   Kitapçığın kendi baskısı (renkli başlık, şerit, logo, renkli şekil, tablo, para resmi) kontrol kalemi DEĞİLDİR.
 
 Her soru için:
 - "sira": fotoğrafın sırası (1, 2, 3…).
+- "siklar": A, B, C, D, E şıklarının HER BİRİNE tek tek bak ve beşini de yaz:
+  - "kursun": o şıktaki kurşun kalem izi. "daire": şık (harfi ya da şıkkın kendisi) kurşunla daire içine
+    alınmış. "eleme": şıkkın yanında ya da üstünde kurşun çarpı veya üstü çizilmiş. "baska": başka bir kurşun iz
+    (tik, nokta, karalama). "yok": kurşun iz yok. Renkli kalem izi burada sayılmaz.
+  - "kontrol": o şık kontrol kalemiyle (renkli) işaretlenmiş ya da boyanmışsa true.
 - "kontrolIzi": bu soruda kontrol kalemiyle yapılmış herhangi bir iz varsa (şıkta, numarada, metinde, kenarda) true.
 - "izKutusu": kontrol kalemi izini sıkıca saran [üst, sol, alt, sağ], O FOTOĞRAFIN boyutuna göre 0–1000 arası.
   Birden çok iz varsa hepsini kapsasın. İz yoksa boş liste.
 - "renk": kontrol kalemi izinin rengi (örn. "mor", "kırmızı"); iz yoksa boş.
-- "kontrolSik": kontrol kalemiyle işaretlenmiş şıkkın harfi; yoksa "yok".
-- "kursunSik": KURŞUN KALEMLE işaretlenmiş şıkkın harfi; yoksa "yok". Şıklara tek tek bak (A, B, C, D, E):
-  şık daire içine alınmış, harfine ya da üstüne çarpı, tik, çizgi atılmışsa işaretlidir. Renkli kalemle
-  işaretlenmiş şık burada SAYILMAZ; işlemler, karalamalar ve öncüllere (I, II, III) atılan çarpılar da şık
-  işaretlemek değildir.
-Emin değilsen kontrolIzi false olsun. Listede her fotoğraf için tam bir kayıt olsun.`;
+Emin değilsen kontrol false olsun. Listede her fotoğraf için tam bir kayıt olsun.`;
 
-const SIKLAR = ['yok', 'A', 'B', 'C', 'D', 'E'];
+const HARFLER = ['A', 'B', 'C', 'D', 'E'];
+const KURSUN = ['yok', 'daire', 'eleme', 'baska'];
 const ISARET_SEMASI = {
   type: 'OBJECT',
   properties: {
@@ -248,14 +252,25 @@ const ISARET_SEMASI = {
         type: 'OBJECT',
         properties: {
           sira: { type: 'INTEGER' },
+          siklar: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                harf: { type: 'STRING', enum: HARFLER },
+                kursun: { type: 'STRING', enum: KURSUN },
+                kontrol: { type: 'BOOLEAN' },
+              },
+              required: ['harf', 'kursun', 'kontrol'],
+              propertyOrdering: ['harf', 'kursun', 'kontrol'],
+            },
+          },
           kontrolIzi: { type: 'BOOLEAN' },
           izKutusu: KUTU,
           renk: { type: 'STRING' },
-          kontrolSik: { type: 'STRING', enum: SIKLAR },
-          kursunSik: { type: 'STRING', enum: SIKLAR },
         },
-        required: ['sira', 'kontrolIzi', 'izKutusu', 'renk', 'kontrolSik', 'kursunSik'],
-        propertyOrdering: ['sira', 'kontrolIzi', 'izKutusu', 'renk', 'kontrolSik', 'kursunSik'],
+        required: ['sira', 'siklar', 'kontrolIzi', 'izKutusu', 'renk'],
+        propertyOrdering: ['sira', 'siklar', 'kontrolIzi', 'izKutusu', 'renk'],
       },
     },
   },
@@ -289,8 +304,9 @@ export function kutulariDuzelt(liste) {
 }
 
 // İkinci adımın cevabını sıraya göre sorulara dağıtır. Cevabı gelmeyen soru işaretsiz sayılır.
+// Öğrencinin cevabı: kurşunla daire içine alınmış şık. Eleme çarpıları ve çizikleri cevap değildir.
+// Daireli şık kontrol kalemiyle işaretli şıksa AI renkli daireyi kurşun sanmış olabilir: cevap sayılmaz.
 export function isaretleriOku(liste, adet) {
-  const sik = (v) => (SIKLAR.includes(v) && v !== 'yok' ? v : '');
   const siradan = new Map();
   for (const c of Array.isArray(liste) ? liste : []) {
     const sira = Number(c?.sira);
@@ -298,15 +314,22 @@ export function isaretleriOku(liste, adet) {
   }
   return Array.from({ length: adet }, (_, i) => {
     const c = siradan.get(i + 1);
-    if (!c) return { kontrolIzi: false, izKutusu: null, kursunCevap: false };
-    const kontrolSik = sik(c.kontrolSik);
-    const kursun = sik(c.kursunSik);
+    if (!c) return { kontrolIzi: false, izKutusu: null, kursunCevap: false, okuma: 'AI bu soruyu okumadı' };
+    const siklar = (Array.isArray(c.siklar) ? c.siklar : []).filter((s) => HARFLER.includes(s?.harf));
+    const harfler = (kosul) => [...new Set(siklar.filter(kosul).map((s) => s.harf))].sort();
+    const kontrol = harfler((s) => s.kontrol === true);
+    const daire = harfler((s) => s.kursun === 'daire');
+    const eleme = harfler((s) => s.kursun === 'eleme');
+    const okuma = [
+      `Daire: ${daire.join(', ') || 'yok'}`,
+      eleme.length ? `Eleme: ${eleme.join(', ')}` : '',
+      `Kontrol: ${kontrol.join(', ') || (c.kontrolIzi ? 'şıkta değil' : 'yok')}`,
+    ].filter(Boolean).join(' · ');
     return {
-      // Kontrol kalemiyle şık işaretlendiyse soruda iz vardır
-      kontrolIzi: c.kontrolIzi === true || !!kontrolSik,
+      kontrolIzi: c.kontrolIzi === true || kontrol.length > 0,
       izKutusu: kutuOku(c.izKutusu, 1),
-      // Kurşunla işaretli şık kontrol kalemiyle işaretli şıkla aynıysa AI ikisini karıştırmıştır: cevap yok sayılır
-      kursunCevap: !!kursun && kursun !== kontrolSik,
+      kursunCevap: daire.some((h) => !kontrol.includes(h)),
+      okuma,
     };
   });
 }
@@ -343,7 +366,11 @@ export function isaretleriBelirle(sorular, isaretler, olc) {
   });
 }
 
-// Sonuç: { sorular: [{numara, kutu, foto, isaret}], uyari }. İkinci adım olmazsa sorular işaretsiz gelir.
+// Kırpılmış sorular en yüksek çözünürlükte okunsun (soluk kurşun izi için). Bunu desteklemeyen model
+// 400 hatası verirse istek bir kez de bu ayar olmadan gönderilir.
+const YAKIN_PLAN = { level: 'MEDIA_RESOLUTION_ULTRA_HIGH' };
+
+// Sonuç: { sorular: [{numara, kutu, foto, isaret, okuma}], uyari }. İkinci adım olmazsa sorular işaretsiz gelir.
 export async function sayfayiAyir(sayfa, { anahtar, model }, durumBildir = () => {}) {
   if (!anahtar) {
     throw new AiHatasi("Önce Ayarlar'a Gemini API anahtarını gir.", { durdur: true });
@@ -365,23 +392,38 @@ export async function sayfayiAyir(sayfa, { anahtar, model }, durumBildir = () =>
   const kutular = kutulariDuzelt(cevap.sorular);
   const fotolar = [];
   for (const k of kutular) fotolar.push(await kirp(sayfa, k.kutu));
-  const sonuc = (isaretler = []) => kutular.map((k, i) => ({ ...k, foto: fotolar[i], isaret: isaretler[i] ?? '' }));
+  const sonuc = (isaretler = [], okunan = []) => kutular.map((k, i) => ({
+    ...k, foto: fotolar[i], isaret: isaretler[i] ?? '', okuma: okunan[i]?.okuma ?? '',
+  }));
   if (!kutular.length) return { sorular: [], uyari: '' };
 
   // 2. adım: her soruda işaretler, yakın plan
   durumBildir('AI işaretli soruları kontrol ediyor…');
   try {
-    const parcalar = [];
-    for (let i = 0; i < fotolar.length; i++) {
-      parcalar.push({ text: `Soru ${i + 1}:` }, { inlineData: { mimeType: 'image/jpeg', data: await base64(fotolar[i]) } });
+    const veriler = [];
+    for (const f of fotolar) veriler.push(await base64(f));
+    const istek = (yakin) => {
+      const parcalar = [];
+      veriler.forEach((data, i) => parcalar.push(
+        { text: `Soru ${i + 1}:` },
+        { inlineData: { mimeType: 'image/jpeg', data }, ...(yakin ? { mediaResolution: YAKIN_PLAN } : {}) },
+      ));
+      parcalar.push({ text: isaretIstemi(veriler.length) });
+      return jsonUret(modelAdi, anahtar, {
+        contents: [{ role: 'user', parts: parcalar }],
+        generationConfig: ayar(ISARET_SEMASI),
+      }, durumBildir);
+    };
+    let cevap2;
+    try {
+      cevap2 = await istek(true);
+    } catch (e) {
+      if (e.kod !== 400) throw e;
+      cevap2 = await istek(false);
     }
-    parcalar.push({ text: isaretIstemi(fotolar.length) });
-    const cevap2 = await jsonUret(modelAdi, anahtar, {
-      contents: [{ role: 'user', parts: parcalar }],
-      generationConfig: ayar(ISARET_SEMASI),
-    }, durumBildir);
+    const okunan = isaretleriOku(cevap2.sorular, kutular.length);
     const olc = await renkOlcer(sayfa);
-    return { sorular: sonuc(isaretleriBelirle(kutular, isaretleriOku(cevap2.sorular, kutular.length), olc)), uyari: '' };
+    return { sorular: sonuc(isaretleriBelirle(kutular, okunan, olc), okunan), uyari: '' };
   } catch (e) {
     if (!(e instanceof AiHatasi)) console.error(e);
     return { sorular: sonuc(), uyari: `İşaretler okunamadı (${e.message}); yapamadığın soruları kendin seç.` };

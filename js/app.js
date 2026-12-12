@@ -9,7 +9,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, tekrarDurumu, tekrarListesi, cozdumSon
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.20';
+const SURUM = '1.21';
 
 // ---- Yardımcılar ----
 
@@ -696,7 +696,7 @@ async function soruAlanlariniKaydet(soru, alanlar) {
 }
 
 // ---- Seçim ekranı: ayrılan sorulardan yapamadıklarını seç ----
-// sayfalar: [{ adaylar: [{foto, numara, isaret}], tum, bolundu }]. Sonuç: [{ aday, secim: 'yanlis'|'bos' }]
+// sayfalar: [{ adaylar: [{foto, numara, isaret, okuma}], tum, bolundu }]. Sonuç: [{ aday, secim: 'yanlis'|'bos' }]
 const SECIMLER = [['yanlis', 'Yanlış'], ['bos', 'Boş']];
 
 function soruSecimi(sayfalar, uyarilar) {
@@ -748,6 +748,7 @@ function soruSecimi(sayfalar, uyarilar) {
                     ${sec ? `<div class="mini-segment secim-durum">${SECIMLER.map(([k, ad]) => `
                       <button type="button" data-durum-sec="${anahtar}" data-deger="${k}" aria-pressed="${sec === k}">${ad}</button>`).join('')}
                     </div>` : ''}
+                    ${a.okuma ? `<p class="secim-okuma soluk kucuk">AI: ${esc(a.okuma)}</p>` : ''}
                   </div>`;
                 }).join('')}
               </div>
@@ -903,7 +904,7 @@ async function soruBolumu(deneme, t) {
           if (e instanceof AiHatasi && e.durdur) ayirmaKapali = true;
         }
         if (!kutular.length) continue;
-        kayit.adaylar = kutular.map((k) => ({ foto: k.foto, numara: k.numara, isaret: k.isaret }));
+        kayit.adaylar = kutular.map((k) => ({ foto: k.foto, numara: k.numara, isaret: k.isaret, okuma: k.okuma }));
         kayit.bolundu = true;
       }
     } catch (e) {
