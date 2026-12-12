@@ -9,7 +9,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, tekrarDurumu, tekrarListesi, cozdumSon
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.18';
+const SURUM = '1.19';
 
 // ---- Yardımcılar ----
 

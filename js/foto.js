@@ -101,15 +101,15 @@ export async function kirp(sayfa, kutu, pay = 0.015) {
 const RENK_KENAR = 1000; // ölçüm için sayfa bu boyuta küçültülür
 const RENK_PAYI = 22;    // kâğıdın renk tonunun üstüne en az bu kadar renk
 const RENK_EN_AZ = 30;   // ne olursa olsun en az bu kadar (0–255, en büyük ile en küçük kanal farkı)
-const RENKLI_ORAN = 0.015; // kutudaki piksellerin en az bu kadarı renkli olmalı
 
-export async function renkliIzler(sayfa, izler) {
-  if (!izler.length) return [];
+// Sayfayı bir kez açar; dönen fonksiyon bir kutudaki (0–1000, pay kadar genişletilmiş) renkli piksel sayısını verir.
+// Sayfa açılamazsa null.
+export async function renkOlcer(sayfa) {
   let resim;
   try {
     resim = await resmiAc(sayfa);
   } catch {
-    return izler; // ölçülemezse AI'a güven
+    return null;
   }
   const oran = Math.min(1, RENK_KENAR / Math.max(resim.width, resim.height));
   const G = Math.max(1, Math.round(resim.width * oran));
@@ -140,21 +140,20 @@ export async function renkliIzler(sayfa, izler) {
   for (let i = 0; i < veri.length; i += 4 * 7) ornek.push(renk(i));
   const esik = Math.max(RENK_EN_AZ, dilim(ornek, 0.75) + RENK_PAYI);
 
-  return izler.filter(({ kutu }) => {
-    const pay = 10; // AI'ın kutusu biraz kaymış olabilir (0–1000 ölçeğinde)
+  return (kutu, pay = 0) => {
     const y1 = Math.floor(Math.max(0, kutu[0] - pay) / 1000 * Y);
     const x1 = Math.floor(Math.max(0, kutu[1] - pay) / 1000 * G);
     const y2 = Math.ceil(Math.min(1000, kutu[2] + pay) / 1000 * Y);
     const x2 = Math.ceil(Math.min(1000, kutu[3] + pay) / 1000 * G);
     let renkli = 0;
-    let toplam = 0;
     for (let y = y1; y < y2; y++) {
       for (let x = x1; x < x2; x++) {
         const i = (y * G + x) * 4;
-        toplam++;
         if (renk(i) >= esik && Math.max(veri[i], veri[i + 1], veri[i + 2]) >= 50) renkli++;
       }
     }
-    return toplam > 0 && renkli >= Math.max(6, toplam * RENKLI_ORAN);
-  });
+    // Kutunun kendi alanı (genişletmeden), ölçüm ölçeğinde piksel olarak
+    const alan = ((kutu[2] - kutu[0]) / 1000 * Y) * ((kutu[3] - kutu[1]) / 1000 * G);
+    return { renkli, alan };
+  };
 }

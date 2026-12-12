@@ -1,7 +1,7 @@
 // Gemini ile soru analizi. İstek doğrudan telefondan Google'a gider; arada sunucu yok.
 import { dersler, dersBul, konununDersi } from './konular.js';
 import { SINAVLAR } from './sinavlar.js';
-import { renkliIzler } from './foto.js';
+import { renkOlcer } from './foto.js';
 
 const TEMEL = 'https://generativelanguage.googleapis.com/v1beta';
 export const VARSAYILAN_MODEL = 'gemini-flash-latest';
@@ -262,7 +262,8 @@ export function kutulariDuzelt(liste) {
       const sik = (v) => (SIKLAR.includes(v) && v !== 'yok' ? v : '');
       const kursun = sik(s.kursunSik);
       // Kurşunla işaretli şık kontrol kalemiyle işaretli şıkla aynıysa AI ikisini karıştırmıştır: cevap yok sayılır
-      return { numara, kutu, kursunCevap: !!kursun && kursun !== sik(s.kontrolSik) };
+      const kontrolSik = sik(s.kontrolSik);
+      return { numara, kutu, kontrolSik, kursunCevap: !!kursun && kursun !== kontrolSik };
     })
     .filter(Boolean);
   const hepsiNumarali = temiz.length && temiz.every((s) => s.numara);
@@ -322,8 +323,33 @@ export async function sayfayiAyir(sayfa, { anahtar, model }, durumBildir = () =>
   }, durumBildir);
   const sorular = kutulariDuzelt(cevap.sorular);
   // Kurşun kalem izini renkli sanmasın: izin yerinde gerçekten renkli mürekkep var mı, fotoğraftan bakılır
-  const izler = await renkliIzler(sayfa, kontrolIzleriniOku(cevap.kontrolIzleri));
-  return izleriDagit(sorular, izler);
+  const olc = await renkOlcer(sayfa);
+  return isaretleriBelirle(sorular, kontrolIzleriniOku(cevap.kontrolIzleri), olc);
+}
+
+// AI'ın kutusu biraz kaymış olabilir: iz kutusu bu kadar genişletilip bakılır (0–1000 ölçeğinde)
+const IZ_PAYI = 25;
+// Sorunun kutusunda en az bu kadar renkli piksel (1000 piksellik ölçüm ölçeğinde) varsa renkli mürekkep var sayılır
+const SORUDA_EN_AZ = 150;
+
+// olc: renkOlcer'in döndürdüğü fonksiyon (ya da ölçülemediyse null: o zaman AI'a güvenilir)
+export function isaretleriBelirle(sorular, izler, olc) {
+  // 1) Kurşun kalem izini renkli sanmasın: izin yerinde gerçekten renkli mürekkep var mı
+  const gercek = olc
+    ? izler.filter(({ kutu }) => {
+      const { renkli, alan } = olc(kutu, IZ_PAYI);
+      return renkli >= Math.max(6, alan * 0.015);
+    })
+    : izler;
+  // 2) İz konumuna göre soruya bağlanır
+  const sonuc = izleriDagit(sorular, gercek);
+  // 3) Yedek: AI soruda kontrol kalemiyle işaretli şık gördüğünü söylüyor ama izin yerini tutturamamış olabilir.
+  //    Sorunun kendisinde renkli mürekkep varsa seçilir.
+  sorular.forEach((s, i) => {
+    if (sonuc[i].isaret || !s.kontrolSik) return;
+    if (!olc || olc(s.kutu).renkli >= SORUDA_EN_AZ) sonuc[i].isaret = s.kursunCevap ? 'yanlis' : 'bos';
+  });
+  return sonuc;
 }
 
 // durumBildir: bekleme sırasında ekrana yazılacak metni alır (isteğe bağlı)
