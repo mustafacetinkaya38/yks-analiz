@@ -34,4 +34,6 @@ Kapatmak için açılan siyah pencereyi kapat.
 - [x] Ana sayfada her sınav türü için son net, rekor ve sıralama kutusu; geçmişte net ve sıralama grafiği, rekor / son / ortalama / en iyi sıralama
 - [x] Sıralama: isteğe bağlı sıralama ve katılımcı sayısı; formdan, ana sayfadaki kutudan veya deneme sayfasından girilir; katılımcı sayısı girilmişse yüzdelik dilimle karşılaştırılır
 - [x] Geçmiş: bölüm bölüm net grafiği, "son 5 deneme" filtresi, ortak eksikler (birden çok konuda ilgili konu olarak çıkan konular)
+- [x] Sayfa fotoğrafı: AI sayfadaki soruları ayırır, seçim ekranında yapamadıkların seçilir (Yanlış / Boş / Bakamadım)
+- [x] Tekrar: bilgi eksiği, soruyu anlamadım ve bakamadığın sorular birkaç gün sonra konusu gizli olarak yeniden sorulur
 - [x] Veri güvenliği: kalıcı saklama isteği, yedek hatırlatması, bozuk yedekte eski verilerin korunması

@@ -148,6 +148,106 @@ async function resimTuru(blob) {
 const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
 const KOTA_TEKRAR = 2; // dakikalık kota sınırında en çok kaç kez bekleyip yeniden denensin
 
+// generateContent isteği; dakikalık kota dolarsa bekleyip yeniden dener. Cevabı JSON olarak döndürür.
+async function jsonUret(modelAdi, anahtar, govde, durumBildir) {
+  let veri;
+  for (let deneme = 0; ; deneme++) {
+    try {
+      veri = await istekAt(`models/${encodeURIComponent(modelAdi)}:generateContent`, anahtar, govde);
+      break;
+    } catch (e) {
+      if (!e.bekle || deneme >= KOTA_TEKRAR || e.bekle > 90) throw e;
+      for (let kalan = e.bekle; kalan > 0; kalan--) {
+        durumBildir(`Gemini'nin dakikalık sınırı doldu; ${kalan} sn bekleyip devam edeceğim…`);
+        await bekle(1000);
+      }
+    }
+  }
+  const aday = veri.candidates?.[0];
+  const metin = (aday?.content?.parts ?? []).map((p) => p.text ?? '').join('');
+  if (!metin) {
+    throw new AiHatasi(
+      veri.promptFeedback?.blockReason || aday?.finishReason === 'SAFETY'
+        ? 'Gemini bu fotoğrafı analiz etmedi.'
+        : 'Gemini boş yanıt verdi. Tekrar dene.'
+    );
+  }
+  try {
+    return JSON.parse(metin);
+  } catch {
+    throw new AiHatasi('Gemini yanıtı okunamadı. Tekrar dene.');
+  }
+}
+
+// ---- Sayfadaki soruları ayırma ----
+// Gemini her soru için [üst, sol, alt, sağ] kutusu (0–1000) ve görünüyorsa soru numarasını verir.
+const AYIRMA_ISTEMI = `Bu fotoğraf bir YKS deneme kitapçığından bir sayfa (ya da tek bir soru).
+Sayfadaki her soruyu ayrı ayrı bul. Soruyu ÇÖZME.
+Her soru için şu kutuyu ver: [üst, sol, alt, sağ], görüntü boyutuna göre 0–1000 arası tam sayılar.
+Kutu sorunun tamamını kapsasın: soru numarası, soru metni, şekil/tablo/grafik ve A–E şıklarının hepsi.
+Birden çok soru ortak bir metne, şekle ya da tabloya bağlıysa (örn. "1. ve 2. soruları aşağıdaki metne göre cevaplayınız"),
+o ortak bölümü her sorunun kutusuna dahil et; kutular üst üste binebilir.
+Sayfa iki sütunluysa sütunlara dikkat et; kutu başka sütundaki soruyu içine almasın.
+Soru numarası görünüyorsa "numara" alanına yalnızca rakamı yaz, görünmüyorsa boş bırak.
+Kenarda yarısı kesik kalmış soruları da ekle. Fotoğrafta hiç soru yoksa boş liste ver.`;
+
+const AYIRMA_SEMASI = {
+  type: 'OBJECT',
+  properties: {
+    sorular: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          numara: { type: 'STRING' },
+          kutu: { type: 'ARRAY', items: { type: 'INTEGER' } },
+        },
+        required: ['numara', 'kutu'],
+        propertyOrdering: ['numara', 'kutu'],
+      },
+    },
+  },
+  required: ['sorular'],
+};
+
+// Geçerli kutuları süzer, sıralar: numara varsa numaraya göre, yoksa sütun sütun yukarıdan aşağı.
+export function kutulariDuzelt(liste) {
+  const temiz = (Array.isArray(liste) ? liste : [])
+    .map((s) => {
+      const k = Array.isArray(s?.kutu) ? s.kutu.slice(0, 4).map(Number) : [];
+      if (k.length !== 4 || k.some((v) => !Number.isFinite(v))) return null;
+      const kutu = k.map((v) => Math.min(1000, Math.max(0, Math.round(v))));
+      const [ust, sol, alt, sag] = kutu;
+      // Çok küçük ya da ters kutular atılır
+      if (alt - ust < 30 || sag - sol < 30) return null;
+      const numara = String(s.numara ?? '').replace(/\D/g, '').slice(0, 3);
+      return { numara, kutu };
+    })
+    .filter(Boolean);
+  const hepsiNumarali = temiz.length && temiz.every((s) => s.numara);
+  return temiz.sort((a, b) => hepsiNumarali
+    ? Number(a.numara) - Number(b.numara)
+    : (Math.round(a.kutu[1] / 250) - Math.round(b.kutu[1] / 250)) || a.kutu[0] - b.kutu[0]);
+}
+
+export async function sayfayiAyir(sayfa, { anahtar, model }, durumBildir = () => {}) {
+  if (!anahtar) {
+    throw new AiHatasi("Önce Ayarlar'a Gemini API anahtarını gir.", { durdur: true });
+  }
+  const modelAdi = (model || VARSAYILAN_MODEL).replace(/^models\//, '');
+  const cevap = await jsonUret(modelAdi, anahtar, {
+    contents: [{
+      role: 'user',
+      parts: [
+        { inlineData: { mimeType: await resimTuru(sayfa), data: await base64(sayfa) } },
+        { text: AYIRMA_ISTEMI },
+      ],
+    }],
+    generationConfig: { responseMimeType: 'application/json', responseSchema: AYIRMA_SEMASI, temperature: 0 },
+  }, durumBildir);
+  return kutulariDuzelt(cevap.sorular);
+}
+
 // durumBildir: bekleme sırasında ekrana yazılacak metni alır (isteğe bağlı)
 export async function soruyuAnalizEt(soru, tur, { anahtar, model }, durumBildir = () => {}) {
   if (!anahtar) {
@@ -168,35 +268,7 @@ export async function soruyuAnalizEt(soru, tur, { anahtar, model }, durumBildir 
       temperature: 0.2,
     },
   };
-  let veri;
-  for (let deneme = 0; ; deneme++) {
-    try {
-      veri = await istekAt(`models/${encodeURIComponent(modelAdi)}:generateContent`, anahtar, govde);
-      break;
-    } catch (e) {
-      if (!e.bekle || deneme >= KOTA_TEKRAR || e.bekle > 90) throw e;
-      for (let kalan = e.bekle; kalan > 0; kalan--) {
-        durumBildir(`Gemini'nin dakikalık sınırı doldu; ${kalan} sn bekleyip devam edeceğim…`);
-        await bekle(1000);
-      }
-    }
-  }
-
-  const aday = veri.candidates?.[0];
-  const metin = (aday?.content?.parts ?? []).map((p) => p.text ?? '').join('');
-  if (!metin) {
-    throw new AiHatasi(
-      veri.promptFeedback?.blockReason || aday?.finishReason === 'SAFETY'
-        ? 'Gemini bu fotoğrafı analiz etmedi.'
-        : 'Gemini boş yanıt verdi. Tekrar dene.'
-    );
-  }
-  let cevap;
-  try {
-    cevap = JSON.parse(metin);
-  } catch {
-    throw new AiHatasi('Gemini yanıtı okunamadı. Tekrar dene.');
-  }
+  const cevap = await jsonUret(modelAdi, anahtar, govde, durumBildir);
   if (cevap.okunabildi === false) {
     throw new AiHatasi('Fotoğrafta okunabilir bir soru bulunamadı. Daha net bir fotoğraf dene.');
   }
