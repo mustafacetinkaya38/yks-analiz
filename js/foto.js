@@ -77,15 +77,24 @@ export async function sayfaHazirla(dosya) {
 
 // kutu: [üst, sol, alt, sağ], 0–1000 arası (Gemini'nin verdiği biçim). pay: kenarlara eklenen boşluk (oran).
 // Kırpılan soru en fazla 1600 piksel olur.
-export async function kirp(sayfa, kutu, pay = 0.015) {
+const KIRP_PAYI = 0.015;
+
+// Kırpılan bölgenin sayfadaki yeri: kutu, pay kadar genişletilip sayfaya sığdırılır (0–1000)
+export function kirpAlani(kutu, pay = KIRP_PAYI) {
+  const [ust, sol, alt, sag] = kutu.map((v) => Math.min(1000, Math.max(0, v)));
+  const p = pay * 1000;
+  return [Math.max(0, ust - p), Math.max(0, sol - p), Math.min(1000, alt + p), Math.min(1000, sag + p)];
+}
+
+export async function kirp(sayfa, kutu, pay = KIRP_PAYI) {
   const resim = await resmiAc(sayfa);
   const G = resim.width;
   const Y = resim.height;
-  const [ust, sol, alt, sag] = kutu.map((v) => Math.min(1000, Math.max(0, v)) / 1000);
-  const x1 = Math.max(0, (sol - pay) * G);
-  const y1 = Math.max(0, (ust - pay) * Y);
-  const x2 = Math.min(G, (sag + pay) * G);
-  const y2 = Math.min(Y, (alt + pay) * Y);
+  const [ust, sol, alt, sag] = kirpAlani(kutu, pay);
+  const x1 = sol / 1000 * G;
+  const y1 = ust / 1000 * Y;
+  const x2 = sag / 1000 * G;
+  const y2 = alt / 1000 * Y;
   const kg = x2 - x1;
   const ky = y2 - y1;
   const oran = Math.min(1, UZUN_KENAR / Math.max(kg, ky));

@@ -1,6 +1,6 @@
 import { SINAVLAR, HATA_TURLERI, hataTuruAdi, netHesapla, sayiYaz, toplamlar } from './sinavlar.js';
 import * as db from './db.js';
-import { fotoKucult, sayfaHazirla, kirp } from './foto.js';
+import { fotoKucult, sayfaHazirla } from './foto.js';
 import { dersler, dersBul, konununDersi } from './konular.js';
 import { AiHatasi, VARSAYILAN_MODEL, ILGILI_SINIRI, ilgiliKonulariDuzelt, soruyuAnalizEt, sayfayiAyir, modelleriGetir } from './ai.js';
 import { denemeRaporu, gecmisRaporu, gidisat, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
@@ -9,7 +9,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, tekrarDurumu, tekrarListesi, cozdumSon
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.19';
+const SURUM = '1.20';
 
 // ---- Yardımcılar ----
 
@@ -894,17 +894,16 @@ async function soruBolumu(deneme, t) {
         durumGoster(`AI soruları ayırıyor${etiket}…`);
         let kutular = [];
         try {
-          kutular = await sayfayiAyir(sayfa, ayarlar, (bilgi) => durumGoster(bilgi));
+          const ayrilan = await sayfayiAyir(sayfa, ayarlar, (bilgi) => durumGoster(bilgi));
+          kutular = ayrilan.sorular;
+          if (ayrilan.uyari) uyarilar.add(ayrilan.uyari);
         } catch (e) {
           if (!(e instanceof AiHatasi)) console.error(e);
           uyarilar.add(`Ayırma yapılamadı: ${e.message}`);
           if (e instanceof AiHatasi && e.durdur) ayirmaKapali = true;
         }
         if (!kutular.length) continue;
-        kayit.adaylar = [];
-        for (const k of kutular) {
-          kayit.adaylar.push({ foto: await kirp(sayfa, k.kutu), numara: k.numara, isaret: k.isaret });
-        }
+        kayit.adaylar = kutular.map((k) => ({ foto: k.foto, numara: k.numara, isaret: k.isaret }));
         kayit.bolundu = true;
       }
     } catch (e) {
