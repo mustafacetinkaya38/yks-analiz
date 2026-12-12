@@ -194,7 +194,10 @@ Birden çok soru ortak bir metne, şekle ya da tabloya bağlıysa (örn. "1. ve 
 o ortak bölümü her sorunun kutusuna dahil et; kutular üst üste binebilir.
 Sayfa iki sütunluysa sütunlara dikkat et; kutu başka sütundaki soruyu içine almasın.
 Soru numarası görünüyorsa "numara" alanına yalnızca rakamı yaz, görünmüyorsa boş bırak.
-Kenarda yarısı kesik kalmış soruları da ekle. Fotoğrafta hiç soru yoksa boş liste ver.`;
+Fotoğraf tek bir sayfayı çekiyor; yanda komşu sayfanın kenarı ya da kıvrımı görünebilir.
+"tamGorunuyor": soru numarası, metni ve A–E şıklarının hepsi fotoğrafta görünüyorsa true. Fotoğrafın kenarında
+kesik kalmış, yarısı görünmeyen ya da komşu sayfanın kenarından/kıvrımından görünen sorular için false.
+Fotoğrafta hiç soru yoksa boş liste ver.`;
 
 const KUTU = { type: 'ARRAY', items: { type: 'INTEGER' } };
 const AYIRMA_SEMASI = {
@@ -204,9 +207,9 @@ const AYIRMA_SEMASI = {
       type: 'ARRAY',
       items: {
         type: 'OBJECT',
-        properties: { numara: { type: 'STRING' }, kutu: KUTU },
-        required: ['numara', 'kutu'],
-        propertyOrdering: ['numara', 'kutu'],
+        properties: { numara: { type: 'STRING' }, kutu: KUTU, tamGorunuyor: { type: 'BOOLEAN' } },
+        required: ['numara', 'kutu', 'tamGorunuyor'],
+        propertyOrdering: ['numara', 'kutu', 'tamGorunuyor'],
       },
     },
   },
@@ -286,13 +289,13 @@ function kutuOku(ham, enAz) {
   return kutu;
 }
 
-// Geçerli kutuları süzer, sıralar: numara varsa numaraya göre, yoksa sütun sütun yukarıdan aşağı.
+// Geçerli kutuları süzer (tamamı görünmeyen, kesik sorular atılır), sıralar: numara varsa numaraya göre, yoksa sütun sütun yukarıdan aşağı.
 export function kutulariDuzelt(liste) {
   const temiz = (Array.isArray(liste) ? liste : [])
     .map((s) => {
       // Çok küçük ya da ters kutular atılır
       const kutu = kutuOku(s?.kutu, 30);
-      if (!kutu) return null;
+      if (!kutu || s.tamGorunuyor === false) return null;
       const numara = String(s.numara ?? '').replace(/\D/g, '').slice(0, 3);
       return { numara, kutu };
     })
@@ -305,7 +308,7 @@ export function kutulariDuzelt(liste) {
 
 // İkinci adımın cevabını sıraya göre sorulara dağıtır. Cevabı gelmeyen soru işaretsiz sayılır.
 // Öğrencinin cevabı: kurşunla daire içine alınmış şık. Eleme çarpıları ve çizikleri cevap değildir.
-// Daireli şık kontrol kalemiyle işaretli şıksa AI renkli daireyi kurşun sanmış olabilir: cevap sayılmaz.
+// Hangi şıkta olduğuna bakılmaz: AI kontrol izini bazen komşu şıkka bağlıyor (kullanıcı kararı, v1.23).
 export function isaretleriOku(liste, adet) {
   const siradan = new Map();
   for (const c of Array.isArray(liste) ? liste : []) {
@@ -328,7 +331,7 @@ export function isaretleriOku(liste, adet) {
     return {
       kontrolIzi: c.kontrolIzi === true || kontrol.length > 0,
       izKutusu: kutuOku(c.izKutusu, 1),
-      kursunCevap: daire.some((h) => !kontrol.includes(h)),
+      kursunCevap: daire.length > 0,
       okuma,
     };
   });
