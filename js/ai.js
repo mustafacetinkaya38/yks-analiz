@@ -189,7 +189,28 @@ Birden çok soru ortak bir metne, şekle ya da tabloya bağlıysa (örn. "1. ve 
 o ortak bölümü her sorunun kutusuna dahil et; kutular üst üste binebilir.
 Sayfa iki sütunluysa sütunlara dikkat et; kutu başka sütundaki soruyu içine almasın.
 Soru numarası görünüyorsa "numara" alanına yalnızca rakamı yaz, görünmüyorsa boş bırak.
-Kenarda yarısı kesik kalmış soruları da ekle. Fotoğrafta hiç soru yoksa boş liste ver.`;
+Kenarda yarısı kesik kalmış soruları da ekle. Fotoğrafta hiç soru yoksa boş liste ver.
+
+Her soru için öğrencinin işaretini de oku ("isaret" alanı). Sayfada iki tür kalem izi olabilir:
+- Öğrencinin kendi izleri: sınav sırasında kurşun kalemle yapılır (gri, mat, grafit). Cevabını bir şıkkı
+  daire içine alarak, şıkka çarpı, tik ya da çizgi atarak işaretler. İşlemler, karalamalar, altı çizili
+  yerler ve şekil üstüne çizimler de kurşun kalemledir; bunlar tek başına cevap sayılmaz.
+- Kontrol kalemi: sınavdan sonra cevap anahtarına bakarken kullanılan kırmızı (bazen pembe, turuncu, yeşil
+  ya da mavi) tükenmez/keçeli kalem. Kontrol kalemiyle yapılan işaretler öğrencinin cevabı DEĞİLDİR; doğru
+  şıkkı ya da kontrol sonucunu gösterir (doğru şıkkı daire içine alma, çarpı, tik, soru numarasına işaret).
+İzleri rengine göre ayır, sonra karar ver:
+- "bos": Kurşun kalemle hiçbir şık işaretlenmemiş. Soruda kurşun kalemle işlem olsa da, bir şık kontrol
+  kalemiyle (kırmızıyla) işaretlenmiş olsa da soru boştur.
+- "yanlis": Kurşun kalemle bir şık işaretlenmiş ve kontrol kalemi bunun yanlış olduğunu gösteriyor: kontrol
+  kalemiyle başka bir şık işaretlenmiş ya da soruya, numarasına veya öğrencinin şıkkına çarpı atılmış.
+- "dogru": Kurşun kalemle bir şık işaretlenmiş ve kontrol kalemi yanlış olduğunu göstermiyor (aynı şık
+  onaylanmış, tik atılmış ya da soruda hiç kontrol işareti yok).
+- "belirsiz": İzleri ayırt edemiyorsan ya da emin değilsen.
+Örnek: Soruda işlemler kurşun kalemle yapılmış, bir şık kurşun kalemle, başka bir şık kırmızı kalemle
+işaretli. Öğrenci kurşun kalemle işaretlediği şıkkı seçmiş, doğru cevap kırmızıyla işaretli şık: "yanlis".`;
+
+// Öğrencinin soruya bıraktığı işaretin AI'a göre anlamı
+const ISARETLER = ['bos', 'yanlis', 'dogru', 'belirsiz'];
 
 const AYIRMA_SEMASI = {
   type: 'OBJECT',
@@ -201,9 +222,10 @@ const AYIRMA_SEMASI = {
         properties: {
           numara: { type: 'STRING' },
           kutu: { type: 'ARRAY', items: { type: 'INTEGER' } },
+          isaret: { type: 'STRING', enum: ISARETLER },
         },
-        required: ['numara', 'kutu'],
-        propertyOrdering: ['numara', 'kutu'],
+        required: ['numara', 'kutu', 'isaret'],
+        propertyOrdering: ['numara', 'kutu', 'isaret'],
       },
     },
   },
@@ -221,7 +243,8 @@ export function kutulariDuzelt(liste) {
       // Çok küçük ya da ters kutular atılır
       if (alt - ust < 30 || sag - sol < 30) return null;
       const numara = String(s.numara ?? '').replace(/\D/g, '').slice(0, 3);
-      return { numara, kutu };
+      const isaret = ISARETLER.includes(s.isaret) ? s.isaret : '';
+      return { numara, kutu, isaret };
     })
     .filter(Boolean);
   const hepsiNumarali = temiz.length && temiz.every((s) => s.numara);

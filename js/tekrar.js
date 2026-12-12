@@ -1,6 +1,8 @@
 // Tekrar çöz: yanlış/boş soruları birkaç gün sonra konusu gizli olarak yeniden çözmek.
-// Yalnızca bilgi eksiği, soruyu anlamadım ve süre yetmediği için hiç bakılamayan (boş + süre)
-// sorular girer; işlem hatası ve dikkat hatasında aynı soruyu tekrar çözmek pek bir şey katmaz.
+// Yalnızca bilgi eksiği, soruyu anlamadım ve süre işaretli sorular girer; işlem hatası ve
+// dikkat hatasında aynı soruyu tekrar çözmek pek bir şey katmaz.
+// Süre sorusu ilk denemede çözülürse sorun süreymiş: listeden çıkar. Çözülemezse diğerleri
+// gibi iki kez üst üste çözülene kadar gelir.
 
 const GUN = 86400000;
 export const ARALIK = {
@@ -9,13 +11,17 @@ export const ARALIK = {
   cozdum: 10,  // çözdüysen bir kez daha kaç gün sonra (ikinci kez çözünce öğrenildi)
 };
 
-// Süre yetmediği için hiç bakılamayan soru
-export function bakamadimMi(s) {
-  return s.hataTuru === 'sure' && s.durum === 'bos';
+export function sureMi(s) {
+  return s.hataTuru === 'sure';
+}
+
+// Süre sorusu ve tekrarda henüz hiç çözülemedi: bir kez çözmek yeter
+export function tekCozumYeterMi(s) {
+  return sureMi(s) && !s.tekrar?.cozemedi;
 }
 
 export function tekrarlikMi(s) {
-  return s.hataTuru === 'bilgi' || s.hataTuru === 'anlamadim' || bakamadimMi(s);
+  return s.hataTuru === 'bilgi' || s.hataTuru === 'anlamadim' || sureMi(s);
 }
 
 // { asama: 'bugun' | 'bekliyor' | 'ogrenildi', sonraki } ya da tekrar listesinde değilse null
@@ -47,17 +53,12 @@ export function tekrarListesi(sorular, simdi = Date.now()) {
 // Cevaba göre sorunun yeni alanları (veritabanına yazılacak)
 export function cozdumSonucu(s, simdi = Date.now()) {
   const t = s.tekrar;
-  // Bakamadığı soruyu sakin kafayla çözdüyse sorun süreymiş: listeden çıkar
-  // İki kez üst üste çözdüyse öğrenildi
-  const ogrenildi = bakamadimMi(s) || t?.sonuc === 'cozdum';
-  return { tekrar: { sayi: (t?.sayi ?? 0) + 1, son: simdi, sonuc: 'cozdum', ogrenildi } };
+  // Süre sorusunu ilk seferde çözdüyse ya da iki kez üst üste çözdüyse öğrenildi
+  const ogrenildi = tekCozumYeterMi(s) || t?.sonuc === 'cozdum';
+  return { tekrar: { ...t, sayi: (t?.sayi ?? 0) + 1, son: simdi, sonuc: 'cozdum', ogrenildi } };
 }
 
-// Çözemedi. Bakamadığı soruysa yeni nedeni (bilgi, anlamadim, islem, dikkat) de yazılır.
-export function cozemedimSonucu(s, yeniNeden, simdi = Date.now()) {
+export function cozemedimSonucu(s, simdi = Date.now()) {
   const t = s.tekrar;
-  return {
-    ...(yeniNeden ? { hataTuru: yeniNeden } : {}),
-    tekrar: { sayi: (t?.sayi ?? 0) + 1, son: simdi, sonuc: 'cozemedim', ogrenildi: false },
-  };
+  return { tekrar: { ...t, sayi: (t?.sayi ?? 0) + 1, son: simdi, sonuc: 'cozemedim', ogrenildi: false, cozemedi: true } };
 }

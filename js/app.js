@@ -4,7 +4,7 @@ import { fotoKucult, sayfaHazirla, kirp } from './foto.js';
 import { dersler, dersBul, konununDersi } from './konular.js';
 import { AiHatasi, VARSAYILAN_MODEL, ILGILI_SINIRI, ilgiliKonulariDuzelt, soruyuAnalizEt, sayfayiAyir, modelleriGetir } from './ai.js';
 import { denemeRaporu, gecmisRaporu, gidisat, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
-import { ARALIK, bakamadimMi, tekrarDurumu, tekrarListesi, cozdumSonucu, cozemedimSonucu } from './tekrar.js';
+import { ARALIK, sureMi, tekCozumYeterMi, tekrarDurumu, tekrarListesi, cozdumSonucu, cozemedimSonucu } from './tekrar.js';
 
 const ana = document.getElementById('ana');
 
@@ -692,8 +692,8 @@ async function soruAlanlariniKaydet(soru, alanlar) {
 }
 
 // ---- Seçim ekranı: ayrılan sorulardan yapamadıklarını seç ----
-// sayfalar: [{ adaylar: [{foto, numara}], tum, bolundu }]. Sonuç: [{ aday, secim: 'yanlis'|'bos'|'bakamadim' }]
-const SECIMLER = [['yanlis', 'Yanlış'], ['bos', 'Boş'], ['bakamadim', 'Bakamadım']];
+// sayfalar: [{ adaylar: [{foto, numara, isaret}], tum, bolundu }]. Sonuç: [{ aday, secim: 'yanlis'|'bos' }]
+const SECIMLER = [['yanlis', 'Yanlış'], ['bos', 'Boş']];
 
 function soruSecimi(sayfalar, uyarilar) {
   return new Promise((coz) => {
@@ -701,8 +701,13 @@ function soruSecimi(sayfalar, uyarilar) {
     pencere.className = 'secim-ekrani';
     const secim = new Map(); // "sayfa-aday" → seçim
     const urller = [];
+    // AI'ın boş ya da yanlış gördüğü sorular baştan seçili gelir; kullanıcı düzeltir
+    sayfalar.forEach((s, si) => s.adaylar.forEach((a, ai) => {
+      if (a.isaret === 'bos' || a.isaret === 'yanlis') secim.set(`${si}-${ai}`, a.isaret);
+    }));
+    const aiSecti = secim.size > 0;
     // Tek aday varsa (tek soru fotoğrafı) baştan seçili gelsin
-    sayfalar.forEach((s, i) => { if (s.adaylar.length === 1 && sayfalar.length === 1) secim.set(`${i}-0`, 'yanlis'); });
+    if (sayfalar.length === 1 && sayfalar[0].adaylar.length === 1 && !secim.size) secim.set('0-0', 'yanlis');
 
     function ciz() {
       urller.splice(0).forEach((u) => URL.revokeObjectURL(u));
@@ -712,7 +717,9 @@ function soruSecimi(sayfalar, uyarilar) {
         <div class="secim-ic">
           <div class="secim-ust">
             <h2>Hangi soruları yapamadın?</h2>
-            <p class="soluk kucuk">Yanlış yaptığın, boş bıraktığın ya da süre yetmediği için bakamadığın sorulara dokun.</p>
+            <p class="soluk kucuk">Yanlış yaptığın ya da boş bıraktığın sorulara dokun.</p>
+            ${aiSecti ? `<p class="secim-ai kucuk">Yapay zeka kalem işaretlerine bakıp boş ve yanlış gördüklerini seçti.
+              Yanlış seçtiyse dokunarak düzelt.</p>` : ''}
             ${uyarilar.map((u) => `<p class="uyari kucuk">${esc(u)}</p>`).join('')}
           </div>
           ${sayfalar.map((s, si) => `
@@ -891,7 +898,9 @@ async function soruBolumu(deneme, t) {
         }
         if (!kutular.length) continue;
         kayit.adaylar = [];
-        for (const k of kutular) kayit.adaylar.push({ foto: await kirp(sayfa, k.kutu), numara: k.numara });
+        for (const k of kutular) {
+          kayit.adaylar.push({ foto: await kirp(sayfa, k.kutu), numara: k.numara, isaret: k.isaret });
+        }
         kayit.bolundu = true;
       }
     } catch (e) {
@@ -913,8 +922,7 @@ async function soruBolumu(deneme, t) {
           foto: aday.foto,
           numara: aday.numara || '',
           durum: secim === 'yanlis' ? 'yanlis' : 'bos',
-          // "Bakamadım": süre yetmediği için hiç bakılamayan soru (boş + süre)
-          hataTuru: secim === 'bakamadim' ? 'sure' : '',
+          hataTuru: '',
           olusturma: baslangic + i,
         };
         await db.kaydet('sorular', soru);
@@ -1601,7 +1609,6 @@ function gidisatCiz(g, tur) {
 // ---- Tekrar çöz ----
 
 let tekrarMesaji = ''; // son cevaptan sonra gösterilecek kısa bilgi
-const TEKRAR_NEDENLERI = ['bilgi', 'anlamadim', 'islem', 'dikkat'];
 
 async function tekrarSayfasi(mod) {
   ustCubuk('Tekrar');
@@ -1614,17 +1621,17 @@ async function tekrarSayfasi(mod) {
   tekrarMesaji = '';
 
   const aciklama = `
-    <p class="soluk kucuk tekrar-aciklama">Buraya <b>bilgi eksiği</b>, <b>soruyu anlamadım</b> ve süre yetmediği için
-      <b>bakamadığın</b> (boş + süre) sorular gelir. Soru eklendikten ${ARALIK.ilk} gün sonra konusu gizli olarak sorulur.
+    <p class="soluk kucuk tekrar-aciklama">Buraya nedeni <b>bilgi eksiği</b>, <b>soruyu anlamadım</b> ya da <b>süre</b>
+      olan sorular gelir. Soru eklendikten ${ARALIK.ilk} gün sonra konusu gizli olarak sorulur.
       Çözemezsen ${ARALIK.cozemedim} gün sonra yeniden gelir; çözersen ${ARALIK.cozdum} gün sonra bir kez daha, ikinci kez
-      de çözersen öğrenildi sayılır.</p>`;
+      de çözersen öğrenildi sayılır. Süre sorusunu ilk seferde çözersen sorun süreymiş, bir kez yeter.</p>`;
 
   if (!l.bugun.length && !l.bekleyen.length && !l.ogrenildi.length) {
     ana.innerHTML = `
       <div class="bos-durum">
         <p><b>Tekrar listen boş.</b></p>
-        <p class="soluk">Bir sorunun nedenini "Bilgi eksiği" ya da "Soruyu anlamadım" diye işaretlediğinde,
-          ya da bakamadığın soruları eklediğinde burada birikir.</p>
+        <p class="soluk">Bir sorunun nedenini "Bilgi eksiği", "Soruyu anlamadım" ya da "Süre" diye
+          işaretlediğinde burada birikir.</p>
       </div>${aciklama}`;
     return;
   }
@@ -1650,7 +1657,12 @@ async function tekrarSayfasi(mod) {
 
   const s = sira[0];
   const d = denemeMap.get(s.denemeId);
-  const bakamadi = bakamadimMi(s);
+  const tekCozum = tekCozumYeterMi(s);
+  const ilkAciklama = !sureMi(s)
+    ? `İlk çözüşte: <b>${esc(hataTuruAdi(s.hataTuru))}</b>`
+    : s.durum === 'bos'
+      ? 'Denemede bu soruya süre yetmediği için bakamamıştın. Şimdi sakin kafayla çöz.'
+      : 'Denemede bu soruda süre yetmemişti. Şimdi sakin kafayla çöz.';
   ana.innerHTML = `
     ${mesajHtml}
     ${rakamlar}
@@ -1660,9 +1672,7 @@ async function tekrarSayfasi(mod) {
         <span class="etiket">${esc(sinavAdi(d.tur))}</span>
         <span class="soluk kucuk">${tarihYaz(d.tarih)}${s.numara ? ` · ${esc(s.numara)}. soru` : ''}</span>
       </div>
-      <p class="kucuk">${bakamadi
-        ? 'Denemede bu soruya süre yetmediği için bakamamıştın. Şimdi sakin kafayla çöz.'
-        : `İlk çözüşte: <b>${esc(hataTuruAdi(s.hataTuru))}</b>`}${s.tekrar?.sayi ? ` · ${s.tekrar.sayi + 1}. deneyiş` : ''}</p>
+      <p class="kucuk">${ilkAciklama}${s.tekrar?.sayi ? ` · ${s.tekrar.sayi + 1}. deneyiş` : ''}</p>
       <button type="button" class="soru-buyuk" id="buyut" aria-label="Fotoğrafı büyüt">
         <img src="${fotoUrl(s.foto)}" alt="Tekrar sorusu">
       </button>
@@ -1692,7 +1702,7 @@ async function tekrarSayfasi(mod) {
 
   document.getElementById('cozdum').addEventListener('click', () => {
     const alanlar = cozdumSonucu(s);
-    const metin = bakamadi
+    const metin = tekCozum
       ? 'Çözdün: demek ki sorun süreymiş. Bu soru listeden çıktı; hız çalışması iyi gelir.'
       : alanlar.tekrar.ogrenildi
         ? 'Öğrenildi ✓ İki kez üst üste çözdün; bu soru listeden çıktı.'
@@ -1701,23 +1711,9 @@ async function tekrarSayfasi(mod) {
   });
 
   document.getElementById('cozemedim').addEventListener('click', () => {
-    if (!bakamadi) {
-      sonrakine(cozemedimSonucu(s), `${ARALIK.cozemedim} gün sonra yeniden gelecek. Arada konuyu tekrar etmeyi dene.`);
-      return;
-    }
-    // Bakamadığı soruyu çözemedi: asıl nedeni öğren (raporlar doğru konuya yazsın)
-    document.getElementById('tekrarCevap').innerHTML = `
-      <p class="kucuk"><b>Neden çözemedin?</b></p>
-      <div class="cipler">${TEKRAR_NEDENLERI.map((k) => `
-        <button type="button" class="cip" data-neden="${k}">${esc(hataTuruAdi(k))}</button>`).join('')}
-      </div>`;
-    document.querySelectorAll('[data-neden]').forEach((b) => b.addEventListener('click', () => {
-      const neden = b.dataset.neden;
-      const kalir = neden === 'bilgi' || neden === 'anlamadim';
-      sonrakine(cozemedimSonucu(s, neden), kalir
-        ? `Nedeni "${hataTuruAdi(neden)}" olarak değişti. ${ARALIK.cozemedim} gün sonra yeniden gelecek.`
-        : `Nedeni "${hataTuruAdi(neden)}" olarak değişti; bu tür hatalar Tekrar listesinde tutulmaz.`);
-    }));
+    sonrakine(cozemedimSonucu(s), tekCozum
+      ? `${ARALIK.cozemedim} gün sonra yeniden gelecek; artık iki kez üst üste çözene kadar arada sorulacak.`
+      : `${ARALIK.cozemedim} gün sonra yeniden gelecek. Arada konuyu tekrar etmeyi dene.`);
   });
 }
 
