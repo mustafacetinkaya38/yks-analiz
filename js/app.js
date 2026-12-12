@@ -8,6 +8,9 @@ import { ARALIK, sureMi, tekCozumYeterMi, tekrarDurumu, tekrarListesi, cozdumSon
 
 const ana = document.getElementById('ana');
 
+// Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
+const SURUM = '1.16';
+
 // ---- Yardımcılar ----
 
 // Kullanıcının yazdığı metni sayfaya güvenle koymak için
@@ -179,6 +182,7 @@ async function anaSayfa() {
   }
 
   ustCubuk('YKS Analiz');
+  document.getElementById('ustSag').innerHTML = `<span class="surum" title="Uygulama sürümü">v${SURUM}</span>`;
   ana.innerHTML = `
     <section id="vitrin"></section>
     ${bugunTekrar ? `<a class="kart tekrar-hatirlatma" href="#/tekrar">
