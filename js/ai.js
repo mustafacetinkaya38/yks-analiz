@@ -1,6 +1,7 @@
 // Gemini ile soru analizi. İstek doğrudan telefondan Google'a gider; arada sunucu yok.
 import { dersler, dersBul, konununDersi } from './konular.js';
 import { SINAVLAR } from './sinavlar.js';
+import { renkliIzler } from './foto.js';
 
 const TEMEL = 'https://generativelanguage.googleapis.com/v1beta';
 export const VARSAYILAN_MODEL = 'gemini-flash-latest';
@@ -191,21 +192,21 @@ Sayfa iki sütunluysa sütunlara dikkat et; kutu başka sütundaki soruyu içine
 Soru numarası görünüyorsa "numara" alanına yalnızca rakamı yaz, görünmüyorsa boş bırak.
 Kenarda yarısı kesik kalmış soruları da ekle. Fotoğrafta hiç soru yoksa boş liste ver.
 
-Her sorudaki kalem izlerine de bak. Sayfada iki tür iz olabilir:
-- Öğrencinin kendi izleri: sınav sırasında kurşun kalemle yapılır (gri, mat, grafit). Cevabını bir şıkkı
-  daire içine alarak, şıkka çarpı, tik ya da çizgi atarak işaretler. İşlemler, karalamalar ve şekil üstüne
-  çizimler de kurşun kalemledir.
-- Kontrol kalemi: sınavdan sonra cevap anahtarına bakarken kullanılan renkli kalem. Genelde kırmızı tükenmez
-  ya da mor fosforlu kalemdir; pembe, turuncu, yeşil, mavi tükenmez/keçeli ya da başka renk fosforlu da olabilir.
-  Fosforlu kalem izi geniş, yarı saydam bir renk şerididir; şıkkın ya da yazının üstünü boyar.
-  Kitapçığın kendi baskı renkleri (renkli başlık, şekil, tablo, logo) kontrol kalemi DEĞİLDİR.
-Her soru için:
-- "izler": Soruda gördüğün elle yapılmış izleri çok kısa yaz (örn. "kurşun: işlem, B daire; kırmızı: D daire").
-- "kontrolIsareti": Soruda kurşun kalem dışında, kontrol kalemiyle yapılmış herhangi bir iz varsa true, yoksa false.
-- "kursunCevap": Kurşun kalemle bir şık işaretlenmişse true, hiçbir şık işaretlenmemişse false (işlem yapılmış
-  olması şık işaretlemek sayılmaz).`;
+Ayrıca kontrol kalemi izlerini bul. Sayfada iki tür el izi olabilir:
+- Öğrencinin kendi izleri: sınav sırasında KURŞUN KALEMLE yapılır (gri, siyahımsı, mat, grafit). Cevabını bir
+  şıkkı daire içine alarak, şıkka çarpı, tik ya da çizgi atarak işaretler. İşlemler, karalamalar, öncüllere atılan
+  çarpılar ve şekil üstüne çizimler de kurşun kalemledir. Bunlar ne kadar koyu olursa olsun kontrol kalemi DEĞİLDİR.
+- Kontrol kalemi: sınavdan sonra cevap anahtarına bakarken kullanılan RENKLİ kalem. Genelde mor fosforlu ya da
+  kırmızı tükenmezdir; pembe, turuncu, yeşil, mavi ya da başka renk de olabilir. Fosforlu kalem izi geniş, yarı
+  saydam bir renk şerididir; şıkkın ya da yazının üstünü boyar.
+  Kitapçığın kendi baskısı (renkli başlık, şerit, logo, renkli şekil, tablo, para resmi) kontrol kalemi DEĞİLDİR.
+"kontrolIzleri" listesine kontrol kalemiyle yapılmış her ayrı izi ekle: "kutu" o izin kendisini sıkıca saran
+[üst, sol, alt, sağ] (0–1000), "renk" de rengi (örn. "mor", "kırmızı"). İzin hangi soruya ait olduğunu sen
+yazma; bunu kutuların yerinden hesaplayacağız. Renkli iz yoksa boş liste ver. Emin değilsen ekleme.
+Her soru için "kursunCevap": Kurşun kalemle bir şık işaretlenmişse true, hiçbir şık işaretlenmemişse false
+(işlem yapılmış olması şık işaretlemek sayılmaz).`;
 
-// Kontrol kalemiyle işaretlenen soru seçili gelir: kurşunla şık işaretliyse yanlış, değilse boş
+const KUTU = { type: 'ARRAY', items: { type: 'INTEGER' } };
 const AYIRMA_SEMASI = {
   type: 'OBJECT',
   properties: {
@@ -215,38 +216,85 @@ const AYIRMA_SEMASI = {
         type: 'OBJECT',
         properties: {
           numara: { type: 'STRING' },
-          kutu: { type: 'ARRAY', items: { type: 'INTEGER' } },
-          izler: { type: 'STRING' },
-          kontrolIsareti: { type: 'BOOLEAN' },
+          kutu: KUTU,
           kursunCevap: { type: 'BOOLEAN' },
         },
-        required: ['numara', 'kutu', 'izler', 'kontrolIsareti', 'kursunCevap'],
-        propertyOrdering: ['numara', 'kutu', 'izler', 'kontrolIsareti', 'kursunCevap'],
+        required: ['numara', 'kutu', 'kursunCevap'],
+        propertyOrdering: ['numara', 'kutu', 'kursunCevap'],
+      },
+    },
+    kontrolIzleri: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: { renk: { type: 'STRING' }, kutu: KUTU },
+        required: ['renk', 'kutu'],
+        propertyOrdering: ['renk', 'kutu'],
       },
     },
   },
-  required: ['sorular'],
+  required: ['sorular', 'kontrolIzleri'],
+  propertyOrdering: ['sorular', 'kontrolIzleri'],
 };
+
+// [üst, sol, alt, sağ] kutusunu 0–1000 aralığına oturtur; bozuksa null
+function kutuOku(ham, enAz) {
+  const k = Array.isArray(ham) ? ham.slice(0, 4).map(Number) : [];
+  if (k.length !== 4 || k.some((v) => !Number.isFinite(v))) return null;
+  const kutu = k.map((v) => Math.min(1000, Math.max(0, Math.round(v))));
+  if (kutu[2] - kutu[0] < enAz || kutu[3] - kutu[1] < enAz) return null;
+  return kutu;
+}
 
 // Geçerli kutuları süzer, sıralar: numara varsa numaraya göre, yoksa sütun sütun yukarıdan aşağı.
 export function kutulariDuzelt(liste) {
   const temiz = (Array.isArray(liste) ? liste : [])
     .map((s) => {
-      const k = Array.isArray(s?.kutu) ? s.kutu.slice(0, 4).map(Number) : [];
-      if (k.length !== 4 || k.some((v) => !Number.isFinite(v))) return null;
-      const kutu = k.map((v) => Math.min(1000, Math.max(0, Math.round(v))));
-      const [ust, sol, alt, sag] = kutu;
       // Çok küçük ya da ters kutular atılır
-      if (alt - ust < 30 || sag - sol < 30) return null;
+      const kutu = kutuOku(s?.kutu, 30);
+      if (!kutu) return null;
       const numara = String(s.numara ?? '').replace(/\D/g, '').slice(0, 3);
-      const isaret = s.kontrolIsareti !== true ? '' : s.kursunCevap === true ? 'yanlis' : 'bos';
-      return { numara, kutu, isaret };
+      return { numara, kutu, kursunCevap: s.kursunCevap === true };
     })
     .filter(Boolean);
   const hepsiNumarali = temiz.length && temiz.every((s) => s.numara);
   return temiz.sort((a, b) => hepsiNumarali
     ? Number(a.numara) - Number(b.numara)
     : (Math.round(a.kutu[1] / 250) - Math.round(b.kutu[1] / 250)) || a.kutu[0] - b.kutu[0]);
+}
+
+export function kontrolIzleriniOku(liste) {
+  return (Array.isArray(liste) ? liste : [])
+    .map((iz) => ({ kutu: kutuOku(iz?.kutu, 1), renk: String(iz?.renk ?? '') }))
+    .filter((iz) => iz.kutu);
+}
+
+// Her kontrol kalemi izini konumuna göre bir soruya bağlar: izin ortası hangi sorunun kutusundaysa
+// (birden çoksa en küçüğü), hiçbirinde değilse en yakın kutu (çok uzak değilse).
+// İz alan soru seçili gelir: kurşunla şık işaretliyse yanlış, değilse boş.
+const YAKINLIK = 40;
+export function izleriDagit(sorular, izler) {
+  const isaretli = new Set();
+  const alan = ([u, s, a, g]) => (a - u) * (g - s);
+  for (const { kutu } of izler) {
+    const y = (kutu[0] + kutu[2]) / 2;
+    const x = (kutu[1] + kutu[3]) / 2;
+    let enIyi = -1;
+    let enIyiPuan = Infinity;
+    sorular.forEach((s, i) => {
+      const [u, sl, a, g] = s.kutu;
+      const uzaklik = Math.hypot(Math.max(u - y, 0, y - a), Math.max(sl - x, 0, x - g));
+      // İçindeyse uzaklık 0; içindekiler arasında küçük kutu öne geçer
+      const puan = uzaklik === 0 ? alan(s.kutu) / 1e7 : uzaklik + 1;
+      if (uzaklik <= YAKINLIK && puan < enIyiPuan) { enIyi = i; enIyiPuan = puan; }
+    });
+    if (enIyi >= 0) isaretli.add(enIyi);
+  }
+  return sorular.map((s, i) => ({
+    numara: s.numara,
+    kutu: s.kutu,
+    isaret: !isaretli.has(i) ? '' : s.kursunCevap ? 'yanlis' : 'bos',
+  }));
 }
 
 export async function sayfayiAyir(sayfa, { anahtar, model }, durumBildir = () => {}) {
@@ -264,7 +312,10 @@ export async function sayfayiAyir(sayfa, { anahtar, model }, durumBildir = () =>
     }],
     generationConfig: { responseMimeType: 'application/json', responseSchema: AYIRMA_SEMASI, temperature: 0 },
   }, durumBildir);
-  return kutulariDuzelt(cevap.sorular);
+  const sorular = kutulariDuzelt(cevap.sorular);
+  // Kurşun kalem izini renkli sanmasın: izin yerinde gerçekten renkli mürekkep var mı, fotoğraftan bakılır
+  const izler = await renkliIzler(sayfa, kontrolIzleriniOku(cevap.kontrolIzleri));
+  return izleriDagit(sorular, izler);
 }
 
 // durumBildir: bekleme sırasında ekrana yazılacak metni alır (isteğe bağlı)
