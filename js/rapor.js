@@ -86,8 +86,15 @@ export function tekrarOnerisi(g) {
 // Tekrar eden hata: aynı konudan en az 2 farklı denemede soru kaçmış olması.
 export const TEKRAR_ESIGI = 2;
 
-export function gecmisRaporu(denemeler, sorular, tur) {
-  const secili = denemeler.filter((d) => d.tur === tur);
+// sonN: verilirse yalnızca o türün en yeni N denemesi hesaba girer (eski, kapanmış eksikler karışmasın).
+export function gecmisRaporu(denemeler, sorular, tur, sonN = null) {
+  let secili = denemeler.filter((d) => d.tur === tur);
+  const toplamDeneme = secili.length;
+  if (sonN) {
+    secili = secili
+      .sort((a, b) => b.tarih.localeCompare(a.tarih) || b.olusturma - a.olusturma)
+      .slice(0, sonN);
+  }
   const denemeMap = new Map(secili.map((d) => [d.id, d]));
   const ilgili = sorular.filter((s) => denemeMap.has(s.denemeId));
   const r = denemeRaporu(ilgili);
@@ -104,24 +111,52 @@ export function gecmisRaporu(denemeler, sorular, tur) {
   // Fotoğrafı eklenmiş en az bir sorusu olan deneme sayısı (analizin kapsamı)
   const sorusuOlan = new Set(ilgili.map((s) => s.denemeId)).size;
 
-  return { ...r, denemeSayisi: secili.length, sorusuOlan, tekrarEdenler };
+  return { ...r, denemeSayisi: secili.length, toplamDeneme, sorusuOlan, tekrarEdenler, ortakEksikler: ortakEksikler(ilgili) };
+}
+
+// Ortak eksik: birden çok farklı ana konunun sorusunda "ilgili konu" olarak çıkan konu.
+// Örn. Türev, Limit ve Parabol sorularında Fonksiyonlar → tek tekrarla birkaç konuda net kazanılabilir.
+export function ortakEksikler(sorular) {
+  const harita = new Map();
+  for (const s of sorular) {
+    if (!s.konu) continue;
+    for (const k of s.ilgiliKonular ?? []) {
+      if (k === s.konu) continue;
+      const g = harita.get(k) ?? { konu: k, soru: 0, kayip: 0, anaKonular: new Map() };
+      g.soru++;
+      g.kayip += soruKaybi(s);
+      g.anaKonular.set(s.konu, (g.anaKonular.get(s.konu) ?? 0) + 1);
+      harita.set(k, g);
+    }
+  }
+  return [...harita.values()]
+    .filter((g) => g.anaKonular.size >= 2)
+    .map((g) => ({ ...g, anaKonular: [...g.anaKonular.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k) }))
+    .sort((a, b) => b.anaKonular.length - a.anaKonular.length || b.soru - a.soru || a.konu.localeCompare(b.konu, 'tr'));
 }
 
 // Bir sınav türündeki denemelerin net gidişatı (eskiden yeniye).
 // rekor: en yüksek net (eşitlikte ilk ulaşılan); yeniRekor: son deneme öncekilerin hepsini geçtiyse.
-// enIyiSiralama: sıralaması girilmiş denemeler içinde en küçük sıralama.
+// Sıralama: katılımcı sayısı girilmiş en az 2 deneme varsa kıyas yüzdelik dilimle yapılır
+// (120/400 okul denemesi, 21.300/152.000 Türkiye genelinden iyi görünmesin); yoksa ham sıralamayla.
+// siraliListe: kıyasta kullanılan denemeler; enIyiSiralama: bunların en iyisi; disarida: kıyasa girmeyenler.
 export function gidisat(denemeler, tur) {
   const liste = denemeler
     .filter((d) => d.tur === tur)
     .sort((a, b) => a.tarih.localeCompare(b.tarih) || a.olusturma - b.olusturma)
     .map((d) => ({
       id: d.id, tarih: d.tarih, ad: d.ad ?? '', net: toplamlar(d).net,
-      siralama: d.siralama ?? null, katilimci: d.katilimci ?? null,
+      siralama: d.siralama ?? null, katilimci: d.katilimci ?? null, bolumler: d.bolumler,
     }));
   if (!liste.length) return null;
   const son = liste[liste.length - 1];
   const rekor = liste.reduce((a, b) => (b.net > a.net + 1e-9 ? b : a));
   const sirali = liste.filter((x) => x.siralama);
+  sirali.forEach((x) => { x.yuzde = x.katilimci ? (x.siralama / x.katilimci) * 100 : null; });
+  const yuzdelikli = sirali.filter((x) => x.yuzde !== null);
+  const siralamaOlcu = yuzdelikli.length >= 2 ? 'yuzde' : 'ham';
+  const siraliListe = siralamaOlcu === 'yuzde' ? yuzdelikli : sirali;
+  const deger = (x) => (siralamaOlcu === 'yuzde' ? x.yuzde : x.siralama);
   return {
     liste,
     son,
@@ -130,6 +165,10 @@ export function gidisat(denemeler, tur) {
     yeniRekor: liste.length > 1 && rekor === son,
     ortalama: liste.reduce((t, x) => t + x.net, 0) / liste.length,
     sirali,
-    enIyiSiralama: sirali.length ? sirali.reduce((a, b) => (b.siralama < a.siralama ? b : a)) : null,
+    siralamaOlcu,
+    siraliListe,
+    siralamaDegeri: deger,
+    disarida: sirali.length - siraliListe.length,
+    enIyiSiralama: siraliListe.length ? siraliListe.reduce((a, b) => (deger(b) < deger(a) ? b : a)) : null,
   };
 }

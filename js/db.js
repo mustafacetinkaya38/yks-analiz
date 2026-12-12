@@ -116,13 +116,13 @@ function blobMetne(blob) {
   });
 }
 
+// Fotoğraflar tek tek (sırayla) metne çevrilir; hepsi aynı anda belleğe alınmaz.
 export async function yedekOlustur() {
   const denemeler = await hepsi('denemeler');
-  const sorular = await Promise.all(
-    (await hepsi('sorular')).map(async (s) =>
-      s.foto instanceof Blob ? { ...s, foto: await blobMetne(s.foto) } : s
-    )
-  );
+  const sorular = [];
+  for (const s of await hepsi('sorular')) {
+    sorular.push(s.foto instanceof Blob ? { ...s, foto: await blobMetne(s.foto) } : s);
+  }
   return {
     uygulama: 'yks-analiz',
     yedekSurumu: YEDEK_SURUMU,
@@ -132,31 +132,68 @@ export async function yedekOlustur() {
   };
 }
 
+// İndirilecek yedek dosyası. Tek dev metin yerine her soru ayrı parça olarak Blob'a eklenir;
+// büyük yedeklerde telefonun belleği daha az zorlanır. { blob, denemeSayisi, soruSayisi }
+export async function yedekDosyasi() {
+  const denemeler = await hepsi('denemeler');
+  const sorular = await hepsi('sorular');
+  const parcalar = [
+    `{"uygulama":"yks-analiz","yedekSurumu":${YEDEK_SURUMU},"tarih":${JSON.stringify(new Date().toISOString())},`,
+    `"denemeler":${JSON.stringify(denemeler)},"sorular":[`,
+  ];
+  for (let i = 0; i < sorular.length; i++) {
+    const s = sorular[i];
+    const kayit = s.foto instanceof Blob ? { ...s, foto: await blobMetne(s.foto) } : s;
+    parcalar.push((i ? ',' : '') + JSON.stringify(kayit));
+  }
+  parcalar.push(']}');
+  return {
+    blob: new Blob(parcalar, { type: 'application/json' }),
+    denemeSayisi: denemeler.length,
+    soruSayisi: sorular.length,
+  };
+}
+
 // Mevcut denemelerin ve soruların yerine yedektekileri koyar.
 export async function yedektenYukle(veri) {
   if (veri?.uygulama !== 'yks-analiz' || !Array.isArray(veri.denemeler)) {
     throw new Error('Bu dosya bu uygulamanın yedeği değil.');
   }
+  const bozuk = () => new Error('Yedek dosyası bozuk görünüyor. Cihazdaki verilere dokunulmadı.');
   for (const d of veri.denemeler) {
-    if (!d.id || !d.tarih || !d.tur || !Array.isArray(d.bolumler)) {
-      throw new Error('Yedek dosyası bozuk görünüyor.');
-    }
+    if (!d || typeof d.id !== 'string' || !d.id || !d.tarih || !d.tur || !Array.isArray(d.bolumler)) throw bozuk();
   }
-  // Fotoğrafları işlem başlamadan çevir; IndexedDB işlemi beklerken kapanır.
-  const sorular = await Promise.all(
-    (veri.sorular || []).map(async (s) =>
-      typeof s.foto === 'string' && s.foto.startsWith('data:')
-        ? { ...s, foto: await (await fetch(s.foto)).blob() }
-        : s
-    )
-  );
+  if (veri.sorular !== undefined && !Array.isArray(veri.sorular)) throw bozuk();
+  // Her şey işlem başlamadan hazırlanır ve denetlenir; IndexedDB işlemi beklerken kapanır.
+  const sorular = [];
+  for (const s of veri.sorular || []) {
+    if (!s || typeof s.id !== 'string' || !s.id || typeof s.denemeId !== 'string') throw bozuk();
+    let foto = s.foto;
+    if (typeof foto === 'string' && foto.startsWith('data:image/')) {
+      try {
+        foto = await (await fetch(foto)).blob();
+      } catch {
+        throw bozuk();
+      }
+    }
+    if (!(foto instanceof Blob)) throw bozuk();
+    sorular.push({ ...s, foto });
+  }
   const db = await ac();
   const tx = db.transaction(['denemeler', 'sorular'], 'readwrite');
-  const dDepo = tx.objectStore('denemeler');
-  const sDepo = tx.objectStore('sorular');
-  dDepo.clear();
-  sDepo.clear();
-  veri.denemeler.forEach((d) => dDepo.put(d));
-  sorular.forEach((s) => sDepo.put(s));
-  return bitince(tx);
+  const sonuc = bitince(tx);
+  try {
+    const dDepo = tx.objectStore('denemeler');
+    const sDepo = tx.objectStore('sorular');
+    dDepo.clear();
+    sDepo.clear();
+    veri.denemeler.forEach((d) => dDepo.put(d));
+    sorular.forEach((s) => sDepo.put(s));
+  } catch (e) {
+    // Bir kayıt yazılamazsa işlem geri alınır: silme (clear) de iptal olur, eski veriler kalır.
+    tx.abort();
+    await sonuc.catch(() => {});
+    throw new Error('Yedek yüklenemedi; cihazdaki verilere dokunulmadı. (' + e.message + ')');
+  }
+  return sonuc;
 }

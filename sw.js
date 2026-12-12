@@ -1,6 +1,6 @@
 // Uygulamayı internet yokken de açılabilir yapar.
 // Önce internetten en yeni sürümü dener, olmazsa kayıtlı kopyayı verir.
-const ONBELLEK = 'yks-analiz-v9';
+const ONBELLEK = 'yks-analiz-v11';
 const DOSYALAR = [
   './',
   'index.html',
@@ -13,8 +13,8 @@ const DOSYALAR = [
   'js/ai.js',
   'js/rapor.js',
   'manifest.webmanifest',
-  'icons/icon-192.png',
-  'icons/icon-512.png',
+  'icons/logo-192.png',
+  'icons/logo-512.png',
   'fonts/inter-latin.woff2',
   'fonts/inter-latin-ext.woff2',
   'fonts/intertight-latin.woff2',
@@ -34,24 +34,59 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+// Ağ önce: güncel dosya gelsin. Ama zayıf internette sayfa 3 sn içinde gelmezse önbellekteki kopya
+// açılır ve o açılışın diğer dosyaları (CSS, JS) da beklemeden önbellekten verilir; yoksa modüller
+// sırayla yüklendiği için her biri 3 sn bekler ve açılış uzar. Ağ cevabı sonra gelirse önbelleği yine
+// günceller (bir sonraki açılış için).
+const AG_SINIRI = 3000;
+let yavasAg = false; // son sayfa açılışı önbellekten mi yapıldı
+
+function agdanGetir(istek) {
+  return fetch(istek, { cache: 'no-cache' }).then(async (yanit) => {
+    if (yanit.ok) {
+      const c = await caches.open(ONBELLEK);
+      await c.put(istek, yanit.clone());
+    }
+    return yanit;
+  });
+}
+
+function onbellekten(istek) {
+  return caches.match(istek, { ignoreSearch: true })
+    .then((k) => k || (istek.mode === 'navigate' ? caches.match('index.html') : undefined));
+}
+
 self.addEventListener('fetch', (e) => {
   const istek = e.request;
   // Yalnızca kendi dosyalarımız; Gemini gibi dış adreslere karışma.
   if (istek.method !== 'GET' || new URL(istek.url).origin !== location.origin) return;
-  // cache: 'no-cache' → tarayıcının kendi önbelleğine güvenme, sunucuya "değişti mi?" diye sor.
-  // (GitHub Pages dosyaları 10 dakika önbellekte tutturuyor; yoksa güncelleme geç görünür.)
-  e.respondWith(
-    fetch(istek, { cache: 'no-cache' })
-      .then((yanit) => {
-        if (yanit.ok) {
-          const kopya = yanit.clone();
-          caches.open(ONBELLEK).then((c) => c.put(istek, kopya));
-        }
-        return yanit;
-      })
-      .catch(async () =>
-        (await caches.match(istek, { ignoreSearch: true })) ||
-        (istek.mode === 'navigate' ? caches.match('index.html') : Response.error())
-      )
-  );
+  const sayfa = istek.mode === 'navigate';
+  const ag = agdanGetir(istek);
+  e.waitUntil(ag.catch(() => {}));
+
+  e.respondWith((async () => {
+    // Yavaş açılışın devamı: önbellekte varsa hemen ver (ağ arkada önbelleği günceller)
+    if (!sayfa && yavasAg) {
+      const kayitli = await onbellekten(istek);
+      if (kayitli) return kayitli;
+    }
+    return new Promise((coz) => {
+      let bitti = false;
+      const ver = (y) => { if (!bitti && y) { bitti = true; coz(y); } };
+      // Süre dolunca önbellekte varsa onu ver; yoksa ağı beklemeye devam et
+      const zamanlayici = setTimeout(() => onbellekten(istek).then((k) => {
+        if (k && sayfa) yavasAg = true;
+        ver(k);
+      }), AG_SINIRI);
+      ag.then((y) => {
+        clearTimeout(zamanlayici);
+        if (!bitti && sayfa) yavasAg = false;
+        ver(y);
+      }).catch(async () => {
+        clearTimeout(zamanlayici);
+        if (sayfa) yavasAg = true;
+        ver((await onbellekten(istek)) || Response.error());
+      });
+    });
+  })());
 });

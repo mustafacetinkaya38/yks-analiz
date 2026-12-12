@@ -99,6 +99,8 @@ export const DERSLER = {
     {
       ad: 'Matematik', bolum: 'Matematik',
       konular: [
+        'Temel Kavramlar ve Sayılar', 'Bölme - Bölünebilme ve EBOB - EKOK', 'Üslü ve Köklü Sayılar',
+        'Mutlak Değer', 'Çarpanlara Ayırma', 'Kümeler ve Kartezyen Çarpım', 'Mantık',
         'Fonksiyonlar', 'Polinomlar', '2. Dereceden Denklemler', 'Eşitsizlikler', 'Parabol',
         'Permütasyon - Kombinasyon - Binom', 'Olasılık', 'Trigonometri', 'Logaritma', 'Diziler',
         'Limit ve Süreklilik', 'Türev', 'İntegral', 'Karmaşık Sayılar', 'Toplam ve Çarpım Sembolü',

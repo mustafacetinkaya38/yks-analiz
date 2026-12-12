@@ -22,7 +22,15 @@ function hataMesaji(kod, veri) {
     return new AiHatasi("Seçili model artık yok. Ayarlar'da Model listesinden \"Önerilen\"i ya da başka bir Flash modelini seç.", { durdur: true });
   }
   if (kod === 429) {
-    return new AiHatasi('Gemini kotası doldu. Biraz bekleyip tekrar dene.', { durdur: true });
+    const hata = new AiHatasi('Gemini kotası doldu. Biraz bekleyip tekrar dene.', { durdur: true });
+    // Dakikalık sınırda Google kaç saniye beklenmesi gerektiğini söyler ("23s"); günlük sınırda beklemek işe yaramaz
+    const detaylar = veri?.error?.details ?? [];
+    const gunluk = detaylar.some((d) => (d.violations ?? []).some((v) => /PerDay/i.test(v.quotaId ?? '')));
+    const gecikme = detaylar.find((d) => d.retryDelay)?.retryDelay;
+    const saniye = gecikme ? Math.ceil(parseFloat(gecikme)) : NaN;
+    if (!gunluk) hata.bekle = Number.isFinite(saniye) ? saniye : 30;
+    if (gunluk) hata.message = 'Gemini günlük kotası doldu. Yarın tekrar dene ya da Ayarlar\'dan başka bir Flash modeli seç.';
+    return hata;
   }
   if (kod >= 500) {
     return new AiHatasi('Gemini şu an yanıt vermiyor. Biraz sonra tekrar dene.', { durdur: true });
@@ -30,8 +38,12 @@ function hataMesaji(kod, veri) {
   return new AiHatasi(`Gemini hatası (${kod}): ${m}`);
 }
 
+const ZAMAN_ASIMI = 60000; // zayıf bağlantıda istek sonsuza dek beklemesin
+
 async function istekAt(yol, anahtar, govde) {
   let yanit;
+  const iptal = new AbortController();
+  const zamanlayici = setTimeout(() => iptal.abort(), ZAMAN_ASIMI);
   try {
     yanit = await fetch(`${TEMEL}/${yol}`, {
       method: govde ? 'POST' : 'GET',
@@ -40,10 +52,16 @@ async function istekAt(yol, anahtar, govde) {
         ...(govde ? { 'Content-Type': 'application/json' } : {}),
       },
       body: govde ? JSON.stringify(govde) : undefined,
+      signal: iptal.signal,
     });
   } catch {
-    throw new AiHatasi('İnternete bağlanılamadı.', { durdur: true });
+    clearTimeout(zamanlayici);
+    throw new AiHatasi(
+      iptal.signal.aborted ? 'Gemini 1 dakikada yanıt vermedi. İnternet bağlantını kontrol edip tekrar dene.' : 'İnternete bağlanılamadı.',
+      { durdur: true }
+    );
   }
+  clearTimeout(zamanlayici);
   const veri = await yanit.json().catch(() => ({}));
   if (!yanit.ok) throw hataMesaji(yanit.status, veri);
   return veri;
@@ -117,7 +135,21 @@ export function ilgiliKonulariDuzelt(tur, liste, anaKonu) {
     .slice(0, ILGILI_SINIRI);
 }
 
-export async function soruyuAnalizEt(soru, tur, { anahtar, model }) {
+// Fotoğrafın gerçek türü ilk baytlarından anlaşılır (galeri bazen türü boş verir)
+async function resimTuru(blob) {
+  const b = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+  if (b[0] === 0xff && b[1] === 0xd8) return 'image/jpeg';
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
+  if (String.fromCharCode(...b.slice(0, 4)) === 'RIFF' && String.fromCharCode(...b.slice(8, 12)) === 'WEBP') return 'image/webp';
+  if (String.fromCharCode(...b.slice(4, 8)) === 'ftyp') return 'image/heic';
+  return blob.type || 'image/jpeg';
+}
+
+const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
+const KOTA_TEKRAR = 2; // dakikalık kota sınırında en çok kaç kez bekleyip yeniden denensin
+
+// durumBildir: bekleme sırasında ekrana yazılacak metni alır (isteğe bağlı)
+export async function soruyuAnalizEt(soru, tur, { anahtar, model }, durumBildir = () => {}) {
   if (!anahtar) {
     throw new AiHatasi("Önce Ayarlar'a Gemini API anahtarını gir.", { durdur: true });
   }
@@ -126,7 +158,7 @@ export async function soruyuAnalizEt(soru, tur, { anahtar, model }) {
     contents: [{
       role: 'user',
       parts: [
-        { inlineData: { mimeType: soru.foto.type || 'image/jpeg', data: await base64(soru.foto) } },
+        { inlineData: { mimeType: await resimTuru(soru.foto), data: await base64(soru.foto) } },
         { text: istem(tur, soru.durum) },
       ],
     }],
@@ -136,7 +168,19 @@ export async function soruyuAnalizEt(soru, tur, { anahtar, model }) {
       temperature: 0.2,
     },
   };
-  const veri = await istekAt(`models/${encodeURIComponent(modelAdi)}:generateContent`, anahtar, govde);
+  let veri;
+  for (let deneme = 0; ; deneme++) {
+    try {
+      veri = await istekAt(`models/${encodeURIComponent(modelAdi)}:generateContent`, anahtar, govde);
+      break;
+    } catch (e) {
+      if (!e.bekle || deneme >= KOTA_TEKRAR || e.bekle > 90) throw e;
+      for (let kalan = e.bekle; kalan > 0; kalan--) {
+        durumBildir(`Gemini'nin dakikalık sınırı doldu; ${kalan} sn bekleyip devam edeceğim…`);
+        await bekle(1000);
+      }
+    }
+  }
 
   const aday = veri.candidates?.[0];
   const metin = (aday?.content?.parts ?? []).map((p) => p.text ?? '').join('');

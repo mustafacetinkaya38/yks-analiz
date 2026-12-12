@@ -32,4 +32,6 @@ Kapatmak için açılan siyah pencereyi kapat.
 - [x] 5. Deneme raporu: konu başına net kaybı (yanlış 1,25 / boş 1), en çok götüren 3 konu, tekrar önerisi, hata türlerine göre kayıp
 - [x] 6. Geçmiş: sınav türüne göre konulardaki toplam kayıp, kaç denemede tekrarladığı, tekrar eden hatalar
 - [x] Ana sayfada her sınav türü için son net, rekor ve sıralama kutusu; geçmişte net ve sıralama grafiği, rekor / son / ortalama / en iyi sıralama
-- [x] Sıralama: isteğe bağlı sıralama ve katılımcı sayısı; formdan, ana sayfadaki kutudan veya deneme sayfasından girilir
+- [x] Sıralama: isteğe bağlı sıralama ve katılımcı sayısı; formdan, ana sayfadaki kutudan veya deneme sayfasından girilir; katılımcı sayısı girilmişse yüzdelik dilimle karşılaştırılır
+- [x] Geçmiş: bölüm bölüm net grafiği, "son 5 deneme" filtresi, ortak eksikler (birden çok konuda ilgili konu olarak çıkan konular)
+- [x] Veri güvenliği: kalıcı saklama isteği, yedek hatırlatması, bozuk yedekte eski verilerin korunması
