@@ -9,7 +9,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, tekrarDurumu, tekrarListesi, cozdumSon
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.21';
+const SURUM = '1.22';
 
 // ---- Yardımcılar ----
 
@@ -412,7 +412,18 @@ function denemeFormu(mevcut, soruSayisi = 0) {
       <p class="hata" id="formHata" hidden></p>
       <button class="buton birincil genis" type="submit">Kaydet</button>
     </form>
+    ${mevcut ? `
+    <section class="sil-alani">
+      <button class="buton tehlike genis" id="sil" type="button">Denemeyi sil</button>
+      <p class="soluk kucuk">Deneme ve ona eklenen bütün sorular silinir. Geri alınamaz.</p>
+    </section>` : ''}
   `;
+
+  document.getElementById('sil')?.addEventListener('click', async () => {
+    if (!confirm('Bu deneme ve ona eklenen sorular silinsin mi? Geri alınamaz.')) return;
+    await db.denemeSil(mevcut.id);
+    location.hash = '#/';
+  });
 
   const form = document.getElementById('form');
   const bolumlerKutu = document.getElementById('bolumler');
@@ -606,20 +617,10 @@ async function denemeDetay(id) {
       <p class="kucuk" id="fotoDurum" role="status" hidden></p>
       <div class="soru-izgara" id="sorular"></div>
     </section>
-
-    <div class="satir">
-      <button class="buton tehlike" id="sil" type="button">Denemeyi sil</button>
-    </div>
   `;
 
   document.getElementById('siralamaDegistir').addEventListener('click', () =>
     siralamaFormuAc(document.getElementById('detaySiralama'), d, () => denemeDetay(d.id)));
-
-  document.getElementById('sil').addEventListener('click', async () => {
-    if (!confirm('Bu deneme ve ona eklenen sorular silinsin mi? Geri alınamaz.')) return;
-    await db.denemeSil(d.id);
-    location.hash = '#/';
-  });
 
   await soruBolumu(d, t);
 }
@@ -1027,6 +1028,7 @@ async function soruSayfasi(id) {
     <button type="button" class="soru-buyuk" id="buyut" aria-label="Fotoğrafı büyüt">
       <img src="${fotoUrl(soru.foto)}" alt="Soru ${sira + 1}">
       ${soru.numara ? `<span class="soru-no">${esc(soru.numara)}. soru</span>` : ''}
+      <span class="buyut-etiket" aria-hidden="true">⤢ Büyüt</span>
     </button>
     <div class="mini-segment genis-segment" id="durum">
       <button type="button" data-durum="yanlis" aria-pressed="${soru.durum === 'yanlis'}">Yanlış</button>
@@ -1261,11 +1263,103 @@ async function soruSayfasi(id) {
   formuDoldur();
 }
 
+// Tam ekran fotoğraf: iki parmakla ya da tekerlekle yakınlaştırma, çift dokunuşla büyütme/küçültme,
+// büyükken parmakla kaydırma. Fotoğraf hep alanın içinde kalır.
+const EN_BUYUK = 5;
+const CIFT_BUYUK = 2.5;
+
 function fotoBuyut(src) {
   const pencere = document.createElement('dialog');
   pencere.className = 'buyuk-foto';
-  pencere.innerHTML = `<img src="${src}" alt="Soru fotoğrafı"><button type="button" class="buton">Kapat</button>`;
-  // Fotoğrafa dokunmak kapatmaz (iki parmakla yakınlaştırırken kapanmasın); Kapat'a ya da boşluğa dokununca kapanır
+  pencere.innerHTML = `
+    <div class="foto-alan"><img src="${src}" alt="Soru fotoğrafı" draggable="false"></div>
+    <p class="kucuk foto-ipucu">İki parmakla ya da çift dokunarak yakınlaştır</p>
+    <button type="button" class="buton">Kapat</button>`;
+  const alan = pencere.querySelector('.foto-alan');
+  const img = pencere.querySelector('img');
+  let s = 1; let tx = 0; let ty = 0;
+  // Fotoğrafın dönüşümsüz sol üst köşesi (ekran koordinatı); dönüşümden etkilenmez
+  const taban = () => {
+    const a = alan.getBoundingClientRect();
+    return { x: a.left + img.offsetLeft, y: a.top + img.offsetTop };
+  };
+
+  function uygula() {
+    // Fotoğraf alandan küçükse ortalanır, büyükse kenarları alanın dışına taşamaz (boşluk kalmaz)
+    const a = alan.getBoundingClientRect();
+    const { x: bx, y: by } = taban();
+    const sinirla = (t, bas, boy, alanBas, alanBoy) => (boy <= alanBoy
+      ? alanBas + (alanBoy - boy) / 2 - bas
+      : Math.min(alanBas - bas, Math.max(alanBas + alanBoy - boy - bas, t)));
+    if (s <= 1) { s = 1; tx = 0; ty = 0; } else {
+      tx = sinirla(tx, bx, img.offsetWidth * s, a.left, a.width);
+      ty = sinirla(ty, by, img.offsetHeight * s, a.top, a.height);
+    }
+    img.style.transform = `translate(${tx}px, ${ty}px) scale(${s})`;
+  }
+
+  // P noktası (ekran koordinatı) yerinde kalacak biçimde ölçeği değiştirir
+  function yakinlastir(yeni, px, py) {
+    yeni = Math.min(EN_BUYUK, Math.max(1, yeni));
+    const { x: bx, y: by } = taban();
+    const k = yeni / s;
+    tx = px - bx - k * (px - bx - tx);
+    ty = py - by - k * (py - by - ty);
+    s = yeni;
+    uygula();
+  }
+
+  const noktalar = new Map();
+  const ortaVeUzaklik = () => {
+    const [p, q] = [...noktalar.values()];
+    return { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, d: Math.hypot(p.x - q.x, p.y - q.y) || 1 };
+  };
+  let sonDokunus = null; // çift dokunuşu yakalamak için: { zaman, x, y }
+  let basla = null;      // dokunuş kaydırmaya dönüştü mü
+
+  alan.addEventListener('pointerdown', (e) => {
+    try { alan.setPointerCapture(e.pointerId); } catch { /* yakalanamasa da olur */ }
+    noktalar.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    basla = noktalar.size === 1 ? { x: e.clientX, y: e.clientY, kaydi: false } : null;
+  });
+  alan.addEventListener('pointermove', (e) => {
+    const eski = noktalar.get(e.pointerId);
+    if (!eski) return;
+    if (noktalar.size === 2) {
+      const once = ortaVeUzaklik();
+      noktalar.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const sonra = ortaVeUzaklik();
+      tx += sonra.x - once.x;
+      ty += sonra.y - once.y;
+      yakinlastir(s * sonra.d / once.d, sonra.x, sonra.y);
+      return;
+    }
+    noktalar.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (basla && Math.hypot(e.clientX - basla.x, e.clientY - basla.y) > 8) basla.kaydi = true;
+    if (s > 1) {
+      tx += e.clientX - eski.x;
+      ty += e.clientY - eski.y;
+      uygula();
+    }
+  });
+  const birak = (e) => {
+    if (!noktalar.delete(e.pointerId)) return;
+    if (e.type !== 'pointerup' || noktalar.size || !basla || basla.kaydi) return;
+    const simdi = Date.now();
+    if (sonDokunus && simdi - sonDokunus.zaman < 350 && Math.hypot(e.clientX - sonDokunus.x, e.clientY - sonDokunus.y) < 30) {
+      sonDokunus = null;
+      yakinlastir(s > 1 ? 1 : CIFT_BUYUK, e.clientX, e.clientY);
+    } else {
+      sonDokunus = { zaman: simdi, x: e.clientX, y: e.clientY };
+    }
+  };
+  alan.addEventListener('pointerup', birak);
+  alan.addEventListener('pointercancel', birak);
+  alan.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    yakinlastir(s * Math.exp(-e.deltaY / 300), e.clientX, e.clientY);
+  }, { passive: false });
+
   pencere.addEventListener('click', (e) => {
     if (e.target === pencere || e.target.closest('button')) pencere.close();
   });
@@ -1679,6 +1773,7 @@ async function tekrarSayfasi(mod) {
       <p class="kucuk">${ilkAciklama}${s.tekrar?.sayi ? ` · ${s.tekrar.sayi + 1}. deneyiş` : ''}</p>
       <button type="button" class="soru-buyuk" id="buyut" aria-label="Fotoğrafı büyüt">
         <img src="${fotoUrl(s.foto)}" alt="Tekrar sorusu">
+        <span class="buyut-etiket" aria-hidden="true">⤢ Büyüt</span>
       </button>
       ${s.konu || s.ipucu ? `
       <details class="tekrar-ipucu">

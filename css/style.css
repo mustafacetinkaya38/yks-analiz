@@ -2,6 +2,9 @@
    Koyu yeşil şerit + beyaz zemin; limon yeşili vurgu; net kaybı mercan.
    Karanlık tema telefonun ayarına göre kendiliğinden açılır. */
 
+/* hidden her zaman gizler (.buton gibi display veren sınıflar ezmesin) */
+[hidden] { display: none !important; }
+
 @font-face { font-family: 'Inter'; font-style: normal; font-weight: 400 700; font-display: swap;
   src: url(../fonts/inter-latin-ext.woff2) format('woff2');
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
@@ -376,7 +379,16 @@ nav.segment { margin-bottom: 16px; }
   background: rgba(0, 0, 0, .94); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
 }
 .buyuk-foto::backdrop { background: rgba(0, 0, 0, .94); }
-.buyuk-foto img { max-width: 100%; max-height: calc(100% - 60px); object-fit: contain; }
+.foto-alan { position: relative; flex: 1; min-height: 0; width: 100%; overflow: hidden; touch-action: none;
+  display: flex; align-items: center; justify-content: center; }
+.foto-alan img { max-width: 100%; max-height: 100%; object-fit: contain; transform-origin: 0 0; user-select: none; -webkit-user-select: none; }
+.foto-ipucu { margin: 0; color: rgba(255, 255, 255, .7); }
+.buyut-etiket {
+  position: absolute; top: 8px; right: 8px; padding: 2px 8px; border-radius: 99px;
+  background: rgba(0, 0, 0, .65); color: #fff; font-size: 12px; font-weight: 700;
+}
+.sil-alani { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--cizgi); }
+.sil-alani p { margin: 8px 0 0; }
 
 .ipucu { background: var(--yuzey); border-radius: 12px; padding: 12px 14px; margin: 14px 0; }
 .ipucu p { margin: 4px 0 0; }
