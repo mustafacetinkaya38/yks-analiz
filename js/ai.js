@@ -545,8 +545,9 @@ export async function sayfayiAyir(sayfa, { anahtar, model, isaretModeli }, durum
     try {
       cevap2 = await iste(kullanilan);
     } catch (e) {
-      // İşaret modelinin kotası bittiyse ya da model yoksa bu sayfa genel modelle okunur
-      if (kullanilan === modelAdi || (e.kod !== 429 && e.kod !== 404)) throw e;
+      // İşaret modelinin kotası bittiyse, model yoksa ya da Google tarafında geçici sorun varsa (5xx, Flash'ta
+      // "aşırı yük" sık oluyor) bu sayfa genel modelle okunur
+      if (kullanilan === modelAdi || (e.kod !== 429 && e.kod !== 404 && !(e.kod >= 500))) throw e;
       if (e.gunluk) kotaBittiKaydet(isaretAdi);
       uyari = e.gunluk ? kotaUyarisi(isaretAdi, modelAdi, true)
         : `${isaretAdi} modeli şu an kullanılamadı; bu sayfanın işaretleri ${modelAdi} ile okundu.`;

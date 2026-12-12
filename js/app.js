@@ -9,7 +9,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, tekrarDurumu, tekrarListesi, cozdumSon
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.29';
+const SURUM = '1.30';
 
 // ---- Yardımcılar ----
 
@@ -927,6 +927,8 @@ async function soruBolumu(deneme, t) {
   }
 
   function ciz() {
+    // Ekranda olmayan eski sayfa çizilmez: urlleriBirak açık sayfanın fotoğraflarını bozardı
+    if (!ekranda()) return;
     urlleriBirak();
     kutu.innerHTML = sorular.map((s, i) => soruKarti(s, i + 1)).join('');
     ustBilgiyiYaz();
@@ -1001,9 +1003,16 @@ async function soruBolumu(deneme, t) {
       console.error(e);
       durumGoster(`Sorular kaydedilemedi: ${e.message}`, 'hata');
     }
-    ciz();
     // Eklenen sorular hemen konu analizine girsin
-    if (ayarlar.anahtar && !surenAnaliz) hepsiniAnalizEt();
+    if (ekranda()) {
+      ciz();
+      if (ayarlar.anahtar && !surenAnaliz) hepsiniAnalizEt();
+    } else {
+      // Fotoğraf işlenirken sayfa yeniden çizildi (sıralama değişti, başka sayfaya gidip dönüldü):
+      // eski ekran çizilmez; aynı deneme açıksa yeni eklenen sorularla yeniden çizilir.
+      if (ayarlar.anahtar && !surenAnaliz) hepsiniAnalizEt();
+      if (location.hash === `#/deneme/${deneme.id}`) yonlendir();
+    }
   }
 
   // Bekleyen soruları sırayla analiz eder. Analiz sürerken eklenen sorular da (bu sayfadan ya da sayfa yeniden
@@ -1263,8 +1272,12 @@ async function soruSayfasi(id) {
     altKonuZamanlayici = setTimeout(altKonuKaydet, 600);
   });
   altKonu.addEventListener('change', () => { altKonuZamanlayici ??= 0; altKonuKaydet(); });
-  window.addEventListener('hashchange', altKonuKaydet, { once: true });
   document.addEventListener('visibilitychange', altKonuKaydet);
+  // Sayfadan çıkınca bu soruya ait dinleyici bırakılır (yoksa her açılan soruda bir tane birikiyordu)
+  window.addEventListener('hashchange', () => {
+    altKonuKaydet();
+    document.removeEventListener('visibilitychange', altKonuKaydet);
+  }, { once: true });
 
   document.getElementById('ilgiliEkle').addEventListener('change', (e) => {
     if (!e.target.value) return;
@@ -1336,6 +1349,8 @@ async function soruSayfasi(id) {
       // Anahtar/kota hataları soruya kaydedilmez, yalnızca ekranda görünür.
       if (e instanceof AiHatasi && e.durdur) geciciHata = e.message;
     }
+    // Cevap gelene kadar başka soruya geçildiyse sonuç o sorunun ekranına yazılmasın (kayıt yine yapıldı)
+    if (!analizDugme.isConnected) return;
     analizDugme.disabled = false;
     formuDoldur();
   });
@@ -1881,8 +1896,16 @@ async function tekrarSayfasi(mod) {
 
   document.getElementById('buyut').addEventListener('click', () => fotoBuyut(document.querySelector('#buyut img').src));
 
+  // Çift dokunuşta ikinci cevap yazılmasın: ilk "Çözdüm" kaydedilince ikincisi soruyu "öğrenildi" sayıyordu
+  let cevaplandi = false;
   async function sonrakine(alanlar, metin) {
+    if (cevaplandi) return;
+    cevaplandi = true;
+    document.querySelectorAll('#tekrarCevap button').forEach((b) => (b.disabled = true));
+    const kart = document.getElementById('tekrarCevap');
     await soruAlanlariniKaydet(s, alanlar);
+    // Bu arada başka sayfaya geçildiyse o sayfanın üstüne Tekrar ekranı çizilmesin
+    if (!kart.isConnected) return tekrarRozeti();
     tekrarMesaji = metin;
     window.scrollTo(0, 0);
     await tekrarSayfasi(mod);
@@ -1890,6 +1913,7 @@ async function tekrarSayfasi(mod) {
   }
 
   document.getElementById('cozdum').addEventListener('click', () => {
+    if (cevaplandi) return;
     const alanlar = cozdumSonucu(s);
     const metin = tekCozum
       ? 'Çözdün: demek ki sorun süreymiş. Bu soru listeden çıktı; hız çalışması iyi gelir.'
@@ -1900,6 +1924,7 @@ async function tekrarSayfasi(mod) {
   });
 
   document.getElementById('cozemedim').addEventListener('click', () => {
+    if (cevaplandi) return;
     sonrakine(cozemedimSonucu(s), tekCozum
       ? `${ARALIK.cozemedim} gün sonra yeniden gelecek; artık iki kez üst üste çözene kadar arada sorulacak.`
       : `${ARALIK.cozemedim} gün sonra yeniden gelecek. Arada konuyu tekrar etmeyi dene.`);
