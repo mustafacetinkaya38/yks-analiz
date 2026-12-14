@@ -4,13 +4,13 @@ import * as bulut from './bulut.js';
 import { fotoKucult, sayfaHazirla } from './foto.js';
 import { dersler, dersBul, konununDersi } from './konular.js';
 import { AiHatasi, VARSAYILAN_MODEL, ISARET_VARSAYILAN, ILGILI_SINIRI, ilgiliKonulariDuzelt, soruyuAnalizEt, sayfayiAyir, modelleriGetir } from './ai.js';
-import { denemeRaporu, gecmisRaporu, gidisat, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
+import { denemeRaporu, eksikDenemeler, gecmisRaporu, gidisat, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
 import { ARALIK, sureMi, tekCozumYeterMi, konuTekrarlari, tekrarDurumu, tekrarListesi, cozdumSonucu, cozemedimSonucu } from './tekrar.js';
 
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.41';
+const SURUM = '1.42';
 
 // ---- Yardımcılar ----
 
@@ -161,10 +161,13 @@ async function yonlendir() {
   }
 }
 
-// Alt menüdeki Bugün sekmesinde kalan iş sayısı (sayfadaki sayıyla aynı): plandaki işler, bir de bugün tekrar varsa o
+// Alt menüdeki Bugün sekmesinde kalan iş sayısı plandaki işler, bugün tekrar varsa o,
+// bir de yanlışları eklenmemiş denemeler
 async function bugunRozeti() {
   try {
-    const n = (await planOku()).yapilacak.length + (tekrarListesi(await db.hepsi('sorular'), await konulariOku()).bugun.length ? 1 : 0);
+    const sorular = await db.hepsi('sorular');
+    const n = (await planOku()).yapilacak.length + (tekrarListesi(sorular, await konulariOku()).bugun.length ? 1 : 0)
+      + eksikDenemeler(await db.hepsi('denemeler'), sorular).slice(0, EKSIK_SINIRI).length;
     const r = document.getElementById('bugunSayi');
     r.textContent = n > 99 ? '99+' : String(n);
     r.hidden = n === 0;
@@ -293,12 +296,32 @@ function balon(no, dolu, yeni) {
     : `<text x="16" y="20.6">${no}</text>`}</svg>`;
 }
 
+// Bugün'de en fazla bu kadar eksik deneme hatırlatılır (eski denemeler sayfayı doldurmasın)
+const EKSIK_SINIRI = 3;
+
+// Yanlışları eklenmemiş denemelerin hatırlatması
+function eksikKutusu(eksikler) {
+  if (!eksikler.length) return '';
+  return `<section class="kutu eksikler" aria-labelledby="eksikBaslik">
+      <h2 id="eksikBaslik">Yanlışlarını eklemedin</h2>
+      <ul class="gorevler">${eksikler.map(({ deneme: d, eklenen, beklenen }) => {
+        const ad = esc(d.ad || `${sinavAdi(d.tur)} denemesi`);
+        return `<li class="gorev">
+          <div class="gorev-yazi"><a class="gorev-ad" href="#/deneme/${esc(d.id)}">${ad}</a>
+            <span class="soluk kucuk">${kisaTarih(d.tarih)} · ${eklenen ? `${beklenen} sorudan ${eklenen} tanesi eklendi` : `${beklenen} yanlış ve boş`}</span>
+            <button class="baglanti-dugme" type="button" data-eklemem="${esc(d.id)}" aria-label="${eklenen ? 'Kalanı eklemeyeceğim' : 'Eklemeyeceğim'}: ${ad}">${eklenen ? 'Kalanı eklemeyeceğim' : 'Eklemeyeceğim'}</button></div>
+          <a class="buton" href="#/deneme/${esc(d.id)}" aria-label="Ekle: ${ad}">Ekle</a></li>`;
+      }).join('')}</ul>
+    </section>`;
+}
+
 // yeniBiten: az önce bitirilen işin kimliği; balonu o anda karalanır
 async function bugunCiz(yeniBiten = null) {
   const yer = document.getElementById('bugunIcerik');
   if (!yer) return;
   const { biten, not, isler, yapilacak, bitenler, sonraki } = await planOku();
   const sorular = await db.hepsi('sorular');
+  const eksikler = eksikDenemeler(await db.hepsi('denemeler'), sorular).slice(0, EKSIK_SINIRI);
   const tekrar = tekrarListesi(sorular, await konulariOku());
   const tekrarVar = tekrar.bugun.length > 0;
   // Bugün tekrar çözüldü ve sırada soru kalmadıysa o da biten bir iş
@@ -370,6 +393,7 @@ async function bugunCiz(yeniBiten = null) {
       ${ilerleme}
     </section>
     ${siradaki}
+    ${eksikKutusu(eksikler)}
     ${not ? `<p class="oneri">${esc(not)}</p>` : ''}
     ${sonra.length || tekrarSatiri ? `<h2 class="baslik">Sonra</h2>
       <section class="kutu"><ul class="gorevler">${sonra.map(satir).join('')}${tekrarSatiri}</ul></section>` : ''}
@@ -390,6 +414,13 @@ async function bugunCiz(yeniBiten = null) {
     if (g.tur === 'soru' && !biten[g.id]) return sonucSor(kap, dugme, g);
     dugme.disabled = true;
     await gorevIsle(g.id, biten[g.id] ? null : { bitti: new Date().toISOString() });
+  }));
+  yer.querySelectorAll('[data-eklemem]').forEach((dugme) => dugme.addEventListener('click', async () => {
+    dugme.disabled = true;
+    const d = await db.getir('denemeler', dugme.dataset.eklemem);
+    if (d) await db.kaydet('denemeler', { ...d, eklemeBitti: true });
+    await bugunCiz();
+    bugunRozeti();
   }));
 }
 
@@ -773,6 +804,7 @@ function denemeFormu(mevcut, soruSayisi = 0) {
       siralama,
       katilimci,
       olusturma: mevcut?.olusturma ?? Date.now(),
+      ...(mevcut?.eklemeBitti && { eklemeBitti: true }),
     };
     kaydediliyor = true;
     form.querySelector('button[type=submit]').disabled = true;

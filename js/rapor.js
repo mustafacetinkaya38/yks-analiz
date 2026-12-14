@@ -18,6 +18,17 @@ function ekle(g, s) {
   g.kayip += soruKaybi(s);
 }
 
+// Yanlış ve boşlarının hepsi eklenmemiş denemeler, en yeni önce: [{ deneme, eklenen, beklenen }]
+// Hiç çözülmemiş bölümün (0 doğru, 0 yanlış) boşları beklenmez. eklemeBitti: kullanıcı "Eklemeyeceğim" dedi.
+export function eksikDenemeler(denemeler, sorular) {
+  return denemeler.filter((d) => !d.eklemeBitti).map((deneme) => ({
+    deneme,
+    eklenen: sorular.filter((s) => s.denemeId === deneme.id).length,
+    beklenen: deneme.bolumler.filter((b) => b.d + b.y > 0).reduce((t, b) => t + b.y + b.b, 0),
+  })).filter((x) => x.eklenen < x.beklenen)
+    .sort((a, b) => b.deneme.tarih.localeCompare(a.deneme.tarih) || b.deneme.olusturma - a.deneme.olusturma);
+}
+
 // Konuya göre gruplar, en çok net götürenden aza sıralar.
 export function denemeRaporu(sorular) {
   const konular = new Map();
