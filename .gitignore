@@ -1,2 +1,5 @@
 # Claude Code proje notları (kişisel; depoya gönderilmez)
 .claude/
+*.mp4
+*.mov
+*.webm
