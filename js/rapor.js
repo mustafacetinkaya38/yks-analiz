@@ -71,8 +71,7 @@ export function baskinHata(g) {
 
 const ONERILER = {
   bilgi: 'Konu anlatımını baştan tekrar et, ardından kolaydan zora 20–30 soru çöz.',
-  islem: 'İşlemleri kâğıda eksiksiz yazarak bu konudan soru çöz; bulduğun sonucu soruya geri koyup kontrol et.',
-  dikkat: 'Soru kökünü işaretleyerek oku ("değildir", "en az" gibi ifadelerin altını çiz); şıkları acele etmeden ele.',
+  dikkat: 'Soru kökünü işaretleyerek oku ("değildir", "en az" gibi ifadelerin altını çiz); işlemleri kâğıda eksiksiz yaz, bulduğun sonucu soruya geri koyup kontrol et.',
   sure: 'Konuyu biliyorsun, hızlanman gerek: bu konudan 10 soruluk süreli mini testler çöz.',
   anlamadim: 'Çözümlü örneklerle bu konunun soru tiplerini incele, sonra benzer soruları kendin çöz.',
 };

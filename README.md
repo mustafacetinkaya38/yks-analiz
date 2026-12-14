@@ -29,7 +29,7 @@ Kapatmak için açılan siyah pencereyi kapat.
 - [x] Ayarlar: Gemini anahtarı ve modeli, JSON yedek al / geri yükle
 - [x] 2. Yanlış/boş soru fotoğrafı: kamera, galeri (çoklu), yanlış/boş seçimi, büyütme, silme
 - [x] 3. AI analizi: ders, konu (sabit listeden), alt konu, ipucu; elle düzeltme
-- [x] 4. Hata türü: bilgi eksiği, işlem hatası, dikkat, süre, soruyu anlamadım (tek dokunuş)
+- [x] 4. Hata türü: bilgi eksiği, dikkat, süre, soruyu anlamadım (tek dokunuş)
 - [x] 5. Deneme raporu: konu başına net kaybı (yanlış 1,25 / boş 1), en çok götüren 3 konu, tekrar önerisi, hata türlerine göre kayıp
 - [x] 6. Geçmiş: sınav türüne göre konulardaki toplam kayıp, kaç denemede tekrarladığı, tekrar eden hatalar
 - [x] Ana sayfada her sınav türü için son net, rekor ve sıralama kutusu; geçmişte net ve sıralama grafiği, rekor / son / ortalama / en iyi sıralama

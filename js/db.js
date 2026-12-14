@@ -121,6 +121,15 @@ export async function gorevKaydet(id, kayit) {
   degisti();
 }
 
+// v1.41: "İşlem hatası" kaldırıldı, "Dikkat" ile birleşti. Eski kayıtlar çevrilir.
+const hatayiGuncelle = (s) => (s.hataTuru === 'islem' ? { ...s, hataTuru: 'dikkat' } : s);
+
+export async function eskiHatalariCevir() {
+  for (const s of await hepsi('sorular')) {
+    if (s.hataTuru === 'islem') await kaydet('sorular', hatayiGuncelle(s));
+  }
+}
+
 // ---- Yedek ----
 // Fotoğraflar yedek dosyasında metin (data URL) olarak durur.
 // Gemini anahtarı yedeğe yazılmaz: dosya paylaşılırsa anahtar sızmasın.
@@ -195,7 +204,7 @@ export async function yedektenYukle(veri) {
       }
     }
     if (!(foto instanceof Blob)) throw bozuk();
-    sorular.push({ ...s, foto });
+    sorular.push(hatayiGuncelle({ ...s, foto }));
   }
   const db = await ac();
   const tx = db.transaction(['denemeler', 'sorular'], 'readwrite');

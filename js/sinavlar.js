@@ -30,7 +30,6 @@ export const SINAVLAR = {
 // Bir sorunun neden kaçtığı. "kod" veritabanında saklanır; adını değiştirmek eski kayıtları bozmaz.
 export const HATA_TURLERI = [
   { kod: 'bilgi', ad: 'Bilgi eksiği' },
-  { kod: 'islem', ad: 'İşlem hatası' },
   { kod: 'dikkat', ad: 'Dikkat' },
   { kod: 'sure', ad: 'Süre' },
   { kod: 'anlamadim', ad: 'Soruyu anlamadım' },

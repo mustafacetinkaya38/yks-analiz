@@ -5,12 +5,12 @@ import { fotoKucult, sayfaHazirla } from './foto.js';
 import { dersler, dersBul, konununDersi } from './konular.js';
 import { AiHatasi, VARSAYILAN_MODEL, ISARET_VARSAYILAN, ILGILI_SINIRI, ilgiliKonulariDuzelt, soruyuAnalizEt, sayfayiAyir, modelleriGetir } from './ai.js';
 import { denemeRaporu, gecmisRaporu, gidisat, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
-import { ARALIK, sureMi, tekCozumYeterMi, tekrarDurumu, tekrarListesi, cozdumSonucu, cozemedimSonucu } from './tekrar.js';
+import { ARALIK, sureMi, tekCozumYeterMi, konuTekrarlari, tekrarDurumu, tekrarListesi, cozdumSonucu, cozemedimSonucu } from './tekrar.js';
 
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.40';
+const SURUM = '1.41';
 
 // ---- Yardımcılar ----
 
@@ -164,7 +164,7 @@ async function yonlendir() {
 // Alt menüdeki Bugün sekmesinde kalan iş sayısı (sayfadaki sayıyla aynı): plandaki işler, bir de bugün tekrar varsa o
 async function bugunRozeti() {
   try {
-    const n = (await planOku()).yapilacak.length + (tekrarListesi(await db.hepsi('sorular')).bugun.length ? 1 : 0);
+    const n = (await planOku()).yapilacak.length + (tekrarListesi(await db.hepsi('sorular'), await konulariOku()).bugun.length ? 1 : 0);
     const r = document.getElementById('bugunSayi');
     r.textContent = n > 99 ? '99+' : String(n);
     r.hidden = n === 0;
@@ -267,6 +267,12 @@ async function planOku() {
   };
 }
 
+// Plandaki konu tekrarlarının durumu; plan yoksa null (sorular yalnızca güne göre gelir)
+async function konulariOku() {
+  const plan = (await db.ayarGetir('bulut')) ? await db.ayarGetir('plan') : null;
+  return plan ? konuTekrarlari(plan, (await db.ayarGetir('gorevler')) ?? {}) : null;
+}
+
 function sureYaz(dk) {
   const sa = Math.floor(dk / 60);
   return [sa && `${sa} saat`, dk % 60 && `${dk % 60} dk`].filter(Boolean).join(' ');
@@ -293,7 +299,7 @@ async function bugunCiz(yeniBiten = null) {
   if (!yer) return;
   const { biten, not, isler, yapilacak, bitenler, sonraki } = await planOku();
   const sorular = await db.hepsi('sorular');
-  const tekrar = tekrarListesi(sorular);
+  const tekrar = tekrarListesi(sorular, await konulariOku());
   const tekrarVar = tekrar.bugun.length > 0;
   // Bugün tekrar çözüldü ve sırada soru kalmadıysa o da biten bir iş
   const tekrarBitti = !tekrarVar && sorular.some((x) => x.tekrar?.son && yerelGun(x.tekrar.son) === bugun());
@@ -355,7 +361,8 @@ async function bugunCiz(yeniBiten = null) {
       <div class="gorev-yazi"><a class="gorev-ad" href="#/tekrar">Tekrar: ${tekrar.bugun.length} soru</a>
         <span class="soluk kucuk">Yapamadığın sorular</span></div>
       <a class="buton" href="#/tekrar" aria-label="Çöz: tekrar soruları">Çöz</a></li>` : '';
-  const siradakiTekrar = tekrar.bekleyen.length ? `sıradaki ${kisaTarih(yerelGun(tekrar.bekleyen[0].sonraki))}` : 'bekleyen soru yok';
+  const siradakiTekrar = tekrar.bekleyen.length ? `sıradaki ${kisaTarih(yerelGun(tekrar.bekleyen[0].sonraki))}`
+    : tekrar.konuBekleyen.length ? 'önce konu tekrarı' : 'bekleyen soru yok';
 
   yer.innerHTML = `
     <section class="bugun-alan">
@@ -876,8 +883,8 @@ async function testSorulariSayfasi() {
         ${Object.entries(SINAVLAR).map(([k, s]) =>
           `<button type="button" role="radio" data-tur="${k}" aria-checked="${k === kaynak.tur}">${esc(s.ad)}</button>`).join('')}
       </div>
-      <p class="soluk kucuk">Bilmediğin ya da çözümünü zor anladığın soruları ekle; işlem hatalarını ekleme.
-        Günde 3-5 soru yeter. Nedenini seçtiğin soru 3 gün sonra Tekrar'da karşına çıkar.</p>
+      <p class="soluk kucuk">Bilmediğin ya da çözümünü zor anladığın soruları ekle; dikkat hatalarını ekleme.
+        Günde 3-5 soru yeter. Nedenini seçtiğin soru sonra Tekrar'da karşına çıkar.</p>
       ${FOTO_ALANI}
     </section>`;
   document.getElementById('testTur').addEventListener('click', (e) => {
@@ -1625,13 +1632,15 @@ async function soruSayfasi(id) {
   });
 
   // Bu soru Tekrar listesinde mi, ne zaman gelecek?
-  function tekrarNotuYaz() {
+  async function tekrarNotuYaz() {
     const not = document.getElementById('tekrarNot');
-    const d = tekrarDurumu(soru);
+    const d = tekrarDurumu(soru, await konulariOku());
     not.hidden = !d;
     if (!d) return;
     not.textContent = d.asama === 'ogrenildi'
       ? 'Tekrar listesinde öğrenildi olarak işaretli.'
+      : d.asama === 'konu'
+        ? 'Bu soru Tekrar listesinde; plandaki konu tekrarını bitirince konusu gizli olarak sorulacak.'
       : d.asama === 'bugun'
         ? 'Bu soru Tekrar listesinde; bugün konusu gizli olarak yeniden çözebilirsin.'
         : `Bu soru Tekrar listesine girdi; ${kisaTarih(yerelGun(d.sonraki))} günü konusu gizli olarak karşına çıkacak.`;
@@ -2138,19 +2147,21 @@ async function tekrarSayfasi(mod) {
   ustCubuk('Tekrar', '#/bugun');
   const [tumSorular, denemeler] = await Promise.all([db.hepsi('sorular'), db.hepsi('denemeler')]);
   const denemeMap = new Map(denemeler.map((d) => [d.id, d]));
-  const l = tekrarListesi(tumSorular.filter((s) => kaynakBul(s, denemeMap)));
+  const konular = await konulariOku();
+  const l = tekrarListesi(tumSorular.filter((s) => kaynakBul(s, denemeMap)), konular);
   const erken = mod === 'erken';
-  const sira = erken ? [...l.bugun, ...l.bekleyen.map((x) => x.soru)] : l.bugun;
+  const sira = erken ? [...l.bugun, ...l.bekleyen.map((x) => x.soru), ...l.konuBekleyen] : l.bugun;
   const mesaj = tekrarMesaji;
   tekrarMesaji = '';
 
   const aciklama = `
     <p class="soluk kucuk tekrar-aciklama">Buraya nedeni <b>bilgi eksiği</b>, <b>soruyu anlamadım</b> ya da <b>süre</b>
-      olan sorular gelir. Soru eklendikten ${ARALIK.ilk} gün sonra konusu gizli olarak sorulur.
+      olan sorular gelir. Soru eklendikten ${ARALIK.ilk} gün sonra konusu gizli olarak sorulur${
+        konular ? '; bilgi eksiği olan, plandaki konu tekrarını bitirince sorulur' : ''}.
       Çözemezsen ${ARALIK.cozemedim} gün sonra yeniden gelir; çözersen ${ARALIK.cozdum} gün sonra bir kez daha, ikinci kez
       de çözersen öğrenildi sayılır. Süre sorusunu ilk seferde çözersen sorun süreymiş, bir kez yeter.</p>`;
 
-  if (!l.bugun.length && !l.bekleyen.length && !l.ogrenildi.length) {
+  if (!l.bugun.length && !l.bekleyen.length && !l.konuBekleyen.length && !l.ogrenildi.length) {
     ana.innerHTML = `
       <div class="bos-durum">
         <p><b>Tekrar listen boş.</b></p>
@@ -2162,10 +2173,13 @@ async function tekrarSayfasi(mod) {
 
   const rakamlar = `<div class="rakamlar uc">
     <div class="rakam"><span class="rakam-ad">Bugün</span><strong>${l.bugun.length}</strong><span class="rakam-alt">soru</span></div>
-    <div class="rakam"><span class="rakam-ad">Sırada</span><strong>${l.bekleyen.length}</strong><span class="rakam-alt">${
+    <div class="rakam"><span class="rakam-ad">Sırada</span><strong>${l.bekleyen.length + l.konuBekleyen.length}</strong><span class="rakam-alt">${
       l.bekleyen.length ? `ilki ${kisaTarih(yerelGun(l.bekleyen[0].sonraki))}` : 'soru'}</span></div>
     <div class="rakam"><span class="rakam-ad">Öğrenildi</span><strong>${l.ogrenildi.length}</strong><span class="rakam-alt">soru</span></div>
   </div>`;
+  const konuAdlari = [...new Set(l.konuBekleyen.map((s) => s.konu))];
+  const konuHtml = konuAdlari.length && !erken ? `<p class="soluk kucuk">Önce konusunu tekrar et: <b>${
+    konuAdlari.map(esc).join(', ')}</b>. Plandaki konu tekrarını bitirince sorusu buraya gelir.</p>` : '';
   const mesajHtml = mesaj ? `<p class="tekrar-mesaj" role="status">${mesaj}</p>` : '';
 
   if (!sira.length) {
@@ -2173,8 +2187,10 @@ async function tekrarSayfasi(mod) {
       <div class="kutu tekrar-bitti">
         <p><b>Bugünlük tekrar yok.</b></p>
         ${l.bekleyen.length ? `<p class="soluk kucuk">Sıradaki soru ${tarihYaz(yerelGun(l.bekleyen[0].sonraki))} günü gelecek.
-          Sınav yaklaştıysa beklemeden de çözebilirsin.</p>
-          <a class="buton" href="#/tekrar/erken">Erken tekrar et (${l.bekleyen.length} soru)</a>` : ''}
+          Sınav yaklaştıysa beklemeden de çözebilirsin.</p>` : ''}
+        ${konuHtml}
+        ${l.bekleyen.length + l.konuBekleyen.length ? `<a class="buton" href="#/tekrar/erken">Erken tekrar et (${
+          l.bekleyen.length + l.konuBekleyen.length} soru)</a>` : ''}
       </div>${aciklama}`;
     return;
   }
@@ -2250,7 +2266,7 @@ async function tekrarSayfasi(mod) {
     if (cevaplandi) return;
     sonrakine(cozemedimSonucu(s), tekCozum
       ? `${ARALIK.cozemedim} gün sonra yeniden gelecek; artık iki kez üst üste çözene kadar arada sorulacak.`
-      : `${ARALIK.cozemedim} gün sonra yeniden gelecek. Arada konuyu tekrar etmeyi dene.`);
+      : `${ARALIK.cozemedim} gün sonra yeniden gelecek.${s.hataTuru === 'bilgi' ? ' Arada konuyu tekrar etmeyi dene.' : ''}`);
   });
 }
 
@@ -2587,6 +2603,7 @@ async function ayarlarSayfasi() {
 window.addEventListener('hashchange', yonlendir);
 // Planı olan kullanıcı uygulamayı açınca önce bugünün işlerini görür; olmayan denemelerini
 if (!location.hash && (await planOku().catch(() => null))?.yapilacak.length) history.replaceState(null, '', '#/bugun');
+await db.eskiHatalariCevir().catch(() => {});
 yonlendir();
 bulut.baslat();
 
