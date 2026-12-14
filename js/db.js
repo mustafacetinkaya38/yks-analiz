@@ -2,6 +2,7 @@
 //  denemeler: { id, tarih, tur, ad, bolumler: [{ ad, soru, d, y, b }], olusturma }
 //  sorular:   { id, denemeId, foto: Blob, durum: 'yanlis' | 'bos', olusturma }
 //             (AI analizi ve hata türü sonraki adımlarda eklenecek)
+//             Deneme dışı test soruları: denemeId 'test', sınav türü sorunun kendi 'tur' alanında
 //  ayarlar:   anahtar → değer (Gemini anahtarı, model, bulut bağlantısı)
 
 const DB_ADI = 'yks-analiz';

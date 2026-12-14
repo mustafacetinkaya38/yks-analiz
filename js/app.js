@@ -10,7 +10,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, tekrarDurumu, tekrarListesi, cozdumSon
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.39';
+const SURUM = '1.40';
 
 // ---- Yardımcılar ----
 
@@ -99,7 +99,7 @@ function ustCubuk(baslik, geri = null, sag = null) {
   document.title = baslik === 'YKS Analiz' ? baslik : `${baslik} · YKS Analiz`;
 }
 
-const SEKMELER = { bugun: 'bugun', tekrar: 'bugun', '': 'denemeler', yeni: 'denemeler', deneme: 'denemeler', duzenle: 'denemeler',
+const SEKMELER = { bugun: 'bugun', tekrar: 'bugun', sorular: 'bugun', '': 'denemeler', yeni: 'denemeler', deneme: 'denemeler', duzenle: 'denemeler',
   soru: 'denemeler', rapor: 'denemeler', gecmis: 'gecmis', ayarlar: 'ayarlar' };
 
 function sekmeSec(sayfa) {
@@ -146,6 +146,8 @@ async function yonlendir() {
         return await gecmisSayfasi(id, ek);
       case 'tekrar':
         return await tekrarSayfasi(id);
+      case 'sorular':
+        return await testSorulariSayfasi();
       case 'ayarlar':
         return await ayarlarSayfasi();
       default:
@@ -340,7 +342,7 @@ async function bugunCiz(yeniBiten = null) {
     <section class="kutu siradaki" aria-labelledby="siradakiAd">
       <p class="siradaki-etiket">Sıradaki iş</p>
       <h2 id="siradakiAd">Tekrar: ${tekrar.bugun.length} soru</h2>
-      <p class="soluk">Denemelerde yapamadığın soruları yeniden çöz</p>
+      <p class="soluk">Yapamadığın soruları yeniden çöz</p>
       <div class="siradaki-dugmeler"><a class="buton birincil" href="#/tekrar">Soruları çöz</a></div>
     </section>` : `
     <section class="kutu siradaki">
@@ -351,7 +353,7 @@ async function bugunCiz(yeniBiten = null) {
   // Tekrar, günün diğer işleri gibi listenin son satırı; sıradaki iş oysa yukarıda büyük durur
   const tekrarSatiri = ilk && tekrarVar ? `<li class="gorev">
       <div class="gorev-yazi"><a class="gorev-ad" href="#/tekrar">Tekrar: ${tekrar.bugun.length} soru</a>
-        <span class="soluk kucuk">Denemelerde yapamadıkların</span></div>
+        <span class="soluk kucuk">Yapamadığın sorular</span></div>
       <a class="buton" href="#/tekrar" aria-label="Çöz: tekrar soruları">Çöz</a></li>` : '';
   const siradakiTekrar = tekrar.bekleyen.length ? `sıradaki ${kisaTarih(yerelGun(tekrar.bekleyen[0].sonraki))}` : 'bekleyen soru yok';
 
@@ -364,6 +366,8 @@ async function bugunCiz(yeniBiten = null) {
     ${not ? `<p class="oneri">${esc(not)}</p>` : ''}
     ${sonra.length || tekrarSatiri ? `<h2 class="baslik">Sonra</h2>
       <section class="kutu"><ul class="gorevler">${sonra.map(satir).join('')}${tekrarSatiri}</ul></section>` : ''}
+    <a class="buton genis soru-ekle" href="#/sorular">+ Soru ekle</a>
+    <p class="soluk kucuk soru-ekle-not">Test çözerken yapamadığın, tekrar çözmeye değer sorular</p>
     <div class="katlananlar">
     ${bitenler.length ? katlanan('bitenler', `Bitenler (${bitenler.length})`, liste(bitenler)) : ''}
     ${sonraki.length ? katlanan('sonrakiGunler', 'Sonraki günler', sonraki.map((g) => `<h3 class="gorev-baslik">${
@@ -833,6 +837,81 @@ async function denemeDetay(id) {
       </div>
       <p class="soluk kucuk">Kitapçığın sayfasını çek: AI sorulara ayırır, sen yapamadıklarını seçersin.
         Tek bir sorunun fotoğrafı da olur.</p>
+      ${FOTO_ALANI}
+    </section>
+  `;
+
+  document.getElementById('siralamaDegistir').addEventListener('click', () =>
+    siralamaFormuAc(document.getElementById('detaySiralama'), d, () => denemeDetay(d.id)));
+
+  await soruBolumu(d, t);
+}
+
+// ---- Deneme dışı test soruları ----
+// Test çözerken yapılamayan sorular. Denemelerle aynı fotoğraf, analiz ve Tekrar yolunu kullanır;
+// ama net kaybına ve deneme raporlarına karışmaz (denemeId 'test', sınav türü sorunun kendisinde).
+
+const TEST = 'test';
+const testKaynagi = (tur, tarih = '') => ({ id: TEST, test: true, tur, tarih });
+
+// Sorunun ait olduğu deneme; test sorusunda deneme yerine geçen kayıt. Deneme silinmişse undefined
+function kaynakBul(soru, denemeMap) {
+  return soru.denemeId === TEST ? testKaynagi(soru.tur, yerelGun(soru.olusturma)) : denemeMap.get(soru.denemeId);
+}
+const kaynakYolu = (k) => (k.test ? '#/sorular' : `#/deneme/${k.id}`);
+// Denemede eklenme sırasıyla; test soruları sürekli biriktiği için en yeni önce
+async function kaynakSorulari(k) {
+  const l = await db.denemeninSorulari(k.id);
+  return k.test ? l.reverse() : l;
+}
+
+async function testSorulariSayfasi() {
+  const kayitli = localStorage.getItem('testTuru');
+  const kaynak = testKaynagi(SINAVLAR[kayitli] ? kayitli : 'AYT');
+  ustCubuk('Test soruları', '#/bugun');
+  ana.innerHTML = `
+    <section class="kutu">
+      <h3 id="testTurBaslik">Hangi sınavın sorusu?</h3>
+      <div class="segment" role="radiogroup" aria-labelledby="testTurBaslik" id="testTur">
+        ${Object.entries(SINAVLAR).map(([k, s]) =>
+          `<button type="button" role="radio" data-tur="${k}" aria-checked="${k === kaynak.tur}">${esc(s.ad)}</button>`).join('')}
+      </div>
+      <p class="soluk kucuk">Bilmediğin ya da çözümünü zor anladığın soruları ekle; işlem hatalarını ekleme.
+        Günde 3-5 soru yeter. Nedenini seçtiğin soru 3 gün sonra Tekrar'da karşına çıkar.</p>
+      ${FOTO_ALANI}
+    </section>`;
+  document.getElementById('testTur').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-tur]');
+    if (!b) return;
+    kaynak.tur = b.dataset.tur;
+    localStorage.setItem('testTuru', kaynak.tur);
+    document.querySelectorAll('#testTur [data-tur]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+  });
+  await soruBolumu(kaynak);
+}
+
+// Geçmiş'teki bölüm: testte hangi konuda kaç soru yapılamadı. tur verilmezse bütün sınavlar
+function testBolumu(sorular, tur = null) {
+  const l = sorular.filter((s) => s.denemeId === TEST && (!tur || s.tur === tur));
+  if (!l.length) return '';
+  const { konular, konusuz } = denemeRaporu(l);
+  konular.sort((a, b) => b.soru - a.soru || a.konu.localeCompare(b.konu, 'tr'));
+  return `
+    <h3 class="baslik">Test soruların</h3>
+    <p class="soluk kucuk">Deneme dışında eklediğin ${l.length} soru. Net kaybına ve denemelerin konu listelerine karışmaz.</p>
+    <div class="kutu">
+      ${konular.length ? cubuklar(konular.slice(0, 10).map((g) => ({
+        etiket: `${esc(g.konu)} <span class="soluk kucuk">${esc(g.ders)}</span>`, deger: g.soru, degerYazi: `${g.soru} soru`,
+      }))) : ''}
+      ${konusuz.soru ? `<p class="soluk kucuk">${konusuz.soru} sorunun konusu henüz belli değil.</p>` : ''}
+      <a class="kisayol" href="#/sorular">Test sorularını aç</a>
+    </div>`;
+}
+
+// ---- Yanlış/boş soru fotoğrafları ----
+
+// Fotoğraf düğmeleri, durum yazıları ve soru listesi (deneme ve test soruları sayfalarında; soruBolumu doldurur)
+const FOTO_ALANI = `
       <div class="satir">
         <label class="buton birincil">Sayfa çek
           <input type="file" id="kamera" accept="image/*" capture="environment" hidden>
@@ -846,17 +925,7 @@ async function denemeDetay(id) {
       <p class="kucuk" id="analizDurum" role="status" hidden></p>
       <a class="kisayol" id="hataKisayol" hidden></a>
       <div class="soru-izgara" id="sorular"></div>
-      <p class="is-bandi" id="isBandi" aria-hidden="true" hidden></p>
-    </section>
-  `;
-
-  document.getElementById('siralamaDegistir').addEventListener('click', () =>
-    siralamaFormuAc(document.getElementById('detaySiralama'), d, () => denemeDetay(d.id)));
-
-  await soruBolumu(d, t);
-}
-
-// ---- Yanlış/boş soru fotoğrafları ----
+      <p class="is-bandi" id="isBandi" aria-hidden="true" hidden></p>`;
 
 // Fotoğrafları göstermek için açılan geçici adresler; sayfa değişince bırakılır.
 let acikUrller = [];
@@ -1050,12 +1119,13 @@ let surenAnaliz = null;
 let fotoSirasi = Promise.resolve();
 let siradakiFoto = 0;
 
+// deneme: deneme kaydı ya da testKaynagi. t: denemenin toplamları (test sorularında yok)
 async function soruBolumu(deneme, t) {
   const kutu = document.getElementById('sorular');
   const durumYazi = document.getElementById('fotoDurum');
   const analizYazi = document.getElementById('analizDurum');
   const analizDugme = document.getElementById('analizEt');
-  let sorular = await db.denemeninSorulari(deneme.id);
+  let sorular = await kaynakSorulari(deneme);
   // Bu sayfa hâlâ açık mı? (Kullanıcı başka sayfaya geçince eski ekrana yazılmaz.)
   const ekranda = () => kutu.isConnected;
 
@@ -1120,7 +1190,7 @@ async function soruBolumu(deneme, t) {
     raporOzetiCiz(deneme, sorular);
     const y = sorular.filter((s) => s.durum === 'yanlis').length;
     const b = sorular.length - y;
-    document.getElementById('soruSayac').textContent = `Yanlış ${y}/${t.y} · Boş ${b}/${t.b}`;
+    if (t) document.getElementById('soruSayac').textContent = `Yanlış ${y}/${t.y} · Boş ${b}/${t.b}`;
     const bekleyen = sorular.filter((s) => !s.konu).length;
     analizDugme.hidden = bekleyen === 0;
     analizDugme.disabled = analizSuruyor;
@@ -1175,6 +1245,7 @@ async function soruBolumu(deneme, t) {
     const resimler = [...dosyalar].filter((f) => f.type.startsWith('image/') || f.type === '');
     if (!resimler.length) return;
     const ayarlar = await ayarlariOku();
+    const { tur } = deneme; // fotoğraf işlenirken seçim değişebilir
     const sayfalar = []; // her fotoğraf: { adaylar: [...], tum: bölünmemiş hali, bolundu }
     const uyarilar = new Set();
     let ayirmaKapali = !ayarlar.anahtar;
@@ -1219,6 +1290,7 @@ async function soruBolumu(deneme, t) {
         const soru = {
           id: db.yeniId(),
           denemeId: deneme.id,
+          ...(deneme.test ? { tur } : {}),
           foto: aday.foto,
           numara: aday.numara || '',
           durum: secim === 'yanlis' ? 'yanlis' : 'bos',
@@ -1226,7 +1298,8 @@ async function soruBolumu(deneme, t) {
           olusturma: baslangic + i,
         };
         await db.kaydet('sorular', soru);
-        sorular.push(soru);
+        if (deneme.test) sorular.unshift(soru);
+        else sorular.push(soru);
       }
     } catch (e) {
       console.error(e);
@@ -1240,7 +1313,7 @@ async function soruBolumu(deneme, t) {
       // Fotoğraf işlenirken sayfa yeniden çizildi (sıralama değişti, başka sayfaya gidip dönüldü):
       // eski ekran çizilmez; aynı deneme açıksa yeni eklenen sorularla yeniden çizilir.
       if (ayarlar.anahtar && !surenAnaliz) hepsiniAnalizEt();
-      if (location.hash === `#/deneme/${deneme.id}`) yonlendir();
+      if (location.hash === kaynakYolu(deneme)) yonlendir();
     }
   }
 
@@ -1255,7 +1328,7 @@ async function soruBolumu(deneme, t) {
     let hatali = 0;
     try {
       const ayarlar = await ayarlariOku();
-      const bekleyenler = async () => (await db.denemeninSorulari(deneme.id)).filter((s) => !s.konu && !denenen.has(s.id));
+      const bekleyenler = async () => (await kaynakSorulari(deneme)).filter((s) => !s.konu && !denenen.has(s.id));
       for (let kuyruk = await bekleyenler(); kuyruk.length; kuyruk = await bekleyenler()) {
         for (const kayit of kuyruk) {
           denenen.add(kayit.id);
@@ -1265,7 +1338,7 @@ async function soruBolumu(deneme, t) {
           const sira = tamam + hatali + 1;
           analizGoster(`Analiz ediliyor (${sira}/${sira + kuyruk.length - kuyruk.indexOf(kayit) - 1})…`);
           try {
-            await soruAnalizi(soru, deneme.tur, ayarlar, (bilgi) => analizGoster(bilgi));
+            await soruAnalizi(soru, soru.tur ?? deneme.tur, ayarlar, (bilgi) => analizGoster(bilgi));
             tamam++;
           } catch (e) {
             if (e instanceof AiHatasi && e.durdur) {
@@ -1290,7 +1363,7 @@ async function soruBolumu(deneme, t) {
       surenAnaliz = null;
       if (ekranda()) ustBilgiyiYaz();
       // Kullanıcı sayfadan çıkıp aynı denemeye döndüyse o ekranı güncel sonuçlarla yeniden çiz
-      else if (location.hash === `#/deneme/${deneme.id}`) yonlendir();
+      else if (location.hash === kaynakYolu(deneme)) yonlendir();
     }
   }
 
@@ -1328,20 +1401,22 @@ async function soruBolumu(deneme, t) {
 
 async function soruSayfasi(id) {
   const soru = await db.getir('sorular', id);
-  const deneme = soru && (await db.getir('denemeler', soru.denemeId));
+  const deneme = soru && (soru.denemeId === TEST ? kaynakBul(soru) : await db.getir('denemeler', soru.denemeId));
   if (!soru || !deneme) {
     ustCubuk('Bulunamadı', '#/');
     ana.innerHTML = `<p class="bos">Bu soru bulunamadı. Silinmiş olabilir.</p>`;
     return;
   }
-  const kardesler = await db.denemeninSorulari(deneme.id);
+  const kardesler = await kaynakSorulari(deneme);
+  const yol = esc(kaynakYolu(deneme));
   const sira = kardesler.findIndex((s) => s.id === id);
   const onceki = kardesler[sira - 1];
   const sonraki = kardesler[sira + 1];
   const tur = deneme.tur;
 
   const foto = await hazirFoto(soru.foto);
-  ustCubuk(`Soru ${sira + 1} / ${kardesler.length}`, `#/deneme/${deneme.id}`);
+  ustCubuk(`Soru ${sira + 1} / ${kardesler.length}`, kaynakYolu(deneme));
+  sekmeSec(deneme.test ? 'sorular' : 'soru');
   ana.innerHTML = `
     <button type="button" class="soru-buyuk" id="buyut" aria-label="Fotoğrafı büyüt">
       <img src="${foto.src}"${foto.boyut} alt="Soru ${sira + 1}">
@@ -1368,13 +1443,17 @@ async function soruSayfasi(id) {
         <span class="kucuk soluk" id="kayitDurum"></span>
       </div>
       <p class="kucuk hata" id="analizHata" ${soru.analizHata ? '' : 'hidden'}>${esc(soru.analizHata)}</p>
+      ${deneme.test ? `<label class="alan">Sınav
+        <select id="sinav">${Object.entries(SINAVLAR).map(([k, s]) =>
+          `<option value="${k}"${k === tur ? ' selected' : ''}>${esc(s.ad)}</option>`).join('')}</select>
+      </label>` : ''}
       <label class="alan">Ders
         <select id="ders"></select>
       </label>
       <label class="alan">Ana konu
         <select id="konu"></select>
       </label>
-      <p class="kucuk soluk">Sorunun asıl ölçtüğü konu. Net kaybı bu konuya yazılır.</p>
+      <p class="kucuk soluk">Sorunun asıl ölçtüğü konu.${deneme.test ? '' : ' Net kaybı bu konuya yazılır.'}</p>
       <div class="alan">İlgili konular <span class="soluk">(isteğe bağlı, en fazla ${ILGILI_SINIRI})</span>
         <div class="ilgili-liste" id="ilgiliListe"></div>
         <select id="ilgiliEkle" aria-label="İlgili konu ekle"></select>
@@ -1391,9 +1470,9 @@ async function soruSayfasi(id) {
 
     <nav class="soru-gezinti" aria-label="Sorular arasında geçiş">
       <div>
-        ${onceki ? `<a class="buton" href="#/soru/${esc(onceki.id)}">${simge('sol')} Önceki</a>` : `<a class="buton" href="#/deneme/${esc(deneme.id)}">${simge('sol')} Deneme</a>`}
+        ${onceki ? `<a class="buton" href="#/soru/${esc(onceki.id)}">${simge('sol')} Önceki</a>` : `<a class="buton" href="${yol}">${simge('sol')} ${deneme.test ? 'Liste' : 'Deneme'}</a>`}
         <span class="soluk kucuk">${sira + 1} / ${kardesler.length}</span>
-        ${sonraki ? `<a class="buton birincil" href="#/soru/${esc(sonraki.id)}">Sonraki ${simge('sag')}</a>` : `<a class="buton birincil" href="#/deneme/${esc(deneme.id)}">Bitti ✓</a>`}
+        ${sonraki ? `<a class="buton birincil" href="#/soru/${esc(sonraki.id)}">Sonraki ${simge('sag')}</a>` : `<a class="buton birincil" href="${yol}">Bitti ✓</a>`}
       </div>
     </nav>
     <div class="satir">
@@ -1481,6 +1560,19 @@ async function soruSayfasi(id) {
     formuDoldur();
     kaydedildi();
   }
+
+  // Test sorusunun sınavı değişince konu listesi de değişir; yeni listede olmayan konu silinir
+  document.getElementById('sinav')?.addEventListener('change', async (e) => {
+    const yeni = e.target.value;
+    const ders = konununDersi(yeni, soru.konu);
+    await soruAlanlariniKaydet(soru, {
+      tur: yeni,
+      ders: ders?.ad ?? '',
+      konu: ders ? soru.konu : '',
+      ilgiliKonular: ders ? ilgiliKonulariDuzelt(yeni, soru.ilgiliKonular, soru.konu) : [],
+    });
+    if (e.target.isConnected) soruSayfasi(id);
+  });
 
   dersSec.addEventListener('change', () => {
     soru.konu = '';
@@ -1590,7 +1682,7 @@ async function soruSayfasi(id) {
   document.getElementById('soruSil').addEventListener('click', async () => {
     if (!confirm('Bu soru silinsin mi?')) return;
     await db.soruSil(soru.id);
-    location.hash = sonraki ? `#/soru/${sonraki.id}` : onceki ? `#/soru/${onceki.id}` : `#/deneme/${deneme.id}`;
+    location.hash = sonraki ? `#/soru/${sonraki.id}` : onceki ? `#/soru/${onceki.id}` : kaynakYolu(deneme);
   });
 
   formuDoldur();
@@ -1846,16 +1938,16 @@ async function gecmisSayfasi(turParam, donemParam) {
   const denemeler = await db.hepsi('denemeler');
   ustCubuk('Geçmiş');
   const ust = '';
+  // Sorular eskiden yeniye: konu kartında "en yeni önce" sıralaması doğru çıksın
+  const tumSorular = (await db.hepsi('sorular')).sort((a, b) => (a.olusturma ?? 0) - (b.olusturma ?? 0));
   if (!denemeler.length) {
-    ana.innerHTML = ust + `<p class="bos">Henüz deneme yok.</p>`;
+    ana.innerHTML = ust + `<p class="bos">Henüz deneme yok.</p>` + testBolumu(tumSorular);
     return;
   }
   const enYeni = [...denemeler].sort((a, b) => b.tarih.localeCompare(a.tarih) || b.olusturma - a.olusturma)[0];
   const tur = SINAVLAR[turParam] ? turParam : enYeni.tur;
   const sayilar = {};
   denemeler.forEach((d) => (sayilar[d.tur] = (sayilar[d.tur] ?? 0) + 1));
-  // Sorular eskiden yeniye: konu kartında "en yeni önce" sıralaması doğru çıksın
-  const tumSorular = (await db.hepsi('sorular')).sort((a, b) => (a.olusturma ?? 0) - (b.olusturma ?? 0));
   const sonN = donemParam === `son${DONEM_SINIRI}` ? DONEM_SINIRI : null;
   const r = gecmisRaporu(denemeler, tumSorular, tur, sonN);
 
@@ -1866,7 +1958,7 @@ async function gecmisSayfasi(turParam, donemParam) {
     </nav>`;
 
   if (!r.denemeSayisi) {
-    ana.innerHTML = ust + sekmeler + `<p class="bos">Bu türde henüz deneme yok.</p>`;
+    ana.innerHTML = ust + sekmeler + `<p class="bos">Bu türde henüz deneme yok.</p>` + testBolumu(tumSorular, tur);
     return;
   }
   const g = gidisat(denemeler, tur);
@@ -1881,7 +1973,7 @@ async function gecmisSayfasi(turParam, donemParam) {
       <h3 class="baslik">Konular</h3>
       ${donemSecici}
       <p class="bos">${sonN ? `Son ${r.denemeSayisi} denemenin` : `${r.denemeSayisi} denemenin`} hiçbirine soru fotoğrafı eklenmemiş.
-      Denemelerine yanlış ve boş soruları ekledikçe burada konuların görünecek.</p>`;
+      Denemelerine yanlış ve boş soruları ekledikçe burada konuların görünecek.</p>` + testBolumu(tumSorular, tur);
     gidisatOlaylari(g, tur);
     return;
   }
@@ -1936,6 +2028,7 @@ async function gecmisSayfasi(turParam, donemParam) {
       deger: h.kayip,
       degerYazi: `${kayipYaz(h.kayip)} · ${h.soru} soru`,
     })))}</div>
+    ${testBolumu(tumSorular, tur)}
   `;
   gidisatOlaylari(g, tur);
 }
@@ -2045,7 +2138,7 @@ async function tekrarSayfasi(mod) {
   ustCubuk('Tekrar', '#/bugun');
   const [tumSorular, denemeler] = await Promise.all([db.hepsi('sorular'), db.hepsi('denemeler')]);
   const denemeMap = new Map(denemeler.map((d) => [d.id, d]));
-  const l = tekrarListesi(tumSorular.filter((s) => denemeMap.has(s.denemeId)));
+  const l = tekrarListesi(tumSorular.filter((s) => kaynakBul(s, denemeMap)));
   const erken = mod === 'erken';
   const sira = erken ? [...l.bugun, ...l.bekleyen.map((x) => x.soru)] : l.bugun;
   const mesaj = tekrarMesaji;
@@ -2087,13 +2180,14 @@ async function tekrarSayfasi(mod) {
   }
 
   const s = sira[0];
-  const d = denemeMap.get(s.denemeId);
+  const d = kaynakBul(s, denemeMap);
+  const yer = d.test ? 'Testte' : 'Denemede';
   const tekCozum = tekCozumYeterMi(s);
   const ilkAciklama = !sureMi(s)
     ? `İlk çözüşte: <b>${esc(hataTuruAdi(s.hataTuru))}</b>`
     : s.durum === 'bos'
-      ? 'Denemede bu soruya süre yetmediği için bakamamıştın. Şimdi sakin kafayla çöz.'
-      : 'Denemede bu soruda süre yetmemişti. Şimdi sakin kafayla çöz.';
+      ? `${yer} bu soruya süre yetmediği için bakamamıştın. Şimdi sakin kafayla çöz.`
+      : `${yer} bu soruda süre yetmemişti. Şimdi sakin kafayla çöz.`;
   const foto = await hazirFoto(s.foto);
   ana.innerHTML = `
     ${mesajHtml}
@@ -2101,7 +2195,7 @@ async function tekrarSayfasi(mod) {
     ${erken ? `<p class="soluk kucuk">Erken tekrar: zamanı gelmemiş sorular da sırayla geliyor. <a href="#/tekrar">Yalnızca bugünküler</a></p>` : ''}
     <section class="kutu tekrar-kart">
       <div class="kart-ust">
-        <span class="etiket">${esc(sinavAdi(d.tur))}</span>
+        <span class="etiket">${esc(sinavAdi(d.tur))}${d.test ? ' · test' : ''}</span>
         <span class="soluk kucuk">${tarihYaz(d.tarih)}${s.numara ? ` · ${esc(s.numara)}. soru` : ''}</span>
       </div>
       <p class="kucuk">${ilkAciklama}${s.tekrar?.sayi ? ` · ${s.tekrar.sayi + 1}. deneyiş` : ''}</p>

@@ -581,6 +581,8 @@ a.gorev-ad { padding: 2px 0; }
 .gorev-sonuc label { flex: 1 1 40%; }
 .gorev-sonuc .buton { flex: 1; }
 
+.soru-ekle { margin-top: 24px; }
+.soru-ekle-not { margin: 6px 0 0; text-align: center; }
 .katlananlar { margin-top: 28px; border-bottom: 1px solid var(--kenar); }
 .katlanan { border-top: 1px solid var(--kenar); }
 [data-tema="koyu"] :is(.katlananlar, .katlanan) { border-color: #2b2f3a; }
