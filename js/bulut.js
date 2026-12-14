@@ -318,4 +318,5 @@ export function baslat() {
   });
   window.addEventListener('online', esitle);
   esitle();
+  planiYenile();
 }

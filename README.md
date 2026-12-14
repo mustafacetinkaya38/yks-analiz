@@ -12,7 +12,7 @@ Kapatmak için açılan siyah pencereyi kapat.
 
 - `index.html`: sayfanın iskeleti
 - `css/style.css`: görünüm
-- `js/app.js`: ekranlar (deneme listesi, deneme formu, detay, soru, rapor, geçmiş, ayarlar)
+- `js/app.js`: ekranlar (bugün, deneme listesi, deneme formu, detay, soru, rapor, geçmiş, ayarlar)
 - `js/sinavlar.js`: sınav türleri, bölümler, soru sayıları ve net hesabı
 - `js/db.js`: cihazdaki veritabanı ve yedek
 - `js/bulut.js`: kullanıcının gizli GitHub deposuna otomatik kayıt ve oradan geri getirme; aynı depodaki plan.json'dan günlük görevler
@@ -36,5 +36,6 @@ Kapatmak için açılan siyah pencereyi kapat.
 - [x] Sıralama: isteğe bağlı sıralama ve katılımcı sayısı; formdan, ana sayfadaki kutudan veya deneme sayfasından girilir; katılımcı sayısı girilmişse yüzdelik dilimle karşılaştırılır
 - [x] Geçmiş: bölüm bölüm net grafiği, "son 5 deneme" filtresi, ortak eksikler (birden çok konuda ilgili konu olarak çıkan konular)
 - [x] Sayfa fotoğrafı: AI sayfadaki soruları ayırır, kalem izlerine bakıp boş ve yanlışları önceden seçer, seçim ekranında düzeltilir (Yanlış / Boş)
+- [x] Bugün: koçun günlük planı (sıradaki iş, video bağlantıları, Bitti) ve tekrar soruları tek sekmede
 - [x] Tekrar: bilgi eksiği, soruyu anlamadım ve süre soruları birkaç gün sonra konusu gizli olarak yeniden sorulur
 - [x] Veri güvenliği: kalıcı saklama isteği, yedek hatırlatması, bozuk yedekte eski verilerin korunması
