@@ -10,7 +10,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, tekrarDurumu, tekrarListesi, cozdumSon
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.34';
+const SURUM = '1.35';
 
 // ---- Yardımcılar ----
 
@@ -75,6 +75,15 @@ function sinavAdi(tur) {
 
 // ---- Üst çubuk ve alt menü ----
 
+// Telefonun durum çubuğu üst şeritle aynı renkte olsun
+function durumCubugu() {
+  const buyuk = document.querySelector('.ust').classList.contains('buyuk');
+  const koyu = document.documentElement.dataset.tema === 'koyu';
+  document.querySelector('meta[name="theme-color"]').content =
+    koyu ? (buyuk ? '#1c1e23' : '#121317') : (buyuk ? '#ffc91f' : '#eef0f3');
+}
+window.addEventListener('tema', durumCubugu);
+
 // Sayfa başlığını ve (varsa) geri düğmesini üst çubuğa yazar. sag: sağ köşedeki bağlantı.
 function ustCubuk(baslik, geri = null, sag = null) {
   document.getElementById('ustBaslik').textContent = baslik;
@@ -86,10 +95,7 @@ function ustCubuk(baslik, geri = null, sag = null) {
   // Ana sekmelerde (geri düğmesi yokken) büyük, sola yaslı başlık
   const buyuk = !geri && !sag;
   document.querySelector('.ust').classList.toggle('buyuk', buyuk);
-  // Telefonun durum çubuğu üst şeritle aynı renkte olsun
-  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
-    m.content = m.media.includes('dark') ? (buyuk ? '#1c1e23' : '#121317') : (buyuk ? '#ffc91f' : '#eef0f3');
-  });
+  durumCubugu();
   document.title = baslik === 'YKS Analiz' ? baslik : `${baslik} · YKS Analiz`;
 }
 
@@ -2277,6 +2283,23 @@ async function bulutCiz() {
 }
 window.addEventListener('bulut', bulutCiz);
 
+// Tema seçimi bu cihazda kalır (index.html'deki temaUygula okur)
+function temaSecimi() {
+  const dugmeler = [...document.querySelectorAll('[data-tema-sec]')];
+  const yaz = () => {
+    const secim = localStorage.getItem('tema') ?? '';
+    dugmeler.forEach((d) => d.setAttribute('aria-checked', String(d.dataset.temaSec === secim)));
+    document.getElementById('temaNot').textContent = secim ? 'Telefonun teması ne olursa olsun böyle kalır.' : 'Telefonunun temasına uyar.';
+  };
+  dugmeler.forEach((d) => d.addEventListener('click', () => {
+    if (d.dataset.temaSec) localStorage.setItem('tema', d.dataset.temaSec);
+    else localStorage.removeItem('tema');
+    window.temaUygula();
+    yaz();
+  }));
+  yaz();
+}
+
 async function ayarlarSayfasi() {
   const anahtar = (await db.ayarGetir('geminiAnahtar')) ?? '';
   const model = (await db.ayarGetir('geminiModel')) ?? VARSAYILAN_MODEL;
@@ -2338,7 +2361,17 @@ async function ayarlarSayfasi() {
   `;
   // Anahtar girilmişse en önemli iş yedek; girilmemişse önce kurulum
   const bulutKutu = '<section class="kutu" id="bulutKutu"></section>';
-  ana.innerHTML = anahtar ? bulutKutu + yedek + gemini : gemini + bulutKutu + yedek;
+  const gorunum = `
+    <section class="kutu">
+      <h3 id="temaBaslik">Tema</h3>
+      <div class="segment" role="radiogroup" aria-labelledby="temaBaslik">
+        ${[['', 'Otomatik'], ['acik', 'Açık'], ['koyu', 'Koyu']].map(([k, ad]) =>
+          `<button type="button" role="radio" data-tema-sec="${k}">${ad}</button>`).join('')}
+      </div>
+      <p class="soluk kucuk" id="temaNot"></p>
+    </section>`;
+  ana.innerHTML = gorunum + (anahtar ? bulutKutu + yedek + gemini : gemini + bulutKutu + yedek);
+  temaSecimi();
   sonYedegiYaz();
   bulutCiz();
 

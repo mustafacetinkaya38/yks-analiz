@@ -1,7 +1,7 @@
 // Uygulamayı internet yokken de açılabilir yapar.
 // Önce internetten en yeni sürümü dener, olmazsa kayıtlı kopyayı verir.
 // Sürüm: js/app.js'teki SURUM ile birlikte artırılır (1.19 → v19)
-const ONBELLEK = 'yks-analiz-v34';
+const ONBELLEK = 'yks-analiz-v35';
 const DOSYALAR = [
   './',
   'index.html',
@@ -16,8 +16,8 @@ const DOSYALAR = [
   'js/rapor.js',
   'js/tekrar.js',
   'manifest.webmanifest',
-  'icons/logo-192.png',
-  'icons/logo-512.png',
+  'icons/optik-192.png',
+  'icons/optik-512.png',
   'fonts/figtree-latin.woff2',
   'fonts/figtree-latin-ext.woff2',
   'fonts/gabarito-latin.woff2',

@@ -4,18 +4,34 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>YKS Analiz</title>
-  <meta name="theme-color" content="#ffc91f" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#1c1e23" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#ffc91f">
   <meta name="color-scheme" content="light dark">
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/logo-192.png">
-  <link rel="apple-touch-icon" href="icons/logo-192.png">
+  <link rel="icon" href="icons/optik-192.png">
+  <link rel="apple-touch-icon" href="icons/optik-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="YKS Analiz">
   <link rel="preload" href="fonts/gabarito-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/figtree-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/gabarito-latin-ext.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/figtree-latin-ext.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    // Tema ilk çizimden önce belli olsun, sayfa açılırken parlamasın. Seçim: 'acik', 'koyu' ya da boş (telefona uy)
+    (() => {
+      const telefon = matchMedia('(prefers-color-scheme: dark)');
+      window.temaUygula = () => {
+        let secim = null;
+        try { secim = localStorage.getItem('tema'); } catch { /* depolama kapalı */ }
+        const koyu = secim === 'koyu' || (secim !== 'acik' && telefon.matches);
+        document.documentElement.dataset.tema = koyu ? 'koyu' : 'acik';
+        // 'only light': bazı tarayıcılar açık sayfaları zorla karartıp renkleri bozuyor
+        document.querySelector('meta[name="color-scheme"]').content = koyu ? 'only dark' : 'only light';
+        dispatchEvent(new Event('tema'));
+      };
+      telefon.addEventListener('change', temaUygula);
+      temaUygula();
+    })();
+  </script>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
