@@ -10,7 +10,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, konuTekrarlari, tekrarDurumu, tekrarLi
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.42';
+const SURUM = '1.43';
 
 // ---- Yardımcılar ----
 
@@ -162,12 +162,13 @@ async function yonlendir() {
 }
 
 // Alt menüdeki Bugün sekmesinde kalan iş sayısı plandaki işler, bugün tekrar varsa o,
-// bir de yanlışları eklenmemiş denemeler
+// bir de yanlışları eklenmemiş ya da kaçma nedeni işaretlenmemiş denemeler
 async function bugunRozeti() {
   try {
     const sorular = await db.hepsi('sorular');
+    const { eklenmemis, nedensiz } = await eksikleriOku(sorular);
     const n = (await planOku()).yapilacak.length + (tekrarListesi(sorular, await konulariOku()).bugun.length ? 1 : 0)
-      + eksikDenemeler(await db.hepsi('denemeler'), sorular).slice(0, EKSIK_SINIRI).length;
+      + eklenmemis.length + nedensiz.length;
     const r = document.getElementById('bugunSayi');
     r.textContent = n > 99 ? '99+' : String(n);
     r.hidden = n === 0;
@@ -299,13 +300,50 @@ function balon(no, dolu, yeni) {
 // Bugün'de en fazla bu kadar eksik deneme hatırlatılır (eski denemeler sayfayı doldurmasın)
 const EKSIK_SINIRI = 3;
 
+// Kullanıcının tamamlaması gerekenler: yanlışları eklenmemiş denemeler ve neden kaçtığı işaretlenmemiş sorular
+// (nedeni olmayan soru Tekrar'a giremez). nedensiz: [{ kaynak, sorular }], en yeni önce; test soruları da dahil
+async function eksikleriOku(sorular) {
+  const denemeler = await db.hepsi('denemeler');
+  const denemeMap = new Map(denemeler.map((d) => [d.id, d]));
+  const gruplar = new Map();
+  for (const s of sorular.filter((x) => !x.hataTuru).sort((a, b) => a.olusturma - b.olusturma)) {
+    const kaynak = kaynakBul(s, denemeMap);
+    if (!kaynak) continue;
+    const g = gruplar.get(kaynak.id) ?? { sorular: [] };
+    g.kaynak = kaynak; // test sorularında tarih en son eklenen soruya göre
+    g.sorular.push(s);
+    gruplar.set(kaynak.id, g);
+  }
+  return {
+    eklenmemis: eksikDenemeler(denemeler, sorular).slice(0, EKSIK_SINIRI),
+    nedensiz: [...gruplar.values()].sort((a, b) => b.kaynak.tarih.localeCompare(a.kaynak.tarih)).slice(0, EKSIK_SINIRI),
+  };
+}
+
+const denemeAdi = (d) => (d.test ? 'Test soruların' : d.ad || `${sinavAdi(d.tur)} denemesi`);
+
+function nedensizKutusu(nedensiz) {
+  if (!nedensiz.length) return '';
+  return `<section class="kutu eksikler" aria-labelledby="nedensizBaslik">
+      <h2 id="nedensizBaslik">Neden kaçtığını işaretlemedin</h2>
+      <ul class="gorevler">${nedensiz.map(({ kaynak, sorular }) => {
+        const ad = esc(denemeAdi(kaynak));
+        const yol = `#/soru/${esc(sorular[0].id)}`;
+        return `<li class="gorev">
+          <div class="gorev-yazi"><a class="gorev-ad" href="${yol}">${ad}</a>
+            <span class="soluk kucuk">${sorular.length} soru${sorular.length === 1 && sorular[0].konu ? ` · ${esc(sorular[0].konu)}` : ''}</span></div>
+          <a class="buton" href="${yol}" aria-label="İşaretle: ${ad}">İşaretle</a></li>`;
+      }).join('')}</ul>
+    </section>`;
+}
+
 // Yanlışları eklenmemiş denemelerin hatırlatması
 function eksikKutusu(eksikler) {
   if (!eksikler.length) return '';
   return `<section class="kutu eksikler" aria-labelledby="eksikBaslik">
       <h2 id="eksikBaslik">Yanlışlarını eklemedin</h2>
       <ul class="gorevler">${eksikler.map(({ deneme: d, eklenen, beklenen }) => {
-        const ad = esc(d.ad || `${sinavAdi(d.tur)} denemesi`);
+        const ad = esc(denemeAdi(d));
         return `<li class="gorev">
           <div class="gorev-yazi"><a class="gorev-ad" href="#/deneme/${esc(d.id)}">${ad}</a>
             <span class="soluk kucuk">${kisaTarih(d.tarih)} · ${eklenen ? `${beklenen} sorudan ${eklenen} tanesi eklendi` : `${beklenen} yanlış ve boş`}</span>
@@ -321,7 +359,7 @@ async function bugunCiz(yeniBiten = null) {
   if (!yer) return;
   const { biten, not, isler, yapilacak, bitenler, sonraki } = await planOku();
   const sorular = await db.hepsi('sorular');
-  const eksikler = eksikDenemeler(await db.hepsi('denemeler'), sorular).slice(0, EKSIK_SINIRI);
+  const { eklenmemis, nedensiz } = await eksikleriOku(sorular);
   const tekrar = tekrarListesi(sorular, await konulariOku());
   const tekrarVar = tekrar.bugun.length > 0;
   // Bugün tekrar çözüldü ve sırada soru kalmadıysa o da biten bir iş
@@ -393,7 +431,8 @@ async function bugunCiz(yeniBiten = null) {
       ${ilerleme}
     </section>
     ${siradaki}
-    ${eksikKutusu(eksikler)}
+    ${eksikKutusu(eklenmemis)}
+    ${nedensizKutusu(nedensiz)}
     ${not ? `<p class="oneri">${esc(not)}</p>` : ''}
     ${sonra.length || tekrarSatiri ? `<h2 class="baslik">Sonra</h2>
       <section class="kutu"><ul class="gorevler">${sonra.map(satir).join('')}${tekrarSatiri}</ul></section>` : ''}
