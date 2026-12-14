@@ -10,7 +10,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, tekrarDurumu, tekrarListesi, cozdumSon
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.33';
+const SURUM = '1.34';
 
 // ---- Yardımcılar ----
 
@@ -19,6 +19,35 @@ function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   })[c]);
+}
+
+// Tek çizgi kalınlığında simgeler (yazıyla aynı renk ve boyda)
+const SIMGELER = {
+  oynat: ['<path d="M8 5.2v13.6L19 12z"/>', true],
+  yildiz: ['<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>', true],
+  buyut: ['<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>'],
+  onay: ['<path d="M5 12.5l4.5 4.5L19 7.5"/>'],
+  sag: ['<path d="M9 5l7 7-7 7"/>'],
+  sol: ['<path d="M15 5l-7 7 7 7"/>'],
+};
+function simge(ad) {
+  const [cizim, dolu] = SIMGELER[ad];
+  return `<svg class="simge${dolu ? ' dolu' : ''}" viewBox="0 0 24 24" aria-hidden="true">${cizim}</svg>`;
+}
+
+// Optik formdaki gibi: bir bölümün bütün soruları, satırda 40. Önce doğrular, sonra yanlışlar, sonra boşlar
+// (soruların kitapçıktaki yeri bilinmiyor). Bölümler aynı ölçüde çizilir; uzunluk soru sayısını gösterir.
+function optikCiz(b) {
+  const toplam = b.d + b.y + b.b;
+  const sutun = Math.min(40, toplam);
+  if (!sutun) return '';
+  let balonlar = '';
+  for (let i = 0; i < toplam; i++) {
+    const tur = i < b.d ? 'd' : i < b.d + b.y ? 'y' : 'b';
+    balonlar += `<circle class="optik-${tur}" cx="${(i % 40) * 8 + 4}" cy="${Math.floor(i / 40) * 8 + 4}" r="${tur === 'b' ? 2.6 : 3.1}"/>`;
+  }
+  return `<svg viewBox="0 0 ${sutun * 8} ${Math.ceil(toplam / 40) * 8}" style="width:${sutun / 40 * 100}%"
+    role="img" aria-label="${b.d} doğru, ${b.y} yanlış, ${b.b} boş">${balonlar}</svg>`;
 }
 
 function bugun() {
@@ -55,7 +84,12 @@ function ustCubuk(baslik, geri = null, sag = null) {
   const sagYer = document.getElementById('ustSag');
   sagYer.innerHTML = sag ? `<a href="${esc(sag.href)}">${esc(sag.yazi)}</a>` : '';
   // Ana sekmelerde (geri düğmesi yokken) büyük, sola yaslı başlık
-  document.querySelector('.ust').classList.toggle('buyuk', !geri && !sag);
+  const buyuk = !geri && !sag;
+  document.querySelector('.ust').classList.toggle('buyuk', buyuk);
+  // Telefonun durum çubuğu üst şeritle aynı renkte olsun
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+    m.content = m.media.includes('dark') ? (buyuk ? '#1c1e23' : '#121317') : (buyuk ? '#ffc91f' : '#eef0f3');
+  });
   document.title = baslik === 'YKS Analiz' ? baslik : `${baslik} · YKS Analiz`;
 }
 
@@ -119,10 +153,10 @@ async function yonlendir() {
   }
 }
 
-// Alt menüdeki Bugün sekmesinde kalan iş sayısı (sayfadaki sayıyla aynı); plan işi yoksa bugün çözülecek tekrar soruları
+// Alt menüdeki Bugün sekmesinde kalan iş sayısı (sayfadaki sayıyla aynı): plandaki işler, bir de bugün tekrar varsa o
 async function bugunRozeti() {
   try {
-    const n = (await planOku()).yapilacak.length || tekrarListesi(await db.hepsi('sorular')).bugun.length;
+    const n = (await planOku()).yapilacak.length + (tekrarListesi(await db.hepsi('sorular')).bugun.length ? 1 : 0);
     const r = document.getElementById('bugunSayi');
     r.textContent = n > 99 ? '99+' : String(n);
     r.hidden = n === 0;
@@ -158,9 +192,8 @@ async function anaSayfa() {
         ? `${eklenen} / ${kacirilan} yanlış-boş soru eklendi`
         : 'Yanlış ve boş soruları henüz eklenmedi'}</div>`
       : '';
-    const ozet = d.bolumler
-      .map((b) => `<span>${esc(b.kisa ?? b.ad)} <b>${sayiYaz(netHesapla(b.d, b.y))}</b></span>`)
-      .join('');
+    const ozet = d.bolumler.map((b) => `<div class="optik-satir"><span>${esc(b.kisa ?? b.ad)}</span>${optikCiz(b)}
+      <b>${sayiYaz(netHesapla(b.d, b.y))}</b></div>`).join('');
     return `
       <a class="kart deneme-kart" href="#/deneme/${esc(d.id)}">
         <div class="kart-ust">
@@ -170,7 +203,7 @@ async function anaSayfa() {
         ${d.ad ? `<div class="kart-ad">${esc(d.ad)}</div>` : ''}
         <div class="kart-net"><strong>${sayiYaz(t.net)}</strong> net ${degisimYaz(degisim.get(d.id))}</div>
         ${d.siralama ? `<div class="kart-siralama">Sıralama <b>${siralamaYaz(d)}</b></div>` : ''}
-        ${d.bolumler.length > 1 ? `<div class="bolum-netleri">${ozet}</div>` : ''}
+        <div class="optik">${ozet}</div>
         ${soruSatiri}
       </a>`;
   }).join('');
@@ -184,11 +217,11 @@ async function anaSayfa() {
   if (b?.cakisma || b?.hata?.kalici) {
     hatirlatma = `<a class="kart yedek-hatirlatma" href="#/ayarlar">
       <b>Otomatik kayıt durdu.</b>
-      ${b.cakisma ? 'Bulutta başka bir cihazın verisi var.' : esc(b.hata.mesaj)} Ayarlar'dan düzelt →</a>`;
+      ${b.cakisma ? 'Bulutta başka bir cihazın verisi var.' : esc(b.hata.mesaj)} Ayarlar'dan düzelt.</a>`;
   } else if (!bulutTamam && denemeler.length >= 3 && (!sonYedek || gunFarki(sonYedek) >= YEDEK_HATIRLATMA_GUN)) {
     hatirlatma = `<a class="kart yedek-hatirlatma" href="#/ayarlar">
       <b>${sonYedek ? `Son yedeğin ${gunFarki(sonYedek)} gün önce.` : 'Henüz yedek almadın.'}</b>
-      Verilerin yalnızca bu telefonda duruyor. Ayarlar'dan otomatik kaydı aç →</a>`;
+      Verilerin yalnızca bu telefonda duruyor. Ayarlar'dan otomatik kaydı aç.</a>`;
   }
 
   ustCubuk('Denemeler');
@@ -219,6 +252,7 @@ async function planOku() {
   return {
     biten,
     not: gunler.find((g) => g.tarih === gun)?.not ?? '',
+    isler: buguneKadar.filter((g) => !g.kalan || !biten[g.id] || bugunBitti(g)),
     yapilacak: buguneKadar.filter((g) => !biten[g.id]),
     bitenler: buguneKadar.filter((g) => (g.kalan ? bugunBitti(g) : biten[g.id])),
     sonraki: gunler.filter((g) => g.tarih > gun),
@@ -238,11 +272,23 @@ async function bugunSayfasi() {
   bulut.planiYenile();
 }
 
-async function bugunCiz() {
+// Optik formdaki gibi bir balon; biten iş kurşun kalemle karalanmış görünür
+function balon(no, dolu, yeni) {
+  return `<svg class="balon${yeni ? ' yeni' : ''}" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14"/>${dolu
+    ? '<path clip-path="url(#balonKes)" pathLength="1" d="M4 12 16 2 3 18 24 3 4 24 28 6 7 28 30 11 12 30 30 19 19 30 27 25"/>'
+    : `<text x="16" y="20.6">${no}</text>`}</svg>`;
+}
+
+// yeniBiten: az önce bitirilen işin kimliği; balonu o anda karalanır
+async function bugunCiz(yeniBiten = null) {
   const yer = document.getElementById('bugunIcerik');
   if (!yer) return;
-  const { biten, not, yapilacak, bitenler, sonraki } = await planOku();
-  const tekrar = tekrarListesi(await db.hepsi('sorular'));
+  const { biten, not, isler, yapilacak, bitenler, sonraki } = await planOku();
+  const sorular = await db.hepsi('sorular');
+  const tekrar = tekrarListesi(sorular);
+  const tekrarVar = tekrar.bugun.length > 0;
+  // Bugün tekrar çözüldü ve sırada soru kalmadıysa o da biten bir iş
+  const tekrarBitti = !tekrarVar && sorular.some((x) => x.tekrar?.son && yerelGun(x.tekrar.son) === bugun());
   const acik = [...yer.querySelectorAll('details[open]')].map((d) => d.id);
 
   const dun = yerelGun(new Date(bugun() + 'T12:00:00').getTime() - 86400000);
@@ -260,17 +306,19 @@ async function bugunCiz() {
     </li>`;
   const liste = (l) => `<ul class="gorevler">${l.map(satir).join('')}</ul>`;
   const katlanan = (id, baslik, icerik) =>
-    `<details class="katlanan" id="${id}"${acik.includes(id) ? ' open' : ''}><summary>${baslik}</summary>${icerik}</details>`;
+    `<details class="katlanan" id="${id}"${acik.includes(id) ? ' open' : ''}><summary>${baslik}${simge('sag')}</summary>${icerik}</details>`;
 
-  const toplam = yapilacak.length + bitenler.length;
+  const toplam = isler.length + (tekrarVar || tekrarBitti ? 1 : 0);
+  const bitenSayi = bitenler.length + (tekrarBitti ? 1 : 0);
   const kalanDk = yapilacak.reduce((t, g) => t + (Number(g.dk) || 0), 0);
   const [ilk, ...sonra] = yapilacak;
 
   const ilerleme = toplam ? `
     <div class="ilerleme">
-      <p role="status" tabindex="-1" id="ilerlemeYazi"><b>${yapilacak.length ? `${toplam} işten ${bitenler.length} tanesi bitti` : 'Bugünün işleri bitti'}</b>
-        ${kalanDk ? `<span class="soluk kucuk">${sureYaz(kalanDk)} video kaldı</span>` : ''}</p>
-      <div class="ilerleme-cubuk" aria-hidden="true"><i style="width:${Math.round((bitenler.length / toplam) * 100)}%"></i></div>
+      <div class="balonlar" aria-hidden="true">${isler.map((g, i) => balon(i + 1, !!biten[g.id], g.id === yeniBiten)).join('')}${
+        tekrarVar || tekrarBitti ? balon(toplam, tekrarBitti) : ''}</div>
+      <p role="status" tabindex="-1" id="ilerlemeYazi"><b>${bitenSayi < toplam ? `${toplam} işten ${bitenSayi} tanesi bitti` : 'Bugünün işleri bitti'}</b>
+        ${kalanDk ? `<span>${sureYaz(kalanDk)} video kaldı</span>` : ''}</p>
     </div>` : '';
 
   const siradaki = ilk ? `
@@ -279,30 +327,44 @@ async function bugunCiz() {
       <h2 id="siradakiAd">${esc(ilk.ad)}</h2>
       <p class="soluk">${bilgi(ilk)}</p>
       <div class="siradaki-dugmeler">
-        ${url(ilk) ? `<a class="buton birincil" href="${url(ilk)}" target="_blank" rel="noopener">▶ Videoyu aç</a>` : ''}
+        ${url(ilk) ? `<a class="buton birincil" href="${url(ilk)}" target="_blank" rel="noopener">${simge('oynat')}Videoyu aç</a>` : ''}
         <button class="buton ${url(ilk) ? '' : 'birincil'}" type="button" data-bitti>Bitti</button>
       </div>
-    </section>` : '';
+    </section>` : tekrarVar ? `
+    <section class="kutu siradaki" aria-labelledby="siradakiAd">
+      <p class="siradaki-etiket">Sıradaki iş</p>
+      <h2 id="siradakiAd">Tekrar: ${tekrar.bugun.length} soru</h2>
+      <p class="soluk">Denemelerde yapamadığın soruları yeniden çöz</p>
+      <div class="siradaki-dugmeler"><a class="buton birincil" href="#/tekrar">Soruları çöz</a></div>
+    </section>` : `
+    <section class="kutu siradaki">
+      <h2>${toplam ? 'Hepsi bu kadar' : 'Bugün için görev yok'}</h2>
+      <p class="soluk">${toplam ? 'Bugünün planını tamamladın. İyi dinlen.' : 'Planına yeni iş eklenince burada görünür.'}</p>
+    </section>`;
 
-  const tekrarKart = tekrar.bugun.length
-    ? `<a class="kart bugun-tekrar" href="#/tekrar"><span><b>Tekrar: ${tekrar.bugun.length} soru</b>
-        <span class="soluk kucuk">Denemelerde yapamadığın soruları yeniden çöz</span></span><span aria-hidden="true">→</span></a>`
-    : `<a class="kart bugun-tekrar" href="#/tekrar"><span><b>Tekrar</b>
-        <span class="soluk kucuk">${tekrar.bekleyen.length ? `Bugün soru yok, sıradaki ${kisaTarih(yerelGun(tekrar.bekleyen[0].sonraki))}` : 'Bugün tekrar edilecek soru yok'}</span></span><span aria-hidden="true">→</span></a>`;
+  // Tekrar, günün diğer işleri gibi listenin son satırı; sıradaki iş oysa yukarıda büyük durur
+  const tekrarSatiri = ilk && tekrarVar ? `<li class="gorev">
+      <div class="gorev-yazi"><a class="gorev-ad" href="#/tekrar">Tekrar: ${tekrar.bugun.length} soru</a>
+        <span class="soluk kucuk">Denemelerde yapamadıkların</span></div>
+      <a class="buton" href="#/tekrar" aria-label="Çöz: tekrar soruları">Çöz</a></li>` : '';
+  const siradakiTekrar = tekrar.bekleyen.length ? `sıradaki ${kisaTarih(yerelGun(tekrar.bekleyen[0].sonraki))}` : 'bekleyen soru yok';
 
   yer.innerHTML = `
-    <p class="bugun-tarih soluk">${new Date().toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-    ${ilerleme}
-    ${not ? `<p class="oneri">${esc(not)}</p>` : ''}
+    <section class="bugun-alan">
+      <p class="bugun-tarih">${new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' })}</p>
+      ${ilerleme}
+    </section>
     ${siradaki}
-    ${toplam ? '' : '<div class="kutu"><b>Bugün için görev yok.</b><p class="soluk kucuk">Planına yeni iş eklenince burada görünür.</p></div>'}
-    ${sonra.length ? `<h2 class="baslik">Sonra</h2><section class="kutu">${liste(sonra)}</section>` : ''}
-    <h2 class="baslik">Tekrar soruları</h2>
-    ${tekrarKart}
+    ${not ? `<p class="oneri">${esc(not)}</p>` : ''}
+    ${sonra.length || tekrarSatiri ? `<h2 class="baslik">Sonra</h2>
+      <section class="kutu"><ul class="gorevler">${sonra.map(satir).join('')}${tekrarSatiri}</ul></section>` : ''}
+    <div class="katlananlar">
     ${bitenler.length ? katlanan('bitenler', `Bitenler (${bitenler.length})`, liste(bitenler)) : ''}
     ${sonraki.length ? katlanan('sonrakiGunler', 'Sonraki günler', sonraki.map((g) => `<h3 class="gorev-baslik">${
       esc(new Date(g.tarih + 'T00:00:00').toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' }))
-    }</h3>${liste(g.gorevler)}`).join('')) : ''}`;
+    }</h3>${liste(g.gorevler)}`).join('')) : ''}
+    ${tekrarVar ? '' : `<a class="katlanan" href="#/tekrar"><span>Tekrar listesi <span class="soluk kucuk">${siradakiTekrar}</span></span>${simge('sag')}</a>`}
+    </div>`;
 
   const tumu = new Map([...yapilacak, ...bitenler, ...sonraki.flatMap((g) => g.gorevler)].map((g) => [g.id, g]));
   yer.querySelectorAll('[data-bitti]').forEach((dugme) => dugme.addEventListener('click', async () => {
@@ -316,7 +378,7 @@ async function bugunCiz() {
 
 async function gorevIsle(id, kayit) {
   await db.gorevKaydet(id, kayit);
-  await bugunCiz();
+  await bugunCiz(kayit ? id : null);
   bugunRozeti();
   // Ekran okuyucu yeni durumu okusun; sayfa kaymasın
   document.getElementById('ilerlemeYazi')?.focus({ preventScroll: true });
@@ -373,7 +435,6 @@ function vitrin(denemeler) {
   const yeniDugme = `<a class="buton birincil genis" href="#/yeni">+ Yeni deneme</a>`;
   if (!denemeler.length) {
     return `<section class="vitrin" id="vitrin">
-      <p class="vitrin-ust">Hoş geldin.</p>
       <p>Bir deneme çözdükten sonra sonuçlarını gir, yanlış ve boş sorularının fotoğrafını ekle.
       Hangi konuların sana en çok net kaybettirdiğini burada göreceksin.</p>
       ${yeniDugme}
@@ -385,7 +446,7 @@ function vitrin(denemeler) {
     const son = g.son;
     const fark = g.onceki ? son.net - g.onceki.net : undefined;
     let rekor = '';
-    if (g.yeniRekor) rekor = `<span class="rozet">★ Yeni rekor!</span>`;
+    if (g.yeniRekor) rekor = `<span class="rozet">${simge('yildiz')}Yeni rekor</span>`;
     else if (g.liste.length > 1) rekor = `Rekor <b>${sayiYaz(g.rekor.net)}</b>`;
     const siralama = son.siralama
       ? `<span class="tur-kutu-etiket">Sıralama</span><b class="tek-satir">${siralamaYaz(son)}</b>`
@@ -400,7 +461,6 @@ function vitrin(denemeler) {
     </div>`;
   }).join('');
   return `<section class="vitrin" id="vitrin">
-    <p class="vitrin-ust">Son denemelerin</p>
     <div class="tur-kutulari">${kutular}</div>
     ${yeniDugme}
   </section>`;
@@ -484,7 +544,7 @@ function cizgiGrafik(noktalar, { sinif = '', etiket = '', tersine = false, yaz =
     const hiza = x > 85 ? 'sag' : x < 15 ? 'sol' : '';
     return `<a class="nokta${p.rekor ? ' rekor' : ''}${sonMu ? ' son' : ''}" href="#/deneme/${esc(p.id)}"
         style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%" title="${esc(p.baslik)}" aria-label="${esc(p.baslik)}">${
-        etiketli ? `<span class="nokta-deger ${hiza}">${p.rekor ? '★ ' : ''}${yaz(p.deger)}</span>` : ''}</a>`;
+        etiketli ? `<span class="nokta-deger ${hiza}">${p.rekor ? `${simge('yildiz')} ` : ''}${yaz(p.deger)}</span>` : ''}</a>`;
   }).join('');
   // Eksen: üstte iyi uç (net için en yüksek, sıralama için en küçük), altta öbürü
   const ust = tersine ? enAz : enCok;
@@ -745,11 +805,13 @@ async function denemeDetay(id) {
          <button type="button" class="baglanti-dugme" id="siralamaDegistir">Değiştir</button>`
       : `<button type="button" class="siralama-gir" id="siralamaDegistir">+ Sıralama gir</button>`}</div>
     <table class="tablo">
-      <thead><tr><th>Bölüm</th><th>D</th><th>Y</th><th>B</th><th>Net</th></tr></thead>
+      <thead><tr><th>Bölüm</th><th aria-label="Doğru"><i class="optik-anahtar"></i>D</th><th aria-label="Yanlış"><i class="optik-anahtar y"></i>Y</th>
+        <th aria-label="Boş"><i class="optik-anahtar b"></i>B</th><th>Net</th></tr></thead>
       <tbody>
         ${d.bolumler.map((b) => `
           <tr><td>${esc(b.ad)}</td><td>${b.d}</td><td>${b.y}</td><td>${b.b}</td>
-          <td><strong>${sayiYaz(netHesapla(b.d, b.y))}</strong></td></tr>`).join('')}
+          <td><strong>${sayiYaz(netHesapla(b.d, b.y))}</strong></td></tr>
+          <tr class="optik-sira"><td class="optik-hucre" colspan="5">${optikCiz(b)}</td></tr>`).join('')}
       </tbody>
       ${d.bolumler.length > 1 ? `
       <tfoot><tr><td>Toplam</td><td>${t.d}</td><td>${t.y}</td><td>${t.b}</td>
@@ -916,7 +978,7 @@ function soruSecimi(sayfalar, uyarilar) {
                       aria-label="${a.numara ? `${esc(a.numara)}. soru` : `Soru ${ai + 1}`}${sec ? ', seçili' : ''}">
                       <img src="${url(a.foto)}" alt="">
                       ${a.numara ? `<span class="soru-no">${esc(a.numara)}</span>` : ''}
-                      <span class="secim-isaret" aria-hidden="true">${sec ? '✓' : ''}</span>
+                      <span class="secim-isaret" aria-hidden="true">${sec ? simge('onay') : ''}</span>
                     </button>
                     ${sec ? `<div class="mini-segment secim-durum">${SECIMLER.map(([k, ad]) => `
                       <button type="button" data-durum-sec="${anahtar}" data-deger="${k}" aria-pressed="${sec === k}">${ad}</button>`).join('')}
@@ -1064,7 +1126,7 @@ async function soruBolumu(deneme, t) {
     kisayol.hidden = isaretsiz.length === 0;
     if (isaretsiz.length) {
       kisayol.href = `#/soru/${isaretsiz[0].id}`;
-      kisayol.textContent = `Hata türü seçilmemiş ${isaretsiz.length} soru →`;
+      kisayol.textContent = `Hata türü seçilmemiş ${isaretsiz.length} soru`;
     }
   }
 
@@ -1203,7 +1265,7 @@ async function soruBolumu(deneme, t) {
             if (e instanceof AiHatasi && e.durdur) {
               analizGoster(e.message, 'hata');
               if (/Ayarlar/.test(e.message) && ekranda()) {
-                analizYazi.insertAdjacentHTML('beforeend', ' <a href="#/ayarlar">Ayarlar\'a git →</a>');
+                analizYazi.insertAdjacentHTML('beforeend', ' <a href="#/ayarlar">Ayarlar\'a git</a>');
               }
               return;
             }
@@ -1278,7 +1340,7 @@ async function soruSayfasi(id) {
     <button type="button" class="soru-buyuk" id="buyut" aria-label="Fotoğrafı büyüt">
       <img src="${foto.src}"${foto.boyut} alt="Soru ${sira + 1}">
       ${soru.numara ? `<span class="soru-no">${esc(soru.numara)}. soru</span>` : ''}
-      <span class="buyut-etiket" aria-hidden="true">⤢ Büyüt</span>
+      <span class="buyut-etiket" aria-hidden="true">${simge('buyut')} Büyüt</span>
     </button>
     <div class="mini-segment genis-segment" id="durum">
       <button type="button" data-durum="yanlis" aria-pressed="${soru.durum === 'yanlis'}">Yanlış</button>
@@ -1323,9 +1385,9 @@ async function soruSayfasi(id) {
 
     <nav class="soru-gezinti" aria-label="Sorular arasında geçiş">
       <div>
-        ${onceki ? `<a class="buton" href="#/soru/${esc(onceki.id)}">← Önceki</a>` : `<a class="buton" href="#/deneme/${esc(deneme.id)}">← Deneme</a>`}
+        ${onceki ? `<a class="buton" href="#/soru/${esc(onceki.id)}">${simge('sol')} Önceki</a>` : `<a class="buton" href="#/deneme/${esc(deneme.id)}">${simge('sol')} Deneme</a>`}
         <span class="soluk kucuk">${sira + 1} / ${kardesler.length}</span>
-        ${sonraki ? `<a class="buton birincil" href="#/soru/${esc(sonraki.id)}">Sonraki →</a>` : `<a class="buton birincil" href="#/deneme/${esc(deneme.id)}">Bitti ✓</a>`}
+        ${sonraki ? `<a class="buton birincil" href="#/soru/${esc(sonraki.id)}">Sonraki ${simge('sag')}</a>` : `<a class="buton birincil" href="#/deneme/${esc(deneme.id)}">Bitti ✓</a>`}
       </div>
     </nav>
     <div class="satir">
@@ -1665,7 +1727,7 @@ function raporOzetiCiz(deneme, sorular) {
           <span class="kayip">${kayipYaz(g.kayip)}</span>
         </li>`).join('')}
     </ol>
-    <a class="kisayol" href="#/rapor/${esc(deneme.id)}">Raporun tamamı ve tekrar önerileri →</a>`;
+    <a class="kisayol" href="#/rapor/${esc(deneme.id)}">Raporun tamamı ve tekrar önerileri</a>`;
 }
 
 // Yatay çubuklar: tek ölçü (net kaybı), tek renk; değer her satırda yazılı.
@@ -1750,7 +1812,7 @@ async function raporSayfasi(id) {
     ${eksikFoto > 0 ? `<p class="soluk kucuk">Denemede ${t.y} yanlış ve ${t.b} boş var. Rapor yalnızca fotoğrafı eklenen sorulara göre hazırlandı.</p>` : ''}
     ${r.konusuz.soru ? `
       <p class="uyari kucuk">${r.konusuz.soru} sorunun konusu belli değil (${kayipYaz(r.konusuz.kayip)}), konu sıralamasına girmedi.
-        <a href="#/deneme/${esc(deneme.id)}">Analiz et →</a></p>` : ''}
+        <a href="#/deneme/${esc(deneme.id)}">Analiz et</a></p>` : ''}
 
     ${r.enCok.length ? `<h3 class="baslik">En çok net götüren ${r.enCok.length === 3 ? '3 ' : ''}konu</h3>${enCokKartlari}` : ''}
 
@@ -1921,7 +1983,7 @@ function gidisatCiz(g, tur) {
 
   const fark = g.onceki ? g.son.net - g.onceki.net : undefined;
   const rakamlar = [
-    { ad: 'Rekor', deger: `${sayiYaz(g.rekor.net)}`, alt: g.yeniRekor ? '<span class="rozet kucuk-rozet">★ Yeni</span>' : tarihYaz(g.rekor.tarih), href: g.rekor.id },
+    { ad: 'Rekor', deger: `${sayiYaz(g.rekor.net)}`, alt: g.yeniRekor ? `<span class="rozet kucuk-rozet">${simge('yildiz')}Yeni</span>` : tarihYaz(g.rekor.tarih), href: g.rekor.id },
     { ad: 'Son', deger: sayiYaz(g.son.net), alt: degisimYaz(fark) || tarihYaz(g.son.tarih), href: g.son.id },
     { ad: 'Ortalama', deger: sayiYaz(Math.round(g.ortalama * 100) / 100), alt: `${g.liste.length} deneme` },
   ];
@@ -2039,7 +2101,7 @@ async function tekrarSayfasi(mod) {
       <p class="kucuk">${ilkAciklama}${s.tekrar?.sayi ? ` · ${s.tekrar.sayi + 1}. deneyiş` : ''}</p>
       <button type="button" class="soru-buyuk" id="buyut" aria-label="Fotoğrafı büyüt">
         <img src="${foto.src}"${foto.boyut} alt="Tekrar sorusu">
-        <span class="buyut-etiket" aria-hidden="true">⤢ Büyüt</span>
+        <span class="buyut-etiket" aria-hidden="true">${simge('buyut')} Büyüt</span>
       </button>
       ${s.konu || s.ipucu ? `
       <details class="tekrar-ipucu">
@@ -2049,7 +2111,7 @@ async function tekrarSayfasi(mod) {
       </details>` : ''}
       <div id="tekrarCevap" class="tekrar-dugmeler">
         <button type="button" class="buton" id="cozemedim">Çözemedim</button>
-        <button type="button" class="buton birincil" id="cozdum">Çözdüm ✓</button>
+        <button type="button" class="buton birincil" id="cozdum">${simge('onay')} Çözdüm</button>
       </div>
       <a class="kucuk" href="#/soru/${esc(s.id)}">Sorunun sayfasını aç</a>
     </section>
@@ -2079,7 +2141,7 @@ async function tekrarSayfasi(mod) {
     const metin = tekCozum
       ? 'Çözdün: demek ki sorun süreymiş. Bu soru listeden çıktı; hız çalışması iyi gelir.'
       : alanlar.tekrar.ogrenildi
-        ? 'Öğrenildi ✓ İki kez üst üste çözdün; bu soru listeden çıktı.'
+        ? 'Öğrenildi. İki kez üst üste çözdün; bu soru listeden çıktı.'
         : `Güzel! ${ARALIK.cozdum} gün sonra bir kez daha gelecek.`;
     sonrakine(alanlar, metin);
   });

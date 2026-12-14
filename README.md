@@ -21,7 +21,7 @@ Kapatmak için açılan siyah pencereyi kapat.
 - `js/ai.js`: Gemini ile soru analizi
 - `js/rapor.js`: deneme raporu ve geçmiş hesabı (net kaybı, tekrar eden hatalar, tekrar önerisi)
 - `sw.js`, `manifest.webmanifest`, `icons/`: ana ekrana ekleme ve çevrimdışı çalışma
-- `fonts/`: Inter ve Inter Tight yazı tipleri (SIL Open Font License; lisans metinleri klasörde)
+- `fonts/`: Gabarito ve Figtree yazı tipleri (SIL Open Font License; lisans metinleri klasörde)
 
 ## Yapılanlar
 
