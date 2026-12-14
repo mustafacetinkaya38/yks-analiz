@@ -2,13 +2,19 @@
 //  denemeler: { id, tarih, tur, ad, bolumler: [{ ad, soru, d, y, b }], olusturma }
 //  sorular:   { id, denemeId, foto: Blob, durum: 'yanlis' | 'bos', olusturma }
 //             (AI analizi ve hata türü sonraki adımlarda eklenecek)
-//  ayarlar:   anahtar → değer (Gemini anahtarı, model)
+//  ayarlar:   anahtar → değer (Gemini anahtarı, model, bulut bağlantısı)
 
 const DB_ADI = 'yks-analiz';
 const DB_SURUMU = 1;
 const YEDEK_SURUMU = 1;
 
 let dbSozu;
+
+// Deneme ya da soru değişince çağrılır (otomatik kayıt bunu dinler)
+let degisti = () => {};
+export function degisince(fn) {
+  degisti = fn;
+}
 
 function ac() {
   if (!dbSozu) {
@@ -70,7 +76,9 @@ export async function getir(ad, id) {
 }
 
 export async function kaydet(ad, kayit) {
-  return bekle((await depo(ad, 'readwrite')).put(kayit));
+  const sonuc = await bekle((await depo(ad, 'readwrite')).put(kayit));
+  degisti();
+  return sonuc;
 }
 
 // Denemeyi ve ona bağlı soruları birlikte siler.
@@ -81,7 +89,8 @@ export async function denemeSil(id) {
   const sorular = tx.objectStore('sorular');
   const istek = sorular.index('denemeId').getAllKeys(id);
   istek.onsuccess = () => istek.result.forEach((k) => sorular.delete(k));
-  return bitince(tx);
+  await bitince(tx);
+  degisti();
 }
 
 // Bir denemenin soruları, eklenme sırasıyla
@@ -92,7 +101,8 @@ export async function denemeninSorulari(denemeId) {
 }
 
 export async function soruSil(id) {
-  return bekle((await depo('sorular', 'readwrite')).delete(id));
+  await bekle((await depo('sorular', 'readwrite')).delete(id));
+  degisti();
 }
 
 export async function ayarGetir(anahtar) {
@@ -107,7 +117,7 @@ export async function ayarKaydet(anahtar, deger) {
 // Fotoğraflar yedek dosyasında metin (data URL) olarak durur.
 // Gemini anahtarı yedeğe yazılmaz: dosya paylaşılırsa anahtar sızmasın.
 
-function blobMetne(blob) {
+export function blobMetne(blob) {
   return new Promise((coz, reddet) => {
     const r = new FileReader();
     r.onload = () => coz(r.result);
@@ -195,5 +205,6 @@ export async function yedektenYukle(veri) {
     await sonuc.catch(() => {});
     throw new Error('Yedek yüklenemedi; cihazdaki verilere dokunulmadı. (' + e.message + ')');
   }
-  return sonuc;
+  await sonuc;
+  degisti();
 }

@@ -1,5 +1,6 @@
 import { SINAVLAR, HATA_TURLERI, hataTuruAdi, netHesapla, sayiYaz, toplamlar } from './sinavlar.js';
 import * as db from './db.js';
+import * as bulut from './bulut.js';
 import { fotoKucult, sayfaHazirla } from './foto.js';
 import { dersler, dersBul, konununDersi } from './konular.js';
 import { AiHatasi, VARSAYILAN_MODEL, ISARET_VARSAYILAN, ILGILI_SINIRI, ilgiliKonulariDuzelt, soruyuAnalizEt, sayfayiAyir, modelleriGetir } from './ai.js';
@@ -9,7 +10,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, tekrarDurumu, tekrarListesi, cozdumSon
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.30';
+const SURUM = '1.31';
 
 // ---- Yardımcılar ----
 
@@ -174,11 +175,18 @@ async function anaSayfa() {
 
   // Yedek hatırlatması: en az 3 deneme varsa ve hiç ya da 14 günden uzun süredir yedek alınmadıysa
   const sonYedek = await db.ayarGetir('sonYedek');
+  // Otomatik kayıt çalışıyorsa gerek yok; kullanıcının düzeltmesi gereken bir sorun varsa o yazılır
+  const b = await db.ayarGetir('bulut');
+  const bulutTamam = b?.son && (!b.hata || gunFarki(b.son) < YEDEK_HATIRLATMA_GUN);
   let hatirlatma = '';
-  if (denemeler.length >= 3 && (!sonYedek || gunFarki(sonYedek) >= YEDEK_HATIRLATMA_GUN)) {
+  if (b?.cakisma || b?.hata?.kalici) {
+    hatirlatma = `<a class="kart yedek-hatirlatma" href="#/ayarlar">
+      <b>Otomatik kayıt durdu.</b>
+      ${b.cakisma ? 'Bulutta başka bir cihazın verisi var.' : esc(b.hata.mesaj)} Ayarlar'dan düzelt →</a>`;
+  } else if (!bulutTamam && denemeler.length >= 3 && (!sonYedek || gunFarki(sonYedek) >= YEDEK_HATIRLATMA_GUN)) {
     hatirlatma = `<a class="kart yedek-hatirlatma" href="#/ayarlar">
       <b>${sonYedek ? `Son yedeğin ${gunFarki(sonYedek)} gün önce.` : 'Henüz yedek almadın.'}</b>
-      Verilerin yalnızca bu telefonda duruyor. Ayarlar'dan yedek al →</a>`;
+      Verilerin yalnızca bu telefonda duruyor. Ayarlar'dan otomatik kaydı aç →</a>`;
   }
 
   ustCubuk('YKS Analiz');
@@ -1942,15 +1950,117 @@ async function sonYedegiYaz() {
   const yer = document.getElementById('sonYedek');
   if (!yer) return;
   const son = await db.ayarGetir('sonYedek');
+  const bulutVar = !!(await db.ayarGetir('bulut'))?.son; // otomatik kayıt açıksa uyarı rengi gerekmez
   if (!son) {
     yer.textContent = 'Bu cihazda henüz yedek alınmadı.';
-    yer.className = 'kucuk uyari';
+    yer.className = 'kucuk ' + (bulutVar ? 'soluk' : 'uyari');
     return;
   }
   const gun = gunFarki(son);
   yer.textContent = `Son yedek: ${new Date(son).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })}${gun === 0 ? ' (bugün)' : ` (${gun} gün önce)`}`;
-  yer.className = 'kucuk ' + (gun >= YEDEK_HATIRLATMA_GUN ? 'uyari' : 'soluk');
+  yer.className = 'kucuk ' + (!bulutVar && gun >= YEDEK_HATIRLATMA_GUN ? 'uyari' : 'soluk');
 }
+
+// Otomatik kayıt kutusu: bağlı değilse kurulum adımları, bağlıysa durum
+const GITHUB_DEPO = `https://github.com/new?name=${bulut.DEPO}&visibility=private`;
+const GITHUB_ANAHTAR = `https://github.com/settings/personal-access-tokens/new?name=${bulut.DEPO}&expires_in=366&contents=write`;
+
+async function bulutCiz() {
+  const b = await bulut.durum();
+  const kutu = document.getElementById('bulutKutu');
+  if (!kutu) return;
+  const tarihSaat = (iso) => new Date(iso).toLocaleString('tr-TR',
+    { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+
+  // Butona basınca: kilitle, çalıştır, hata olursa yaz
+  const bagla = (id, is) => document.getElementById(id)?.addEventListener('click', async () => {
+    const dugmeler = kutu.querySelectorAll('button');
+    const mesaj = document.getElementById('bulutMesaj');
+    const yaz = (metin, tur) => { mesaj.textContent = metin; mesaj.className = 'kucuk ' + tur; mesaj.hidden = false; };
+    dugmeler.forEach((d) => (d.disabled = true));
+    try {
+      await is(yaz);
+    } catch (e) {
+      yaz(e.message, 'hata');
+    } finally {
+      dugmeler.forEach((d) => (d.disabled = false));
+    }
+  });
+
+  if (!b) {
+    // Anahtar yazılırken yeniden çizilip silinmesin
+    if (document.getElementById('bulutAnahtar')) return;
+    kutu.innerHTML = `
+      <h3>Otomatik kayıt</h3>
+      <p class="soluk kucuk">Denemelerin ve soru fotoğrafların, GitHub hesabındaki yalnızca senin görebildiğin
+        gizli bir depoya kendiliğinden kaydedilir. Bir kez kurman yeter.</p>
+      <ol class="adimlar kucuk">
+        <li><a href="${GITHUB_DEPO}" target="_blank" rel="noopener">Gizli depoyu aç</a>: adı
+          <b>${bulut.DEPO}</b>, görünürlüğü <b>Private</b> olsun. En alttaki <b>Create repository</b>'ye bas.</li>
+        <li><a href="${GITHUB_ANAHTAR}" target="_blank" rel="noopener">Anahtar al</a>: <b>Repository access</b>
+          bölümünde <b>Only select repositories</b>'i seç, listeden <b>${bulut.DEPO}</b>'i işaretle.
+          İzinlerde <b>Contents: Read and write</b> yazmalı. <b>Generate token</b>'a bas, çıkan anahtarı kopyala.</li>
+        <li>Anahtarı aşağıya yapıştırıp <b>Bağla</b>'ya bas.</li>
+      </ol>
+      <label class="alan">GitHub anahtarı
+        <input type="password" id="bulutAnahtar" autocomplete="off" spellcheck="false" placeholder="github_pat_…">
+      </label>
+      <button class="buton birincil" type="button" id="bulutBagla">Bağla</button>
+      <p class="kucuk" id="bulutMesaj" role="status" hidden></p>
+      <p class="soluk kucuk">Anahtar yalnızca bu cihazda saklanır.</p>`;
+    bagla('bulutBagla', async (yaz) => {
+      const token = document.getElementById('bulutAnahtar').value.trim();
+      if (!token) return yaz('Önce anahtarı yapıştır.', 'hata');
+      yaz('Bağlanıyor…', 'soluk');
+      await bulut.baglan(token);
+    });
+    return;
+  }
+
+  if (b.cakisma) {
+    const n = b.cakisma.denemeSayisi;
+    kutu.innerHTML = `
+      <h3>Otomatik kayıt</h3>
+      <p class="kucuk uyari">Bulutta başka bir cihazdan (ya da bu tarayıcının eski kaydından) ${n} deneme
+        var${b.cakisma.tarih ? `, son kayıt ${tarihSaat(b.cakisma.tarih)}` : ''}. Hangisi kalsın?</p>
+      <div class="satir">
+        <button class="buton" type="button" id="bulutGetir">Buluttakini getir</button>
+        <button class="buton" type="button" id="bulutBuCihaz">Bu cihazdakini kullan</button>
+        <button class="buton" type="button" id="bulutKes">Bağlantıyı kes</button>
+      </div>
+      <p class="kucuk" id="bulutMesaj" role="status" hidden></p>`;
+    bagla('bulutGetir', async (yaz) => {
+      if (!confirm(`Bu cihazdaki denemelerin yerine buluttaki ${n} deneme gelecek. Devam edilsin mi?`)) return;
+      yaz('Getiriliyor…', 'soluk');
+      await bulut.buluttanGetir((i, toplam) => yaz(`Fotoğraflar getiriliyor: ${i} / ${toplam}`, 'soluk'));
+    });
+    bagla('bulutBuCihaz', async (yaz) => {
+      if (!confirm(`Buluttaki ${n} denemenin yerine bu cihazdakiler yazılacak. Devam edilsin mi?`)) return;
+      yaz('Gönderiliyor…', 'soluk');
+      await bulut.buCihaziKullan();
+    });
+  } else {
+    const [metin, tur] = bulut.suren ? [bulut.suren, 'soluk']
+      : b.hata ? [b.hata.mesaj, 'hata']
+      : b.son ? ['Bütün verilerin kayıtlı.', 'basari'] : ['Bağlandı.', 'soluk'];
+    kutu.innerHTML = `
+      <h3>Otomatik kayıt</h3>
+      <p class="kucuk ${tur}" style="margin-left:0" id="bulutMesaj" role="status">${esc(metin)}</p>
+      ${b.son ? `<p class="soluk kucuk">Son kayıt: ${tarihSaat(b.son)}</p>` : ''}
+      <div class="satir">
+        <button class="buton" type="button" id="bulutGonder"${bulut.suren ? ' disabled' : ''}>Şimdi kaydet</button>
+        <button class="buton" type="button" id="bulutKes">Bağlantıyı kes</button>
+      </div>
+      <p class="soluk kucuk">Değişiklikler kendiliğinden
+        <a href="https://github.com/${esc(b.login)}/${bulut.DEPO}" target="_blank" rel="noopener">gizli depona</a> gider.</p>`;
+    bagla('bulutGonder', () => bulut.esitle());
+  }
+  bagla('bulutKes', async () => {
+    if (!confirm('Otomatik kayıt kapansın mı? Bu cihazdaki ve buluttaki verilerin silinmez.')) return;
+    await bulut.baglantiyiKes();
+  });
+}
+window.addEventListener('bulut', bulutCiz);
 
 async function ayarlarSayfasi() {
   const anahtar = (await db.ayarGetir('geminiAnahtar')) ?? '';
@@ -1996,10 +2106,10 @@ async function ayarlarSayfasi() {
   `;
   const yedek = `
     <section class="kutu">
-      <h3>Yedek</h3>
+      <h3>Dosyaya yedek</h3>
       <p class="soluk kucuk">
-        Verilerin yalnızca bu cihazda, bu tarayıcıda durur. Tarayıcı verisini silersen ya da telefon
-        değiştirirsen kaybolur. Ara sıra yedek al.
+        Otomatik kayıt kapalıysa verilerin yalnızca bu cihazda, bu tarayıcıda durur; tarayıcı verisini
+        silersen ya da telefon değiştirirsen kaybolur. O zaman ara sıra yedek al.
       </p>
       <div class="satir">
         <button class="buton" type="button" id="yedekAl">Yedek al</button>
@@ -2012,8 +2122,10 @@ async function ayarlarSayfasi() {
     </section>
   `;
   // Anahtar girilmişse en önemli iş yedek; girilmemişse önce kurulum
-  ana.innerHTML = anahtar ? yedek + gemini : gemini + yedek;
+  const bulutKutu = '<section class="kutu" id="bulutKutu"></section>';
+  ana.innerHTML = anahtar ? bulutKutu + yedek + gemini : gemini + bulutKutu + yedek;
   sonYedegiYaz();
+  bulutCiz();
 
   const anahtarKutu = document.getElementById('anahtar');
   document.getElementById('goster').addEventListener('click', (e) => {
@@ -2132,6 +2244,7 @@ async function ayarlarSayfasi() {
 
 window.addEventListener('hashchange', yonlendir);
 yonlendir();
+bulut.baslat();
 
 // Tarayıcıdan verileri kalıcı saklamasını iste: yer azalınca IndexedDB kendiliğinden silinmesin.
 // (Ana ekrana eklenmiş uygulamada genelde sessizce onaylanır; onaylanmasa da uygulama çalışır.)

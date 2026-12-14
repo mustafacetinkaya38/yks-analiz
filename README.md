@@ -1,7 +1,7 @@
 # YKS Analiz (geçici ad)
 
 Deneme sonuçlarını kaydedip yanlış/boş soruları analiz eden web uygulaması (PWA).
-Kurulum, sunucu ve üyelik yok; veriler kullanılan cihazın tarayıcısında saklanır.
+Kurulum, sunucu ve üyelik yok; veriler kullanılan cihazın tarayıcısında saklanır. İsteyen, Ayarlar'dan kendi gizli GitHub deposuna otomatik kaydı açabilir.
 
 ## Bilgisayarda açmak
 
@@ -15,6 +15,7 @@ Kapatmak için açılan siyah pencereyi kapat.
 - `js/app.js`: ekranlar (deneme listesi, deneme formu, detay, soru, rapor, geçmiş, ayarlar)
 - `js/sinavlar.js`: sınav türleri, bölümler, soru sayıları ve net hesabı
 - `js/db.js`: cihazdaki veritabanı ve yedek
+- `js/bulut.js`: kullanıcının gizli GitHub deposuna otomatik kayıt ve oradan geri getirme
 - `js/foto.js`: fotoğrafları saklamadan önce küçültme
 - `js/konular.js`: sabit YKS ders ve konu listesi (AI yalnızca buradan seçer)
 - `js/ai.js`: Gemini ile soru analizi
