@@ -20,11 +20,10 @@
     (() => {
       const telefon = matchMedia('(prefers-color-scheme: dark)');
       window.temaUygula = () => {
-        let secim = null, acikRenk = null, koyuRenk = null;
-        try { secim = localStorage.getItem('tema'); acikRenk = localStorage.getItem('acikRenk'); koyuRenk = localStorage.getItem('koyuRenk'); } catch { /* depolama kapalı */ }
+        let secim = null;
+        try { secim = localStorage.getItem('tema'); } catch { /* depolama kapalı */ }
         const koyu = secim === 'koyu' || (secim !== 'acik' && telefon.matches);
         document.documentElement.dataset.tema = koyu ? 'koyu' : 'acik';
-        document.documentElement.dataset.renk = koyu ? koyuRenk ?? 'siyah' : acikRenk ?? 'sari';
         // 'only light': bazı tarayıcılar açık sayfaları zorla karartıp renkleri bozuyor
         document.querySelector('meta[name="color-scheme"]').content = koyu ? 'only dark' : 'only light';
         dispatchEvent(new Event('tema'));

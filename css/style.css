@@ -1,8 +1,7 @@
 /* ============ YKS Analiz: görünüm ============
    Dünya: sarı kurşun kalem, grafit ve optik form. Sarı yalnızca dört ana sekmenin üstünde ve
    seçili olanda; grafit yazı, düğme ve "işaretlenmiş" demek; kırmızı kalem yalnızca yanlış ve kayıp.
-   Koyu tema (html[data-tema="koyu"]) Ayarlar'dan seçilir, Otomatik'te telefona uyar: zemin siyah, kartlar ince çizgili, işaretler sarı olur.
-   Koyunun ikinci rengi yeşildir (html[data-renk="yesil"]). */
+   Koyu tema (html[data-tema="koyu"]) Ayarlar'dan seçilir, Otomatik'te telefona uyar: zemin siyah, kartlar ince çizgili, işaretler sarı olur. */
 
 /* hidden her zaman gizler (.buton gibi display veren sınıflar ezmesin) */
 [hidden] { display: none !important; }
@@ -38,8 +37,6 @@
   --ana-renk: var(--grafit); /* bağlantı ve vurgulu yazı */
   --dolgu: var(--grafit);    /* birincil düğme, seçili olan */
   --dolgu-yazi: #ffffff;
-  --ikincil: var(--kart);    /* ikincil düğme */
-  --ikincil-kenar: var(--kenar);
   --mercan: #c32d18;         /* kırmızı kalem: kayıp, yanlış */
   --mercan-dolgu: #dd3b23;
   --hata: #c32d18;
@@ -59,7 +56,6 @@
   --yuzey: #15161a;
   --vurgu-yuzey: #1d1a0c;
   --cizgi: #2a2c33;
-  --cizgi-belirgin: #343845;
   --kenar: #5c616e;
   --yazi: #f4f5f7;
   --soluk: #a0a4af;
@@ -71,103 +67,6 @@
   --hata: #ff8f7c;
   --basari: #7fd79b;
 }
-
-/* Koyu temanın ikinci rengi (Ayarlar > Koyu temanın rengi): koyu yeşil zemin, açık fıstık vurgu. Kartlar ton farkıyla ayrılır */
-:root[data-tema="koyu"][data-renk="yesil"] {
-  --sari: #dff1bb;
-  --grafit: #06291f;
-  --serit: #0a1210;
-  --serit-soluk: #9aaba3;
-  --zemin: #0a1210;
-  --kart: #13201c;
-  --yuzey: #1d2d28;
-  --vurgu-yuzey: #1f3a2f;
-  --cizgi: #263832;
-  --cizgi-belirgin: #3a5047;
-  --kenar: #5f7a6f;
-  --yazi: #e9f0ec;
-  --soluk: #9aaba3;
-  --ana-renk: #d3ecaa;
-  --basari: #6fdc98;
-}
-
-/* Diğer koyu renkler: telefonda karşılaştırmak için. Seçilen kalınca ötekiler silinir (js/app.js RENKLER ile birlikte) */
-/* Siyah, gri düğmeli */
-:root[data-tema="koyu"][data-renk="siyah1"] {
-  --serit: #010207;
-  --zemin: #010207;
-  --kart: #080a11;
-  --yuzey: #161922;
-  --cizgi: #20232d;
-  --ikincil: #34373f;
-  --ikincil-kenar: #34373f;
-}
-/* Siyah, Gemini'nin tonları */
-:root[data-tema="koyu"][data-renk="siyah2"] {
-  --serit: #010207;
-  --zemin: #010207;
-  --kart: #06070e;
-  --yuzey: #131620;
-  --vurgu-yuzey: #191810;
-  --cizgi: #1c1f29;
-  --kenar: #2e323d;
-  --ikincil: #3f4349;
-  --ikincil-kenar: #3f4349;
-}
-/* Gri-siyah (v1.35) */
-:root[data-tema="koyu"][data-renk="gri"] {
-  --serit: #1c1e23;
-  --serit-soluk: #b5b8c1;
-  --zemin: #121317;
-  --kart: #1c1e23;
-  --yuzey: #272a31;
-  --vurgu-yuzey: #3a3214;
-  --cizgi: #2e3139;
-  --cizgi-belirgin: #474b56;
-  --kenar: #474b56;
-  --yazi: #f1f2f5;
-  --soluk: #a4a8b4;
-}
-[data-tema="koyu"][data-renk="gri"] :is(.siradaki, .tur-kutu) { background: var(--yuzey); }
-:where([data-tema="koyu"][data-renk="gri"]) { --kart-cizgi: transparent; }
-/* Yeşil, üst alan bantlı (v1.33) */
-:root[data-tema="koyu"][data-renk="yesilbant"] {
-  --sari: #e6f5c8;
-  --grafit: #00332b;
-  --serit: #023a32;
-  --serit-yazi: #ffffff;
-  --serit-soluk: #b3c9c1;
-  --zemin: #0a1210;
-  --kart: #101b18;
-  --yuzey: #172420;
-  --vurgu-yuzey: #1b3229;
-  --cizgi: #22312c;
-  --cizgi-belirgin: #3a5047;
-  --kenar: #3f534b;
-  --yazi: #e8efea;
-  --soluk: #93a49d;
-  --ana-renk: #cfeaa8;
-  --basari: #6fdc98;
-}
-/* Açık temanın yeşili */
-:root[data-tema="acik"][data-renk="yesil"] {
-  --sari: #b9de7c;
-  --grafit: #0b2a22;
-  --serit: #00463c;
-  --serit-yazi: #ffffff;
-  --serit-soluk: #bcd3cb;
-  --zemin: #f3f6f4;
-  --yuzey: #eef3f0;
-  --vurgu-yuzey: #e6f5c8;
-  --cizgi: #dde5e1;
-  --kenar: #b9c7c1;
-  --yazi: #10201b;
-  --soluk: #5a6a64;
-  --ana-renk: #00634f;
-  --dolgu: #00463c;
-  --basari: #1d7a3f;
-}
-[data-tema="acik"][data-renk="yesil"] .vitrin > .buton.birincil { background: #e6f5c8; border-color: #e6f5c8; color: #00332b; }
 
 ::selection { background: var(--sari); color: var(--grafit); }
 
@@ -378,7 +277,7 @@ main > .vitrin { margin-top: -16px; }
 /* ---------- Düğmeler ---------- */
 .buton {
   display: inline-block; padding: 12px 18px; min-height: 48px;
-  border: 1.5px solid var(--ikincil-kenar); border-radius: 14px; background: var(--ikincil); color: var(--yazi);
+  border: 1.5px solid var(--kenar); border-radius: 14px; background: var(--kart); color: var(--yazi);
   font: inherit; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer;
 }
 .buton.birincil { background: var(--dolgu); border-color: var(--dolgu); color: var(--dolgu-yazi); }
@@ -397,7 +296,7 @@ main > .vitrin { margin-top: -16px; }
   display: block; background: var(--kart);
   border-radius: var(--yaricap); padding: 18px 16px;
 }
-:where([data-tema="koyu"] :is(.kart, .kutu, .rakam, .tur-kutu, .bolum, .siralama-alani, .detay-siralama .siralama-mini, .tablo, nav.segment, .katlanan .gorevler)) { box-shadow: inset 0 0 0 1px var(--kart-cizgi, var(--cizgi)); }
+:where([data-tema="koyu"] :is(.kart, .kutu, .rakam, .tur-kutu, .bolum, .siralama-alani, .detay-siralama .siralama-mini, .tablo, nav.segment, .katlanan .gorevler)) { box-shadow: inset 0 0 0 1px var(--cizgi); }
 .kart { margin-bottom: 10px; color: inherit; text-decoration: none; }
 .kutu { margin: 16px 0; }
 .kart-ust { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -446,8 +345,7 @@ select:disabled { color: var(--soluk); }
 .segment button[aria-checked="true"], .segment a[aria-current="page"] { background: var(--dolgu); color: var(--dolgu-yazi); }
 .segment button:disabled { opacity: .4; cursor: default; }
 nav.segment { margin-bottom: 16px; }
-.kutu .segment { background: var(--yuzey); }
-.renk-secimi h4 { margin: 16px 0 8px; }
+.kutu > .segment { background: var(--yuzey); }
 
 .bolum { background: var(--kart); border: 1.5px solid transparent; border-radius: var(--yaricap); padding: 14px; margin-bottom: 10px; }
 .bolum.hatali { border-color: var(--hata); }
@@ -551,7 +449,7 @@ nav.segment { margin-bottom: 16px; }
   min-height: 42px; padding: 9px 15px; border: 1.5px solid var(--kenar); border-radius: 99px; background: var(--kart);
   font: inherit; font-size: 15px; font-weight: 600; color: var(--yazi); cursor: pointer;
 }
-.cip:is([aria-pressed="true"], [aria-checked="true"]) { background: var(--dolgu); border-color: var(--dolgu); color: var(--dolgu-yazi); }
+.cip[aria-pressed="true"] { background: var(--dolgu); border-color: var(--dolgu); color: var(--dolgu-yazi); }
 
 /* İlgili konular */
 .ilgili-liste { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
@@ -666,7 +564,7 @@ details ul { margin: 6px 0; padding-left: 20px; }
 .siradaki-dugmeler .buton { flex: 1; min-height: 54px; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .siradaki-dugmeler .birincil { flex: 2; }
 .siradaki-dugmeler:has([data-bitti][hidden]):not(:has(a)) { display: none; }
-[data-tema="koyu"]:not([data-renk="gri"]) .siradaki { box-shadow: inset 0 0 0 1px var(--cizgi-belirgin); }
+[data-tema="koyu"] .siradaki { box-shadow: inset 0 0 0 1px #343845; }
 
 .gorevler { list-style: none; margin: 0; padding: 0; }
 .gorev { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 0; border-top: 1px solid var(--cizgi); }
@@ -685,7 +583,7 @@ a.gorev-ad { padding: 2px 0; }
 
 .katlananlar { margin-top: 28px; border-bottom: 1px solid var(--kenar); }
 .katlanan { border-top: 1px solid var(--kenar); }
-[data-tema="koyu"] :is(.katlananlar, .katlanan) { border-color: var(--cizgi-belirgin); }
+[data-tema="koyu"] :is(.katlananlar, .katlanan) { border-color: #2b2f3a; }
 .katlanan summary, a.katlanan {
   display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 15px 0;
   color: var(--yazi); font-weight: 600; text-decoration: none; list-style: none;
