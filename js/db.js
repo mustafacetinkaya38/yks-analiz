@@ -113,6 +113,13 @@ export async function ayarKaydet(anahtar, deger) {
   return bekle((await depo('ayarlar', 'readwrite')).put(deger, anahtar));
 }
 
+// Koçun planındaki görevlerden bitenler: { görevId: { bitti, dogru?, yanlis? } }. kayit null ise geri alınır.
+export async function gorevKaydet(id, kayit) {
+  const { [id]: _, ...kalan } = (await ayarGetir('gorevler')) ?? {};
+  await ayarKaydet('gorevler', kayit ? { ...kalan, [id]: kayit } : kalan);
+  degisti();
+}
+
 // ---- Yedek ----
 // Fotoğraflar yedek dosyasında metin (data URL) olarak durur.
 // Gemini anahtarı yedeğe yazılmaz: dosya paylaşılırsa anahtar sızmasın.

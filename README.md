@@ -15,7 +15,7 @@ Kapatmak için açılan siyah pencereyi kapat.
 - `js/app.js`: ekranlar (deneme listesi, deneme formu, detay, soru, rapor, geçmiş, ayarlar)
 - `js/sinavlar.js`: sınav türleri, bölümler, soru sayıları ve net hesabı
 - `js/db.js`: cihazdaki veritabanı ve yedek
-- `js/bulut.js`: kullanıcının gizli GitHub deposuna otomatik kayıt ve oradan geri getirme
+- `js/bulut.js`: kullanıcının gizli GitHub deposuna otomatik kayıt ve oradan geri getirme; aynı depodaki plan.json'dan günlük görevler
 - `js/foto.js`: fotoğrafları saklamadan önce küçültme
 - `js/konular.js`: sabit YKS ders ve konu listesi (AI yalnızca buradan seçer)
 - `js/ai.js`: Gemini ile soru analizi

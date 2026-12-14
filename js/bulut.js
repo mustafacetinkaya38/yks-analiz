@@ -1,5 +1,6 @@
 // Otomatik kayıt: denemeler ve sorular kullanıcının kendi GitHub hesabındaki GİZLİ depoya yazılır.
 //  veri.json          bütün denemeler ve sorular (fotoğrafların yerinde dosya yolu durur)
+//  plan.json          koçun yazdığı günlük görevler; uygulama yalnızca okur (biten görevler veri.json'da)
 //  fotolar/<id>.jpg   soru fotoğrafları (bir kez gönderilir, sonra değişmez)
 // Asıl veri yine cihazdadır; bulut kopyadır. Depo gizli değilse hiçbir şey gönderilmez.
 // GitHub ve Gemini anahtarları buluta yazılmaz.
@@ -126,7 +127,8 @@ async function yereldekiler() {
     fotolar.set(yol, s.foto);
     return { ...s, foto: yol };
   });
-  return { denemeler, sorular, fotolar, metin: JSON.stringify({ denemeler, sorular }) };
+  const gorevler = (await db.ayarGetir('gorevler')) ?? {};
+  return { denemeler, sorular, gorevler, fotolar, metin: JSON.stringify({ denemeler, sorular, gorevler }) };
 }
 
 // ---- Gönderme ----
@@ -143,7 +145,7 @@ function planla(ms) {
 async function gonder() {
   const b = await durum();
   if (!b || b.cakisma || birak) return;
-  const { denemeler, sorular, fotolar, metin } = await yereldekiler();
+  const { denemeler, sorular, gorevler, fotolar, metin } = await yereldekiler();
   const giden = new Set(b.fotolar);
   const yeniFotolar = [...fotolar].filter(([yol]) => !giden.has(yol));
   if (metin === b.gonderilen && !yeniFotolar.length && !b.hata) return;
@@ -174,7 +176,7 @@ async function gonder() {
     if (metin !== b.gonderilen) {
       const cihaz = await cihazKimligi();
       const blob = new Blob([JSON.stringify({
-        uygulama: 'yks-analiz', yedekSurumu: 1, cihaz, tarih: new Date().toISOString(), denemeler, sorular,
+        uygulama: 'yks-analiz', yedekSurumu: 1, cihaz, tarih: new Date().toISOString(), denemeler, sorular, gorevler,
       }, null, 1)], { type: 'application/json' });
       const yaz = () => dosyaYaz(token, login, 'veri.json', blob,
         `${denemeler.length} deneme, ${sorular.length} soru`, b.sha, [409, 422]);
@@ -274,6 +276,7 @@ export async function buluttanGetir(ilerleme = () => {}) {
       sorular.push({ ...s, foto: new Blob([await y.arrayBuffer()], { type: tur }) });
     }
     await db.yedektenYukle({ ...u.veri, sorular });
+    await db.ayarKaydet('gorevler', u.veri.gorevler ?? {});
     const { metin, fotolar } = await yereldekiler();
     await durumYaz({
       ...b, sha: u.sha, gonderilen: metin, fotolar: [...new Set([...b.fotolar, ...fotolar.keys()])],
@@ -283,6 +286,27 @@ export async function buluttanGetir(ilerleme = () => {}) {
   haberVer();
 }
 
+// ---- Koçun planı ----
+
+// plan.json'u indirir, cihazda saklar (internetsiz de görünsün); değiştiyse 'plan' olayı verir.
+let planZamani = 0;
+export async function planiYenile() {
+  if (Date.now() - planZamani < 30000) return;
+  planZamani = Date.now();
+  try {
+    const b = await durum();
+    if (!b) return;
+    const y = await istek(b.token, dosyaYolu(b.login, 'plan.json'), { tur: 'application/vnd.github.raw+json', izinli: [404] });
+    const plan = y.status === 404 ? null : JSON.parse(await y.text());
+    if (plan && !Array.isArray(plan.gunler)) return;
+    if (JSON.stringify(plan) === JSON.stringify((await db.ayarGetir('plan')) ?? null)) return;
+    await db.ayarKaydet('plan', plan);
+    window.dispatchEvent(new Event('plan'));
+  } catch (e) {
+    console.warn('Plan alınamadı, kayıtlı olan gösteriliyor:', e.message);
+  }
+}
+
 // ---- Kendiliğinden çalışma ----
 
 export function baslat() {
@@ -290,6 +314,7 @@ export function baslat() {
   // Uygulamadan çıkılırken bekleyen değişiklik varsa hemen gönder; yetişmezse sonraki açılışta gider
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden' ? zamanlayici : true) esitle();
+    if (document.visibilityState === 'visible') planiYenile();
   });
   window.addEventListener('online', esitle);
   esitle();

@@ -10,7 +10,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, tekrarDurumu, tekrarListesi, cozdumSon
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.31';
+const SURUM = '1.32';
 
 // ---- Yardımcılar ----
 
@@ -193,6 +193,7 @@ async function anaSayfa() {
   document.getElementById('ustSag').innerHTML = `<span class="surum" title="Uygulama sürümü">v${SURUM}</span>`;
   ana.innerHTML = `
     <section id="vitrin"></section>
+    <section id="planKart" hidden></section>
     ${bugunTekrar ? `<a class="kart tekrar-hatirlatma" href="#/tekrar">
       <b>Bugün tekrar edilecek ${bugunTekrar} soru</b>
       <span class="soluk kucuk">Konusu gizli olarak yeniden çöz →</span></a>` : ''}
@@ -200,7 +201,88 @@ async function anaSayfa() {
     ${denemeler.length ? `<h2 class="baslik">Denemelerin</h2>${liste}` : ''}
   `;
   vitrinCiz(denemeler);
+  await planCiz();
+  bulut.planiYenile();
 }
+
+// ---- Koçun planı (gizli depodaki plan.json) ----
+// Bugünün görevleri, önceki günlerden kalanlar ve açılınca sonraki günler. Plan yoksa kart görünmez.
+async function planCiz() {
+  const yer = document.getElementById('planKart');
+  if (!yer) return;
+  const plan = (await db.ayarGetir('bulut')) ? await db.ayarGetir('plan') : null;
+  yer.hidden = !plan?.gunler?.length;
+  if (yer.hidden) return;
+  const biten = (await db.ayarGetir('gorevler')) ?? {};
+  const gun = bugun();
+  const gunler = [...plan.gunler].sort((a, b) => a.tarih.localeCompare(b.tarih));
+  const bugunku = gunler.find((g) => g.tarih === gun);
+  const gorevler = bugunku?.gorevler ?? [];
+  // Eski bir görev bugün bitirildiyse geri alınabilsin diye gün boyu görünür
+  const kalan = gunler.filter((g) => g.tarih < gun).flatMap((g) => g.gorevler)
+    .filter((g) => !biten[g.id] || yerelGun(new Date(biten[g.id].bitti).getTime()) === gun);
+  const sonraki = gunler.filter((g) => g.tarih > gun);
+
+  const satir = (g) => {
+    const b = biten[g.id];
+    const link = /^https:\/\//.test(g.url ?? '');
+    const ad = link ? `<a href="${esc(g.url)}" target="_blank" rel="noopener">▶ ${esc(g.ad)}</a>` : esc(g.ad);
+    const sonuc = b && b.dogru !== undefined ? ` · ${b.dogru} doğru, ${b.yanlis} yanlış` : '';
+    return `<li class="gorev ${b ? 'bitti' : ''}" data-gorev="${esc(g.id)}">
+      <div class="gorev-yazi"><span class="gorev-ad">${ad}</span>
+        <span class="soluk kucuk">${esc(g.ders)}${g.dk ? ` · ${Number(g.dk)} dk` : ''}${sonuc}</span></div>
+      <button class="buton" type="button">${b ? 'Geri al' : 'Bitti'}</button>
+    </li>`;
+  };
+  const liste = (l) => `<ul class="gorevler">${l.map(satir).join('')}</ul>`;
+  const bitenSayi = gorevler.filter((g) => biten[g.id]).length;
+  const acik = yer.querySelector('details')?.open;
+
+  yer.className = 'kutu';
+  yer.innerHTML = `
+    <div class="kutu-ust"><h3>Bugün</h3>
+      ${gorevler.length ? `<span class="soluk kucuk">${bitenSayi} / ${gorevler.length} bitti</span>` : ''}</div>
+    ${bugunku?.not ? `<p class="soluk kucuk">${esc(bugunku.not)}</p>` : ''}
+    ${gorevler.length ? liste(gorevler) : '<p class="soluk kucuk">Bugün için görev yok.</p>'}
+    ${kalan.length ? `<h4 class="gorev-baslik">Önceki günlerden kalan</h4>${liste(kalan)}` : ''}
+    ${sonraki.length ? `<details class="sonraki-gunler"${acik ? ' open' : ''}><summary>Sonraki günler</summary>
+      ${sonraki.map((g) => `<h4 class="gorev-baslik">${esc(new Date(g.tarih + 'T00:00:00')
+        .toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' }))}</h4>${liste(g.gorevler)}`).join('')}
+    </details>` : ''}`;
+
+  const tumu = new Map(gunler.flatMap((g) => g.gorevler).map((g) => [g.id, g]));
+  yer.querySelectorAll('[data-gorev] > .buton').forEach((dugme) => dugme.addEventListener('click', async () => {
+    const li = dugme.closest('[data-gorev]');
+    const g = tumu.get(li.dataset.gorev);
+    if (g.tur === 'soru' && !biten[g.id]) return sonucSor(li, g);
+    dugme.disabled = true;
+    await db.gorevKaydet(g.id, biten[g.id] ? null : { bitti: new Date().toISOString() });
+    planCiz();
+  }));
+}
+
+// Soru görevi bitince doğru ve yanlış sayısı sorulur
+function sonucSor(li, g) {
+  li.classList.add('soruyor');
+  li.querySelector('.buton').hidden = true;
+  li.insertAdjacentHTML('beforeend', `<form class="gorev-sonuc">
+    <label class="kucuk">Doğru<input type="number" name="dogru" min="0" max="500" inputmode="numeric" required></label>
+    <label class="kucuk">Yanlış<input type="number" name="yanlis" min="0" max="500" inputmode="numeric" required></label>
+    <button class="buton birincil">Kaydet</button>
+  </form>`);
+  const form = li.querySelector('form');
+  form.dogru.focus();
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    form.querySelector('button').disabled = true;
+    await db.gorevKaydet(g.id, {
+      bitti: new Date().toISOString(), dogru: Number(form.dogru.value), yanlis: Number(form.yanlis.value),
+    });
+    planCiz();
+  });
+}
+// Sonuç yazılırken gelen yeni plan formu silmesin; bir sonraki çizimde görünür
+window.addEventListener('plan', () => document.querySelector('.gorev-sonuc') || planCiz());
 
 // Ana sayfanın üstü: her sınav türü için bir kutu (son net, değişim, rekor, sıralama).
 // Gidişat grafiği Geçmiş sekmesinde.
