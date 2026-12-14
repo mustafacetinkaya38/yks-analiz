@@ -1,7 +1,7 @@
 /* ============ YKS Analiz: görünüm ============
    Dünya: sarı kurşun kalem, grafit ve optik form. Sarı yalnızca dört ana sekmenin üstünde ve
    seçili olanda; grafit yazı, düğme ve "işaretlenmiş" demek; kırmızı kalem yalnızca yanlış ve kayıp.
-   Koyu tema (html[data-tema="koyu"]) Ayarlar'dan seçilir, Otomatik'te telefona uyar: zemin grafit, işaretler sarı olur. */
+   Koyu tema (html[data-tema="koyu"]) Ayarlar'dan seçilir, Otomatik'te telefona uyar: zemin siyah, kartlar ince çizgili, işaretler sarı olur. */
 
 /* hidden her zaman gizler (.buton gibi display veren sınıflar ezmesin) */
 [hidden] { display: none !important; }
@@ -48,17 +48,17 @@
 
 :root[data-tema="koyu"] {
   color-scheme: only dark;
-  --serit: #1c1e23;
+  --serit: #000000;
   --serit-yazi: var(--sari);
-  --serit-soluk: #b5b8c1;
-  --zemin: #121317;
-  --kart: #1c1e23;
-  --yuzey: #272a31;
-  --vurgu-yuzey: #3a3214;
-  --cizgi: #2e3139;
-  --kenar: #474b56;
-  --yazi: #f1f2f5;
-  --soluk: #a4a8b4;
+  --serit-soluk: #a0a4af;
+  --zemin: #000000;
+  --kart: #000000;
+  --yuzey: #15161a;
+  --vurgu-yuzey: #1d1a0c;
+  --cizgi: #2a2c33;
+  --kenar: #5c616e;
+  --yazi: #f4f5f7;
+  --soluk: #a0a4af;
   --ana-renk: #ffd65a;
   --dolgu: var(--sari);
   --dolgu-yazi: var(--grafit);
@@ -202,7 +202,6 @@ main > .vitrin { margin-top: -16px; }
 .tur-kutu .siralama-mini { max-width: 340px; }
 .tur-kutulari { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .tur-kutu { padding: 14px 16px 16px; border-radius: var(--yaricap); background: var(--kart); color: var(--yazi); }
-[data-tema="koyu"] .tur-kutu { background: var(--yuzey); }
 .tur-kutu-ust { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; color: inherit; text-decoration: none; }
 .tur-kutu-ad { font-size: 15px; font-weight: 700; }
 .tur-kutu-ad span { font-weight: 500; color: var(--soluk); }
@@ -297,6 +296,7 @@ main > .vitrin { margin-top: -16px; }
   display: block; background: var(--kart);
   border-radius: var(--yaricap); padding: 18px 16px;
 }
+:where([data-tema="koyu"] :is(.kart, .kutu, .rakam, .tur-kutu, .bolum, .siralama-alani, .detay-siralama .siralama-mini, .tablo, nav.segment, .katlanan .gorevler)) { box-shadow: inset 0 0 0 1px var(--cizgi); }
 .kart { margin-bottom: 10px; color: inherit; text-decoration: none; }
 .kutu { margin: 16px 0; }
 .kart-ust { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
@@ -564,7 +564,7 @@ details ul { margin: 6px 0; padding-left: 20px; }
 .siradaki-dugmeler .buton { flex: 1; min-height: 54px; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .siradaki-dugmeler .birincil { flex: 2; }
 .siradaki-dugmeler:has([data-bitti][hidden]):not(:has(a)) { display: none; }
-[data-tema="koyu"] .siradaki { background: var(--yuzey); }
+[data-tema="koyu"] .siradaki { box-shadow: inset 0 0 0 1px #343845; }
 
 .gorevler { list-style: none; margin: 0; padding: 0; }
 .gorev { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 0; border-top: 1px solid var(--cizgi); }
@@ -583,6 +583,7 @@ a.gorev-ad { padding: 2px 0; }
 
 .katlananlar { margin-top: 28px; border-bottom: 1px solid var(--kenar); }
 .katlanan { border-top: 1px solid var(--kenar); }
+[data-tema="koyu"] :is(.katlananlar, .katlanan) { border-color: #2b2f3a; }
 .katlanan summary, a.katlanan {
   display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 15px 0;
   color: var(--yazi); font-weight: 600; text-decoration: none; list-style: none;

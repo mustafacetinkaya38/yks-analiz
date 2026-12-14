@@ -10,7 +10,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, tekrarDurumu, tekrarListesi, cozdumSon
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.35';
+const SURUM = '1.36';
 
 // ---- Yardımcılar ----
 
@@ -80,7 +80,7 @@ function durumCubugu() {
   const buyuk = document.querySelector('.ust').classList.contains('buyuk');
   const koyu = document.documentElement.dataset.tema === 'koyu';
   document.querySelector('meta[name="theme-color"]').content =
-    koyu ? (buyuk ? '#1c1e23' : '#121317') : (buyuk ? '#ffc91f' : '#eef0f3');
+    koyu ? '#000000' : (buyuk ? '#ffc91f' : '#eef0f3');
 }
 window.addEventListener('tema', durumCubugu);
 
