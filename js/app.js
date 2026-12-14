@@ -10,7 +10,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, tekrarDurumu, tekrarListesi, cozdumSon
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.36';
+const SURUM = '1.37';
 
 // ---- Yardımcılar ----
 
@@ -78,9 +78,10 @@ function sinavAdi(tur) {
 // Telefonun durum çubuğu üst şeritle aynı renkte olsun
 function durumCubugu() {
   const buyuk = document.querySelector('.ust').classList.contains('buyuk');
-  const koyu = document.documentElement.dataset.tema === 'koyu';
+  const { tema, renk } = document.documentElement.dataset;
+  const koyu = tema === 'koyu';
   document.querySelector('meta[name="theme-color"]').content =
-    koyu ? '#000000' : (buyuk ? '#ffc91f' : '#eef0f3');
+    koyu ? (renk === 'yesil' ? '#0a1210' : '#000000') : (buyuk ? '#ffc91f' : '#eef0f3');
 }
 window.addEventListener('tema', durumCubugu);
 
@@ -2286,14 +2287,22 @@ window.addEventListener('bulut', bulutCiz);
 // Tema seçimi bu cihazda kalır (index.html'deki temaUygula okur)
 function temaSecimi() {
   const dugmeler = [...document.querySelectorAll('[data-tema-sec]')];
+  const renkler = [...document.querySelectorAll('[data-renk-sec]')];
   const yaz = () => {
     const secim = localStorage.getItem('tema') ?? '';
     dugmeler.forEach((d) => d.setAttribute('aria-checked', String(d.dataset.temaSec === secim)));
+    renkler.forEach((d) => d.setAttribute('aria-checked', String(d.dataset.renkSec === document.documentElement.dataset.renk)));
+    document.getElementById('koyuRenk').hidden = secim === 'acik';
     document.getElementById('temaNot').textContent = secim ? 'Telefonun teması ne olursa olsun böyle kalır.' : 'Telefonunun temasına uyar.';
   };
   dugmeler.forEach((d) => d.addEventListener('click', () => {
     if (d.dataset.temaSec) localStorage.setItem('tema', d.dataset.temaSec);
     else localStorage.removeItem('tema');
+    window.temaUygula();
+    yaz();
+  }));
+  renkler.forEach((d) => d.addEventListener('click', () => {
+    localStorage.setItem('koyuRenk', d.dataset.renkSec);
     window.temaUygula();
     yaz();
   }));
@@ -2369,6 +2378,13 @@ async function ayarlarSayfasi() {
           `<button type="button" role="radio" data-tema-sec="${k}">${ad}</button>`).join('')}
       </div>
       <p class="soluk kucuk" id="temaNot"></p>
+      <div id="koyuRenk">
+        <h4 id="renkBaslik">Koyu temanın rengi</h4>
+        <div class="segment" role="radiogroup" aria-labelledby="renkBaslik">
+          ${[['siyah', 'Siyah'], ['yesil', 'Yeşil']].map(([k, ad]) =>
+            `<button type="button" role="radio" data-renk-sec="${k}">${ad}</button>`).join('')}
+        </div>
+      </div>
     </section>`;
   ana.innerHTML = gorunum + (anahtar ? bulutKutu + yedek + gemini : gemini + bulutKutu + yedek);
   temaSecimi();

@@ -20,10 +20,11 @@
     (() => {
       const telefon = matchMedia('(prefers-color-scheme: dark)');
       window.temaUygula = () => {
-        let secim = null;
-        try { secim = localStorage.getItem('tema'); } catch { /* depolama kapalı */ }
+        let secim = null, renk = null;
+        try { secim = localStorage.getItem('tema'); renk = localStorage.getItem('koyuRenk'); } catch { /* depolama kapalı */ }
         const koyu = secim === 'koyu' || (secim !== 'acik' && telefon.matches);
         document.documentElement.dataset.tema = koyu ? 'koyu' : 'acik';
+        document.documentElement.dataset.renk = renk === 'yesil' ? 'yesil' : 'siyah'; // yalnızca koyuda etkili
         // 'only light': bazı tarayıcılar açık sayfaları zorla karartıp renkleri bozuyor
         document.querySelector('meta[name="color-scheme"]').content = koyu ? 'only dark' : 'only light';
         dispatchEvent(new Event('tema'));

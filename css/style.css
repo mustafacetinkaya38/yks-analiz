@@ -1,7 +1,8 @@
 /* ============ YKS Analiz: görünüm ============
    Dünya: sarı kurşun kalem, grafit ve optik form. Sarı yalnızca dört ana sekmenin üstünde ve
    seçili olanda; grafit yazı, düğme ve "işaretlenmiş" demek; kırmızı kalem yalnızca yanlış ve kayıp.
-   Koyu tema (html[data-tema="koyu"]) Ayarlar'dan seçilir, Otomatik'te telefona uyar: zemin siyah, kartlar ince çizgili, işaretler sarı olur. */
+   Koyu tema (html[data-tema="koyu"]) Ayarlar'dan seçilir, Otomatik'te telefona uyar: zemin siyah, kartlar ince çizgili, işaretler sarı olur.
+   Koyunun ikinci rengi yeşildir (html[data-renk="yesil"]). */
 
 /* hidden her zaman gizler (.buton gibi display veren sınıflar ezmesin) */
 [hidden] { display: none !important; }
@@ -56,6 +57,7 @@
   --yuzey: #15161a;
   --vurgu-yuzey: #1d1a0c;
   --cizgi: #2a2c33;
+  --cizgi-belirgin: #343845;
   --kenar: #5c616e;
   --yazi: #f4f5f7;
   --soluk: #a0a4af;
@@ -66,6 +68,25 @@
   --mercan-dolgu: #f2644c;
   --hata: #ff8f7c;
   --basari: #7fd79b;
+}
+
+/* Koyu temanın ikinci rengi (Ayarlar > Koyu temanın rengi): koyu yeşil zemin, açık fıstık vurgu. Kartlar ton farkıyla ayrılır */
+:root[data-tema="koyu"][data-renk="yesil"] {
+  --sari: #dff1bb;
+  --grafit: #06291f;
+  --serit: #0a1210;
+  --serit-soluk: #9aaba3;
+  --zemin: #0a1210;
+  --kart: #13201c;
+  --yuzey: #1d2d28;
+  --vurgu-yuzey: #1f3a2f;
+  --cizgi: #263832;
+  --cizgi-belirgin: #3a5047;
+  --kenar: #5f7a6f;
+  --yazi: #e9f0ec;
+  --soluk: #9aaba3;
+  --ana-renk: #d3ecaa;
+  --basari: #6fdc98;
 }
 
 ::selection { background: var(--sari); color: var(--grafit); }
@@ -345,7 +366,8 @@ select:disabled { color: var(--soluk); }
 .segment button[aria-checked="true"], .segment a[aria-current="page"] { background: var(--dolgu); color: var(--dolgu-yazi); }
 .segment button:disabled { opacity: .4; cursor: default; }
 nav.segment { margin-bottom: 16px; }
-.kutu > .segment { background: var(--yuzey); }
+.kutu .segment { background: var(--yuzey); }
+#koyuRenk h4 { margin: 16px 0 8px; }
 
 .bolum { background: var(--kart); border: 1.5px solid transparent; border-radius: var(--yaricap); padding: 14px; margin-bottom: 10px; }
 .bolum.hatali { border-color: var(--hata); }
@@ -564,7 +586,7 @@ details ul { margin: 6px 0; padding-left: 20px; }
 .siradaki-dugmeler .buton { flex: 1; min-height: 54px; display: flex; align-items: center; justify-content: center; gap: 8px; }
 .siradaki-dugmeler .birincil { flex: 2; }
 .siradaki-dugmeler:has([data-bitti][hidden]):not(:has(a)) { display: none; }
-[data-tema="koyu"] .siradaki { box-shadow: inset 0 0 0 1px #343845; }
+[data-tema="koyu"] .siradaki { box-shadow: inset 0 0 0 1px var(--cizgi-belirgin); }
 
 .gorevler { list-style: none; margin: 0; padding: 0; }
 .gorev { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 0; border-top: 1px solid var(--cizgi); }
@@ -583,7 +605,7 @@ a.gorev-ad { padding: 2px 0; }
 
 .katlananlar { margin-top: 28px; border-bottom: 1px solid var(--kenar); }
 .katlanan { border-top: 1px solid var(--kenar); }
-[data-tema="koyu"] :is(.katlananlar, .katlanan) { border-color: #2b2f3a; }
+[data-tema="koyu"] :is(.katlananlar, .katlanan) { border-color: var(--cizgi-belirgin); }
 .katlanan summary, a.katlanan {
   display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 15px 0;
   color: var(--yazi); font-weight: 600; text-decoration: none; list-style: none;
