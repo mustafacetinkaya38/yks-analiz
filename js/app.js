@@ -10,7 +10,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, konuTekrarlari, tekrarDurumu, tekrarLi
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.44';
+const SURUM = '1.45';
 
 // ---- Yardımcılar ----
 
@@ -337,9 +337,20 @@ function nedensizKutusu(nedensiz) {
     </section>`;
 }
 
-// Yanlışları eklenmemiş denemelerin hatırlatması
-function eksikKutusu(eksikler) {
-  if (!eksikler.length) return '';
+// "Eklemeyeceğim" yalnızca Bugün'deki hatırlatmayı kapatır; buradan ya da deneme sayfasından geri açılır
+async function hatirlatmaAyarla(id, kapali) {
+  const d = await db.getir('denemeler', id);
+  if (!d) return;
+  const { eklemeBitti, ...kalan } = d;
+  await db.kaydet('denemeler', kapali ? { ...kalan, eklemeBitti: true } : kalan);
+  bugunRozeti();
+}
+
+// Yanlışları eklenmemiş denemelerin hatırlatması. kapatilan: az önce "Eklemeyeceğim" denen deneme
+function eksikKutusu(eksikler, kapatilan) {
+  const geriAl = kapatilan ? `<p class="kucuk" role="status">${esc(denemeAdi(kapatilan))} artık hatırlatılmayacak.
+      <button class="baglanti-dugme" type="button" data-geri-al="${esc(kapatilan.id)}">Geri al</button></p>` : '';
+  if (!eksikler.length) return geriAl && `<section class="kutu eksikler">${geriAl}</section>`;
   return `<section class="kutu eksikler" aria-labelledby="eksikBaslik">
       <h2 id="eksikBaslik">Yanlışlarını eklemedin</h2>
       <ul class="gorevler">${eksikler.map(({ deneme: d, eklenen, beklenen }) => {
@@ -350,11 +361,12 @@ function eksikKutusu(eksikler) {
             <button class="baglanti-dugme" type="button" data-eklemem="${esc(d.id)}" aria-label="${eklenen ? 'Kalanı eklemeyeceğim' : 'Eklemeyeceğim'}: ${ad}">${eklenen ? 'Kalanı eklemeyeceğim' : 'Eklemeyeceğim'}</button></div>
           <a class="buton" href="#/deneme/${esc(d.id)}" aria-label="Ekle: ${ad}">Ekle</a></li>`;
       }).join('')}</ul>
+      ${geriAl}
     </section>`;
 }
 
 // yeniBiten: az önce bitirilen işin kimliği; balonu o anda karalanır
-async function bugunCiz(yeniBiten = null) {
+async function bugunCiz(yeniBiten = null, kapatilan = null) {
   const yer = document.getElementById('bugunIcerik');
   if (!yer) return;
   const { biten, not, isler, yapilacak, bitenler, sonraki } = await planOku();
@@ -431,7 +443,7 @@ async function bugunCiz(yeniBiten = null) {
       ${ilerleme}
     </section>
     ${siradaki}
-    ${eksikKutusu(eklenmemis)}
+    ${eksikKutusu(eklenmemis, kapatilan)}
     ${nedensizKutusu(nedensiz)}
     ${not ? `<p class="oneri">${esc(not)}</p>` : ''}
     ${sonra.length || tekrarSatiri ? `<h2 class="baslik">Sonra</h2>
@@ -456,11 +468,14 @@ async function bugunCiz(yeniBiten = null) {
   }));
   yer.querySelectorAll('[data-eklemem]').forEach((dugme) => dugme.addEventListener('click', async () => {
     dugme.disabled = true;
-    const d = await db.getir('denemeler', dugme.dataset.eklemem);
-    if (d) await db.kaydet('denemeler', { ...d, eklemeBitti: true });
-    await bugunCiz();
-    bugunRozeti();
+    await hatirlatmaAyarla(dugme.dataset.eklemem, true);
+    await bugunCiz(null, await db.getir('denemeler', dugme.dataset.eklemem));
   }));
+  yer.querySelector('[data-geri-al]')?.addEventListener('click', async (e) => {
+    e.currentTarget.disabled = true;
+    await hatirlatmaAyarla(e.target.dataset.geriAl, false);
+    await bugunCiz();
+  });
 }
 
 async function gorevIsle(id, kayit) {
@@ -958,10 +973,16 @@ async function denemeDetay(id) {
       </div>
       <p class="soluk kucuk">Kitapçığın sayfasını çek: AI sorulara ayırır, sen yapamadıklarını seçersin.
         Tek bir sorunun fotoğrafı da olur.</p>
+      ${d.eklemeBitti ? `<p class="kucuk" id="hatirlatmaKapali">Bugün sayfasındaki hatırlatma kapalı.
+        <button class="baglanti-dugme" type="button">Yeniden aç</button></p>` : ''}
       ${FOTO_ALANI}
     </section>
   `;
 
+  document.querySelector('#hatirlatmaKapali button')?.addEventListener('click', async () => {
+    await hatirlatmaAyarla(d.id, false);
+    document.getElementById('hatirlatmaKapali')?.remove();
+  });
   document.getElementById('siralamaDegistir').addEventListener('click', () =>
     siralamaFormuAc(document.getElementById('detaySiralama'), d, () => denemeDetay(d.id)));
 
