@@ -5,7 +5,10 @@ export const SINAVLAR = {
     ad: 'TYT',
     bolumler: [
       { ad: 'Türkçe', kisa: 'Tür', soru: 40 },
-      { ad: 'Sosyal Bilimler', kisa: 'Sos', soru: 20 },
+      { ad: 'Tarih', kisa: 'Tar', soru: 5 },
+      { ad: 'Coğrafya', kisa: 'Coğ', soru: 5 },
+      { ad: 'Felsefe', kisa: 'Fel', soru: 5 },
+      { ad: 'Din Kültürü', kisa: 'Din', soru: 5 },
       { ad: 'Temel Matematik', kisa: 'Mat', soru: 40 },
       { ad: 'Fizik', kisa: 'Fiz', soru: 7 },
       { ad: 'Kimya', kisa: 'Kim', soru: 7 },
@@ -26,6 +29,31 @@ export const SINAVLAR = {
     bolumler: [{ ad: 'Yabancı Dil', kisa: 'YDT', soru: 80 }],
   },
 };
+
+// v1.44'ten önce TYT sosyal tek bölümdü; o denemelerde hâlâ bu adla durur.
+export const SOSYAL = { ad: 'Sosyal Bilimler', kisa: 'Sos', soru: 20 };
+const SOSYAL_DERSLER = ['Tarih', 'Coğrafya', 'Felsefe', 'Din Kültürü'];
+
+// Sosyal derslerini tek bölümde toplar (ana sayfadaki kısa özet için); eski denemeler olduğu gibi kalır
+export function sosyaliTopla(bolumler) {
+  const ilk = bolumler.findIndex((b) => SOSYAL_DERSLER.includes(b.ad));
+  if (ilk < 0) return bolumler;
+  const t = { ...SOSYAL, d: 0, y: 0, b: 0 };
+  for (const b of bolumler) if (SOSYAL_DERSLER.includes(b.ad)) { t.d += b.d; t.y += b.y; t.b += b.b; }
+  const kalan = bolumler.filter((b) => !SOSYAL_DERSLER.includes(b.ad));
+  kalan.splice(ilk, 0, t);
+  return kalan;
+}
+
+// Grafikte seçilebilen bölümler: sosyalin toplamı, ardından dersleri
+export function grafikBolumleri(tur) {
+  return SINAVLAR[tur].bolumler.flatMap((b) => (b.ad === SOSYAL_DERSLER[0] ? [SOSYAL, b] : [b]));
+}
+
+// Denemenin adı verilen bölümü; o ad denemede yoksa (eski denemede Tarih gibi) undefined
+export function bolumBul(bolumler, ad) {
+  return (ad === SOSYAL.ad ? sosyaliTopla(bolumler) : bolumler).find((b) => b.ad === ad);
+}
 
 // Bir sorunun neden kaçtığı. "kod" veritabanında saklanır; adını değiştirmek eski kayıtları bozmaz.
 export const HATA_TURLERI = [

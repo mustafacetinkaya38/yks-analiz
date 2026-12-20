@@ -1,6 +1,6 @@
 {
-  "name": "YKS Analiz",
-  "short_name": "YKS Analiz",
+  "name": "Optik Kaydı",
+  "short_name": "Optik Kaydı",
   "description": "Deneme sonrası yanlış ve boş soruların konu ve hata analizi",
   "lang": "tr",
   "start_url": "./",

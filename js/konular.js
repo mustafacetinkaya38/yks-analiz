@@ -14,7 +14,7 @@ export const DERSLER = {
       ],
     },
     {
-      ad: 'Tarih', bolum: 'Sosyal Bilimler',
+      ad: 'Tarih', bolum: 'Tarih',
       konular: [
         'Tarih ve Zaman', 'İnsanlığın İlk Dönemleri', "Orta Çağ'da Dünya",
         'İlk ve Orta Çağlarda Türk Dünyası', 'İslam Medeniyetinin Doğuşu',
@@ -25,7 +25,7 @@ export const DERSLER = {
       ],
     },
     {
-      ad: 'Coğrafya', bolum: 'Sosyal Bilimler',
+      ad: 'Coğrafya', bolum: 'Coğrafya',
       konular: [
         'Doğa ve İnsan', "Dünya'nın Şekli ve Hareketleri", 'Coğrafi Konum', 'Harita Bilgisi',
         'Atmosfer ve Sıcaklık', 'Basınç ve Rüzgarlar', 'Nem, Yağış ve Buharlaşma', 'İklim Tipleri',
@@ -35,14 +35,14 @@ export const DERSLER = {
       ],
     },
     {
-      ad: 'Felsefe', bolum: 'Sosyal Bilimler',
+      ad: 'Felsefe', bolum: 'Felsefe',
       konular: [
         'Felsefenin Konusu', 'Bilgi Felsefesi', 'Varlık Felsefesi', 'Ahlak Felsefesi', 'Sanat Felsefesi',
         'Din Felsefesi', 'Siyaset Felsefesi', 'Bilim Felsefesi', 'Felsefe Tarihi',
       ],
     },
     {
-      ad: 'Din Kültürü', bolum: 'Sosyal Bilimler',
+      ad: 'Din Kültürü', bolum: 'Din Kültürü',
       konular: [
         'Bilgi ve İnanç', 'Din ve İslam', 'İslam ve İbadet', 'Gençlik ve Değerler', 'Allah İnsan İlişkisi',
         'Hz. Muhammed', 'Vahiy ve Akıl', 'İslam Düşüncesinde Yorumlar ve Mezhepler',

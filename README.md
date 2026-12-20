@@ -1,4 +1,4 @@
-# YKS Analiz (geçici ad)
+# Optik Kaydı
 
 Deneme sonuçlarını kaydedip yanlış/boş soruları analiz eden web uygulaması (PWA).
 Kurulum, sunucu ve üyelik yok; veriler kullanılan cihazın tarayıcısında saklanır. İsteyen, Ayarlar'dan kendi gizli GitHub deposuna otomatik kaydı açabilir.
@@ -25,7 +25,7 @@ Kapatmak için açılan siyah pencereyi kapat.
 
 ## Yapılanlar
 
-- [x] 1. Deneme girişi: tarih, tür (TYT / AYT sayısal / YDT), bölüm bölüm D-Y-B, otomatik net
+- [x] 1. Deneme girişi: tarih, tür (TYT / AYT sayısal / YDT), bölüm bölüm D-Y-B (TYT sosyal ders ders), otomatik net; sayı tamamlanınca sıradaki kutuya geçer
 - [x] Ayarlar: Gemini anahtarı ve modeli, JSON yedek al / geri yükle
 - [x] 2. Yanlış/boş soru fotoğrafı: kamera, galeri (çoklu), yanlış/boş seçimi, büyütme, silme
 - [x] 3. AI analizi: ders, konu (sabit listeden), alt konu, ipucu; elle düzeltme

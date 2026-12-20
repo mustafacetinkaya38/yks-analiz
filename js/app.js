@@ -1,4 +1,4 @@
-import { SINAVLAR, HATA_TURLERI, hataTuruAdi, netHesapla, sayiYaz, toplamlar } from './sinavlar.js';
+import { SINAVLAR, SOSYAL, HATA_TURLERI, bolumBul, grafikBolumleri, hataTuruAdi, netHesapla, sayiYaz, sosyaliTopla, toplamlar } from './sinavlar.js';
 import * as db from './db.js';
 import * as bulut from './bulut.js';
 import { fotoKucult, sayfaHazirla } from './foto.js';
@@ -10,7 +10,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, konuTekrarlari, tekrarDurumu, tekrarLi
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.43';
+const SURUM = '1.44';
 
 // ---- Yardımcılar ----
 
@@ -96,7 +96,7 @@ function ustCubuk(baslik, geri = null, sag = null) {
   const buyuk = !geri && !sag;
   document.querySelector('.ust').classList.toggle('buyuk', buyuk);
   durumCubugu();
-  document.title = baslik === 'YKS Analiz' ? baslik : `${baslik} · YKS Analiz`;
+  document.title = baslik === 'Optik Kaydı' ? baslik : `${baslik} · Optik Kaydı`;
 }
 
 const SEKMELER = { bugun: 'bugun', tekrar: 'bugun', sorular: 'bugun', '': 'denemeler', yeni: 'denemeler', deneme: 'denemeler', duzenle: 'denemeler',
@@ -125,7 +125,7 @@ async function yonlendir() {
   sekmeSec(sayfa);
   // Soru sayfasında altta Önceki/Sonraki çubuğu var; alt menü gizlenir
   document.body.classList.toggle('soru-sayfasi', sayfa === 'soru');
-  ustCubuk('YKS Analiz');
+  ustCubuk('Optik Kaydı');
   try {
     switch (sayfa) {
       case '':
@@ -204,7 +204,7 @@ async function anaSayfa() {
         ? `${eklenen} / ${kacirilan} yanlış-boş soru eklendi`
         : 'Yanlış ve boş soruları henüz eklenmedi'}</div>`
       : '';
-    const ozet = d.bolumler.map((b) => `<div class="optik-satir"><span>${esc(b.kisa ?? b.ad)}</span>${optikCiz(b)}
+    const ozet = sosyaliTopla(d.bolumler).map((b) => `<div class="optik-satir"><span>${esc(b.kisa ?? b.ad)}</span>${optikCiz(b)}
       <b>${sayiYaz(netHesapla(b.d, b.y))}</b></div>`).join('');
     return `
       <a class="kart deneme-kart" href="#/deneme/${esc(d.id)}">
@@ -736,12 +736,18 @@ function denemeFormu(mevcut, soruSayisi = 0) {
   const form = document.getElementById('form');
   const bolumlerKutu = document.getElementById('bolumler');
 
-  function bolumleriCiz() {
+  // Eski denemede sosyal tek bölümdür; kullanıcı "Derslere böl" demedikçe öyle kalır
+  let bolunmemis = !!mevcut?.bolumler.some((b) => b.ad === SOSYAL.ad);
+  const bolumListesi = () => (bolunmemis && mevcut.tur === tur ? mevcut.bolumler : SINAVLAR[tur].bolumler);
+
+  // eski: kutulara yazılacak sayılar, bölüm adıyla eşleşir
+  function bolumleriCiz(eski = mevcut?.tur === tur ? mevcut.bolumler : []) {
     form.querySelectorAll('[data-tur]').forEach((b) =>
       b.setAttribute('aria-checked', String(b.dataset.tur === tur))
     );
-    const eski = mevcut?.tur === tur ? mevcut.bolumler : null;
-    bolumlerKutu.innerHTML = SINAVLAR[tur].bolumler.map((b, i) => `
+    bolumlerKutu.innerHTML = bolumListesi().map((b, i) => {
+      const e = eski.find((x) => x.ad === b.ad);
+      return `
       <div class="bolum" data-i="${i}">
         <div class="bolum-ust">
           <span class="bolum-ad">${b.ad} <span class="soluk">(${b.soru} soru)</span></span>
@@ -749,13 +755,15 @@ function denemeFormu(mevcut, soruSayisi = 0) {
         </div>
         <div class="dyb">
           <label>D<input type="number" inputmode="numeric" min="0" max="${b.soru}"
-            name="d${i}" placeholder="0" value="${eski?.[i]?.d || ''}"></label>
+            name="d${i}" placeholder="0" value="${e?.d || ''}"></label>
           <label>Y<input type="number" inputmode="numeric" min="0" max="${b.soru}"
-            name="y${i}" placeholder="0" value="${eski?.[i]?.y || ''}"></label>
+            name="y${i}" placeholder="0" value="${e?.y || ''}"></label>
           <label>B<output data-bos>${b.soru}</output></label>
         </div>
         <p class="hata kucuk" data-hata hidden></p>
-      </div>`).join('');
+        ${b.ad === SOSYAL.ad ? '<button type="button" class="baglanti-dugme" data-sosyal-bol>Derslere böl (tarih, coğrafya, felsefe, din)</button>' : ''}
+      </div>`;
+    }).join('');
     hesapla();
   }
 
@@ -771,7 +779,7 @@ function denemeFormu(mevcut, soruSayisi = 0) {
   function hesapla() {
     let toplam = 0;
     let hataVar = false;
-    const sonuc = SINAVLAR[tur].bolumler.map((b, i) => {
+    const sonuc = bolumListesi().map((b, i) => {
       const kutu = bolumlerKutu.querySelector(`[data-i="${i}"]`);
       const d = sayiOku(`d${i}`);
       const y = sayiOku(`y${i}`);
@@ -816,7 +824,42 @@ function denemeFormu(mevcut, soruSayisi = 0) {
     })
   );
 
-  bolumlerKutu.addEventListener('input', hesapla);
+  bolumlerKutu.addEventListener('input', (e) => {
+    hesapla();
+    sonrakiKutu(e);
+  });
+  // Dolu kutuya gelince sayı seçili olsun, yazınca eskisinin yerine geçsin
+  bolumlerKutu.addEventListener('focusin', (e) => {
+    if (e.target.matches('input')) e.target.select();
+  });
+  bolumlerKutu.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-sosyal-bol]')) return;
+    const girilen = bolumListesi().map((b, i) => ({
+      ad: b.ad, d: form.elements[`d${i}`].value, y: form.elements[`y${i}`].value,
+    }));
+    const sos = girilen.find((b) => b.ad === SOSYAL.ad);
+    if ((sos.d || sos.y) && !confirm(`Sosyaldeki ${sos.d || 0} doğru ve ${sos.y || 0} yanlışı derslere kendin yazacaksın. Devam edilsin mi?`)) return;
+    bolunmemis = false;
+    bolumleriCiz(girilen);
+    bolumlerKutu.querySelector(`[name="d${bolumListesi().findIndex((b) => b.ad === 'Tarih')}"]`).focus();
+  });
+
+  // Sayı tamamlanınca (bir rakam daha sığmıyorsa) sıradaki kutuya geçer: D → Y → sonraki dersin D'si.
+  // 7 soruda 5 yazınca geçer; 40 soruda 3 yazınca 30'lar olabileceği için bekler.
+  function sonrakiKutu(e) {
+    const kutu = e.target;
+    if (!kutu.matches('input') || e.inputType?.startsWith('delete') || kutu.value === '') return;
+    const bolum = kutu.closest('.bolum');
+    if (bolum.classList.contains('hatali')) return;
+    const { soru } = bolumListesi()[bolum.dataset.i];
+    const enCok = kutu.name[0] === 'y' ? soru - sayiOku(`d${bolum.dataset.i}`) : soru;
+    const v = Number(kutu.value);
+    if (v !== 0 && v * 10 <= enCok) return;
+    const kutular = [...bolumlerKutu.querySelectorAll('input')];
+    const sonraki = kutular[kutular.indexOf(kutu) + 1];
+    if (sonraki) sonraki.focus();
+    else kutu.blur(); // son kutu: klavye kapansın, toplam net ve Kaydet görünsün
+  }
 
   let kaydediliyor = false;
   form.addEventListener('submit', async (e) => {
@@ -2113,20 +2156,23 @@ async function gecmisSayfasi(turParam, donemParam) {
   gidisatOlaylari(g, tur);
 }
 
-// Net grafiğinde seçili bölüm (tür başına; -1 = toplam net). Sayfa açık kaldıkça hatırlanır.
+// Net grafiğinde seçili bölüm (tür başına; grafikBolumleri sırası, -1 = toplam net). Sayfa açık kaldıkça hatırlanır.
 const grafikBolumu = {};
 
 function netGrafigiHtml(g, tur, bolum) {
   const ad = sinavAdi(tur);
-  const liste = g.liste.slice(-GECMIS_GRAFIK_SINIRI);
-  const bolumAdi = bolum >= 0 ? SINAVLAR[tur].bolumler[bolum]?.ad : '';
+  const bolumAdi = bolum >= 0 ? grafikBolumleri(tur)[bolum]?.ad : '';
+  // Sosyal dersleri ayrı girilmemiş eski denemeler Tarih, Coğrafya… grafiğinde yer almaz
+  const uygun = bolumAdi ? g.liste.filter((x) => bolumBul(x.bolumler, bolumAdi)) : g.liste;
+  const liste = uygun.slice(-GECMIS_GRAFIK_SINIRI);
+  if (liste.length < 2) return `<p class="soluk kucuk">Grafik için ${esc(bolumAdi)} neti ayrı girilmiş en az iki deneme gerekiyor.</p>`;
   const deger = (x) => {
-    if (bolum < 0) return x.net;
-    const b = x.bolumler?.[bolum];
-    return b ? netHesapla(b.d, b.y) : 0;
+    if (!bolumAdi) return x.net;
+    const b = bolumBul(x.bolumler, bolumAdi);
+    return netHesapla(b.d, b.y);
   };
   // Rekor: seçili ölçüde en yüksek değere ilk ulaşan deneme (tüm denemeler içinde)
-  const rekor = g.liste.reduce((a, b) => (deger(b) > deger(a) + 1e-9 ? b : a));
+  const rekor = uygun.reduce((a, b) => (deger(b) > deger(a) + 1e-9 ? b : a));
   const baslik = (x) => `${tarihYaz(x.tarih)}${x.ad ? ` · ${x.ad}` : ''}: ${sayiYaz(deger(x))} net${bolumAdi ? ` (${bolumAdi})` : ''}`;
   return cizgiGrafik(liste.map((x) => ({ deger: deger(x), id: x.id, rekor: x === rekor, baslik: baslik(x) })), {
     etiket: `${ad} ${bolumAdi ? bolumAdi + ' ' : ''}netleri, eskiden yeniye`,
@@ -2153,7 +2199,7 @@ function gidisatCiz(g, tur) {
   const netGrafigi = liste.length >= 2
     ? netGrafigiHtml(g, tur, grafikBolumu[tur] ?? -1)
     : `<p class="soluk kucuk">Grafik için en az iki ${esc(ad)} denemesi gerekiyor.</p>`;
-  const bolumler = SINAVLAR[tur].bolumler;
+  const bolumler = grafikBolumleri(tur);
   const bolumSecici = liste.length >= 2 && bolumler.length > 1 ? `
     <div class="cipler bolum-secici" role="group" aria-label="Grafikte gösterilecek bölüm">
       ${[{ kisa: 'Toplam' }, ...bolumler].map((b, i) => `
@@ -2643,7 +2689,7 @@ async function ayarlarSayfasi() {
     const url = URL.createObjectURL(yedek.blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `yks-analiz-yedek-${bugun()}.json`;
+    a.download = `optik-kaydi-yedek-${bugun()}.json`;
     document.body.append(a);
     a.click();
     a.remove();
