@@ -1,7 +1,7 @@
 import { SINAVLAR, SOSYAL, HATA_TURLERI, bolumBul, grafikBolumleri, hataTuruAdi, netHesapla, sayiYaz, sosyaliTopla, toplamlar } from './sinavlar.js';
 import * as db from './db.js';
 import * as bulut from './bulut.js';
-import { fotoKucult, sayfaHazirla } from './foto.js';
+import { fotoKucult, kirp, sayfaHazirla } from './foto.js';
 import { dersler, dersBul, konununDersi } from './konular.js';
 import { AiHatasi, VARSAYILAN_MODEL, ISARET_VARSAYILAN, ILGILI_SINIRI, ilgiliKonulariDuzelt, soruyuAnalizEt, sayfayiAyir, modelleriGetir } from './ai.js';
 import { cozulmemis, denemeRaporu, eklemeDurumu, eksikDenemeler, gecmisRaporu, gidisat, kacanDagilimi, nedenDokumu, sureBekleyenler, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
@@ -10,7 +10,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, konuAnahtari, konuTekrarlari, tekrarDu
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.54';
+const SURUM = '1.55';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -289,7 +289,7 @@ function kurulumCiz() {
 function hosgeldinSayfasi() {
   const adimlar = [
     ['Denemeni gir', 'Doğru ve yanlış sayılarını yaz, netin kendiliğinden hesaplansın.'],
-    ['Yapamadığın soruları ekle', 'Fotoğrafını çek, konusunu seç.'],
+    ['Yapamadığın soruları ekle', 'Sayfanın fotoğrafını çek, sorunun üstüne parmağınla kutu çiz, konusunu seç.'],
     ['Eksiğini gör', 'Sana en çok net kaybettiren konular çıkar. Yapamadığın soruları birkaç gün sonra yeniden çözersin.'],
   ];
   ustCubuk('Optik Kaydı');
@@ -302,7 +302,7 @@ function hosgeldinSayfasi() {
     ${kurulumAlani()}
     <button class="buton ${kurulumGerek() ? '' : 'birincil'} genis" type="button" data-basla="#/yeni">${kurulumGerek() ? 'Eklemeden ilk denemeni gir' : 'İlk denemeni gir'}</button>
     <p class="hosgeldin-gec"><button class="baglanti-dugme" type="button" data-basla="#/">Önce uygulamaya bak</button></p>
-    <p class="soluk kucuk hosgeldin-gec">Üyelik yok. Denemelerin ve fotoğrafların telefonunda durur.</p>`;
+    <p class="soluk kucuk hosgeldin-gec">Üyelik yok. Denemelerin ve fotoğrafların bu cihazda durur.</p>`;
   kurulumCiz();
   ana.querySelectorAll('[data-basla]').forEach((d) => d.addEventListener('click', () => {
     localStorage.setItem(TANITIM, '1');
@@ -475,7 +475,7 @@ function nedensizKutusu(nedensiz) {
       <h2 id="nedensizBaslik">Neden kaçtığını işaretlemedin</h2>
       <ul class="gorevler">${nedensiz.map(({ kaynak, sorular }) => {
         const ad = esc(denemeAdi(kaynak));
-        const yol = aiVar ? `#/nedenler/${esc(kaynak.id)}` : `#/soru/${esc(sorular[0].id)}`;
+        const yol = `#/nedenler/${esc(kaynak.id)}`;
         return `<li class="gorev">
           <div class="gorev-yazi"><a class="gorev-ad" href="${yol}">${ad}</a>
             <span class="soluk kucuk">${sorular.length} soru${sorular.length === 1 && sorular[0].konu ? ` · ${esc(sorular[0].konu)}` : ''}</span></div>
@@ -1309,7 +1309,7 @@ async function denemeDetay(id) {
       <p class="uyari kucuk" id="fazlaSoru" role="status" hidden></p>
       <p class="soluk kucuk">${aiVar
         ? 'Kitapçığın sayfasını çek: AI soruları ve boş ile yanlışları ayırır, sen kaydırarak nedenini seçersin.'
-        : 'Konu eksiğin olan ve yapamadığın soruların fotoğrafını çek; dikkat hatalarını ve süren yetmeyenleri ekleme.'}
+        : 'Kitapçığın sayfasını çek, yapamadığın soruların üstüne parmağınla kutu çiz. Dikkat hatalarını ve süren yetmeyenleri ekleme.'}
         Fotoğraf çekmeden, yalnızca konusunu seçerek de ekleyebilirsin.</p>
       ${d.eklemeBitti ? `<p class="kucuk" id="hatirlatmaKapali">Bugün sayfasındaki hatırlatma kapalı.
         <button class="baglanti-dugme" type="button">Yeniden aç</button></p>` : ''}
@@ -1584,7 +1584,7 @@ async function konuTekrariCiz(sorular) {
 // Fotoğraf düğmeleri, durum yazıları ve soru listesi (deneme ve test soruları sayfalarında; soruBolumu doldurur)
 const fotoAlani = () => `
       <div class="satir">
-        <label class="buton birincil">${aiVar ? 'Sayfa çek' : 'Soru çek'}
+        <label class="buton birincil">Sayfa çek
           <input type="file" id="kamera" accept="image/*" capture="environment" class="gizli-dosya">
         </label>
         <label class="buton">Galeriden seç
@@ -1596,7 +1596,7 @@ const fotoAlani = () => `
       <p class="kucuk" id="fotoDurum" role="status" hidden></p>
       <button type="button" class="buton genis ai-dugme" id="analizEt" hidden></button>
       <p class="kucuk" id="analizDurum" role="status" hidden></p>
-      <a class="kisayol" id="hataKisayol" hidden></a>
+      <a class="buton birincil genis neden-ac" id="hataKisayol" hidden></a>
       <div class="soru-izgara" id="sorular"></div>
       <p class="is-bandi" id="isBandi" aria-hidden="true" hidden></p>`;
 
@@ -1677,7 +1677,7 @@ async function soruAlanlariniKaydet(soru, alanlar) {
   if (guncel) Object.assign(soru, { ...guncel, foto: soru.foto });
 }
 
-// ---- Seçim ekranı: ayrılan sorulardan yapamadıklarını seç ----
+// ---- Seçim ekranı (AI'lı kullanım): ayrılan sorulardan yapamadıklarını seç ----
 // sayfalar: [{ adaylar: [{foto, numara, isaret, okuma}], tum, bolundu }]. Sonuç: [{ aday, secim: 'yanlis'|'bos' }]
 const SECIMLER = [['yanlis', 'Yanlış'], ['bos', 'Boş']];
 
@@ -1692,10 +1692,8 @@ function soruSecimi(sayfalar, uyarilar) {
       if (a.isaret === 'bos' || a.isaret === 'yanlis') secim.set(`${si}-${ai}`, a.isaret);
     }));
     const aiSecti = secim.size > 0;
-    // Tek aday varsa (tek soru fotoğrafı) baştan seçili gelsin; AI yoksa her fotoğraf zaten bir yapılamayan soru
-    if (!aiVar || (sayfalar.length === 1 && sayfalar[0].adaylar.length === 1 && !secim.size)) {
-      sayfalar.forEach((s, si) => s.adaylar.forEach((_, ai) => { if (!secim.has(`${si}-${ai}`)) secim.set(`${si}-${ai}`, 'yanlis'); }));
-    }
+    // Tek aday varsa (tek soru fotoğrafı) baştan seçili gelsin
+    if (sayfalar.length === 1 && sayfalar[0].adaylar.length === 1 && !secim.size) secim.set('0-0', 'yanlis');
 
     function ciz() {
       urller.splice(0).forEach((u) => URL.revokeObjectURL(u));
@@ -1705,8 +1703,7 @@ function soruSecimi(sayfalar, uyarilar) {
         <div class="secim-ic">
           <div class="secim-ust">
             <h2>Hangi soruları yapamadın?</h2>
-            <p class="soluk kucuk">${aiVar ? 'Yanlış yaptığın ya da boş bıraktığın sorulara dokun. Nedenini sonra seçersin.'
-              : 'Yapamadığın sorulara dokun. Dikkat hatalarını ve süren yetmeyenleri seçme.'}</p>
+            <p class="soluk kucuk">Yanlış yaptığın ya da boş bıraktığın sorulara dokun. Nedenini sonra seçersin.</p>
             ${aiSecti ? `<p class="secim-ai kucuk">Yapay zeka kontrol kalemiyle işaretlenmiş soruları seçti.
               Yanlış seçtiyse dokunarak düzelt.</p>` : ''}
             ${uyarilar.map((u) => `<p class="uyari kucuk">${esc(u)}</p>`).join('')}
@@ -1715,7 +1712,7 @@ function soruSecimi(sayfalar, uyarilar) {
             <section class="secim-sayfa">
               ${sayfalar.length > 1 || s.bolundu ? `
               <div class="secim-sayfa-ust">
-                <span class="soluk kucuk">${sayfalar.length > 1 ? `Fotoğraf ${si + 1}${aiVar ? ' · ' : ''}` : ''}${s.bolundu ? `${s.adaylar.length} soru bulundu` : aiVar ? 'Bölünmedi' : ''}</span>
+                <span class="soluk kucuk">${sayfalar.length > 1 ? `Fotoğraf ${si + 1} · ` : ''}${s.bolundu ? `${s.adaylar.length} soru bulundu` : 'Bölünmedi'}</span>
                 ${s.bolundu ? `<button type="button" class="baglanti-dugme kucuk" data-bolme="${si}">Yanlış bölündü, tek soru ekle</button>` : ''}
               </div>` : ''}
               <div class="secim-izgara">
@@ -1785,6 +1782,178 @@ function soruSecimi(sayfalar, uyarilar) {
     ciz();
     document.body.append(pencere);
     pencere.showModal();
+  });
+}
+
+// ---- Soru kesme (AI'sız kullanım): sayfa fotoğrafında sorunun üstüne parmakla kutu çizilir ----
+// sayfalar: [Blob]. Sonuç: [{ aday: { sayfa, kutu }, secim: 'yanlis'|'bos' }]; kutu: [üst, sol, alt, sağ], 0–1000
+const KOSE_ALANI = 30;     // köşeyi tutmak için parmağın en çok bu kadar uzağı (piksel)
+const EN_KUCUK_KUTU = 24;  // bundan ince kutu yanlışlıkla çizilmiştir (piksel)
+
+function soruKesme(sayfalar) {
+  return new Promise((coz) => {
+    const bitenler = []; // önceki fotoğraflardan kesilenler
+    let no = 0;
+    let kutular = [];    // bu fotoğrafta: { kutu, secim }; secim boşsa Yanlış / Boş daha seçilmedi
+    let secili = null;
+    let cizim = null;    // süren parmak hareketi
+    let mesgul = true;   // fotoğraf açılıyor
+    let kilit = 0;       // düğmeler değişince kısa süre basılmaz: çift dokunuş yerine gelen düğmeye gitmesin
+    let adres = '';
+
+    const pencere = document.createElement('dialog');
+    pencere.className = 'secim-ekrani kes-ekrani';
+    pencere.setAttribute('aria-label', 'Yapamadığın soruları işaretle');
+    pencere.innerHTML = `
+      <div class="kes-ust"><button type="button" class="baglanti-dugme" data-vazgec>Vazgeç</button><span class="kucuk soluk" data-no></span></div>
+      <div class="kes-alan"><div class="kes-sayfa"><img alt="Sayfa fotoğrafı" draggable="false"><div data-kutular></div></div></div>
+      <p class="kes-ipucu kucuk" role="status"></p>
+      <div class="secim-alt"></div>`;
+    const bul = (secici) => pencere.querySelector(secici);
+    const alan = bul('.kes-alan');
+    const sayfaYeri = bul('.kes-sayfa');
+    const img = bul('img');
+
+    const kesilenler = () => [...bitenler, ...kutular.filter((k) => k.secim)
+      .map((k) => ({ aday: { sayfa: sayfalar[no], kutu: k.kutu }, secim: k.secim }))];
+
+    function kutulariCiz() {
+      bul('[data-kutular]').innerHTML = kutular.map((k) => {
+        const [ust, sol, alt, sag] = k.kutu.map((v) => v / 10);
+        return `<div class="kes-kutu ${k.secim}${k === secili ? ' secili' : ''}" style="top:${ust}%;left:${sol}%;width:${sag - sol}%;height:${alt - ust}%">
+          ${k.secim ? `<span>${k.secim === 'bos' ? 'Boş' : 'Yanlış'}</span>` : ''}${k === secili ? '<i></i><i></i><i></i><i></i>' : ''}</div>`;
+      }).join('');
+    }
+    function ciz() {
+      kutulariCiz();
+      const son = no === sayfalar.length - 1;
+      const n = kesilenler().length;
+      bul('[data-no]').textContent = sayfalar.length > 1 ? `Fotoğraf ${no + 1} / ${sayfalar.length}` : '';
+      bul('.kes-ipucu').textContent = secili ? 'Yanlış mıydı, boş mu? Kutuyu köşelerinden düzeltebilirsin.'
+        : kutular.length ? 'Sıradaki soruya kutu çiz. Değiştirmek için kutuya dokun.'
+        : 'Yapamadığın sorunun üstüne parmağınla kutu çiz.';
+      bul('.secim-alt').innerHTML = secili
+        ? `${SECIMLER.map(([k, ad]) =>
+          `<button type="button" class="buton" data-deger="${k}" aria-pressed="${secili.secim === k}">${ad}</button>`).join('')}
+          <button type="button" class="buton tehlike" data-sil>Sil</button>`
+        : `${kutular.length ? '' : '<button type="button" class="buton" data-tam>Kesmeden ekle</button>'}
+          ${son && !n ? '' : `<button type="button" class="buton birincil" data-ileri>${
+            son ? `Bitti (${n} soru)` : kutular.length ? 'Sıradaki fotoğraf' : 'Bu fotoğrafı geç'}</button>`}`;
+    }
+
+    async function sayfaAc() {
+      mesgul = true;
+      kutular = [];
+      secili = null;
+      URL.revokeObjectURL(adres);
+      img.src = adres = URL.createObjectURL(sayfalar[no]);
+      ciz();
+      try { await img.decode(); } catch { /* boyutu bilinmezse alanı kaplar */ }
+      if (img.naturalWidth) sayfaYeri.style.setProperty('--oran', img.naturalWidth / img.naturalHeight);
+      mesgul = false;
+    }
+    function sayfaBitti() {
+      if (no === sayfalar.length - 1) return kapat(kesilenler());
+      bitenler.splice(0, Infinity, ...kesilenler());
+      no++;
+      sayfaAc();
+    }
+    function kapat(sonuc) {
+      coz(sonuc);
+      pencere.close();
+    }
+    // Geri hareketi yanlışlıkla da yapılabilir (kutu ekranın kenarından çizilirken); fotoğraf saklanmadığı için hep sorulur
+    function vazgec(geri) {
+      if ((!geri && !kutular.length && !bitenler.length) || confirm('İşaretlediklerin eklenmeden çıkılsın mı?')) kapat([]);
+    }
+
+    // Parmağın sayfadaki yeri (0–1000, sayfanın dışına taşmaz) ve bir pikselin o ölçekteki karşılığı
+    const olcu = (e) => {
+      const r = sayfaYeri.getBoundingClientRect();
+      const sinirla = (v) => Math.min(1000, Math.max(0, v));
+      return { x: sinirla((e.clientX - r.left) / r.width * 1000), y: sinirla((e.clientY - r.top) / r.height * 1000), px: 1000 / r.width, py: 1000 / r.height };
+    };
+    alan.addEventListener('pointerdown', (e) => {
+      if (cizim) return cizimiGeriAl(); // ikinci parmak: çizmek değil, yakınlaştırmak istedi
+      if (mesgul || !e.isPrimary || e.button) return;
+      try { alan.setPointerCapture(e.pointerId); } catch { /* yakalanamasa da olur */ }
+      const { x, y, px, py } = olcu(e);
+      cizim = { id: e.pointerId, basX: e.clientX, basY: e.clientY, x0: x, y0: y, dx: 0, dy: 0, k: null,
+        geri: { kutular, secili, kutu: secili?.kutu } };
+      if (!secili) return;
+      // Köşeden tutulduysa karşı köşe sabit kalır
+      const [ust, sol, alt, sag] = secili.kutu;
+      const [kose] = [[sol, ust, sag, alt], [sag, ust, sol, alt], [sol, alt, sag, ust], [sag, alt, sol, ust]]
+        .map(([kx, ky, x0, y0]) => ({ x0, y0, dx: kx - x, dy: ky - y, uzak: Math.hypot((kx - x) / px, (ky - y) / py) }))
+        .sort((a, b) => a.uzak - b.uzak);
+      if (kose.uzak <= KOSE_ALANI) Object.assign(cizim, kose, { k: secili });
+    });
+    alan.addEventListener('pointermove', (e) => {
+      if (cizim?.id !== e.pointerId) return;
+      if (!cizim.k) {
+        if (Math.hypot(e.clientX - cizim.basX, e.clientY - cizim.basY) < 8) return;
+        cizim.k = { kutu: [0, 0, 0, 0], secim: '' };
+        kutular = [...kutular.filter((k) => k.secim), cizim.k]; // Yanlış / Boş seçilmemiş kutunun yerine yenisi
+        secili = cizim.k;
+      }
+      const { x, y } = olcu(e);
+      const x1 = Math.min(1000, Math.max(0, x + cizim.dx));
+      const y1 = Math.min(1000, Math.max(0, y + cizim.dy));
+      cizim.k.kutu = [Math.min(cizim.y0, y1), Math.min(cizim.x0, x1), Math.max(cizim.y0, y1), Math.max(cizim.x0, x1)];
+      kutulariCiz();
+    });
+    function cizimiGeriAl() {
+      ({ kutular, secili } = cizim.geri);
+      if (secili) secili.kutu = cizim.geri.kutu;
+      cizim = null;
+      ciz();
+    }
+    alan.addEventListener('pointercancel', (e) => { if (cizim?.id === e.pointerId) cizimiGeriAl(); });
+    alan.addEventListener('pointerup', (e) => {
+      if (cizim?.id !== e.pointerId) return;
+      const { x, y, px, py } = olcu(e);
+      if (cizim.k) {
+        const [ust, sol, alt, sag] = cizim.k.kutu;
+        if ((sag - sol) / px < EN_KUCUK_KUTU || (alt - ust) / py < EN_KUCUK_KUTU) return cizimiGeriAl();
+      } else if (!secili || secili.secim) {
+        // Dokunuş: altındaki kutu (iç içeyse son çizilen) seçilir, boş yere dokununca seçim kalkar
+        secili = kutular.findLast(({ kutu: [ust, sol, alt, sag] }) => y >= ust && y <= alt && x >= sol && x <= sag) ?? null;
+      }
+      cizim = null;
+      ciz();
+    });
+
+    pencere.addEventListener('click', (e) => {
+      const d = e.target.closest('button');
+      if (!d || mesgul || Date.now() < kilit) return;
+      kilit = Date.now() + 350;
+      if (d.dataset.deger) {
+        secili.secim = d.dataset.deger;
+        const tam = kutular.length === 1 && secili.kutu.join() === '0,0,1000,1000';
+        secili = null;
+        if (tam) return sayfaBitti(); // "Kesmeden ekle": bu fotoğrafta başka soru yok
+      } else if (d.hasAttribute('data-sil')) {
+        kutular = kutular.filter((k) => k !== secili);
+        secili = null;
+      } else if (d.hasAttribute('data-tam')) {
+        secili = { kutu: [0, 0, 1000, 1000], secim: '' };
+        kutular = [secili];
+      } else if (d.hasAttribute('data-ileri')) {
+        return sayfaBitti();
+      } else return vazgec(false);
+      ciz();
+    });
+    pencere.addEventListener('cancel', (e) => { e.preventDefault(); vazgec(true); });
+    // Tarayıcı pencereyi sormadan kapatırsa (telefonda art arda geri) işaretlenenler kaybolmaz, eklenir
+    pencere.addEventListener('close', () => {
+      coz(kesilenler());
+      URL.revokeObjectURL(adres);
+      pencere.remove();
+    });
+
+    document.body.append(pencere);
+    pencere.showModal();
+    sayfaAc();
   });
 }
 
@@ -1890,11 +2059,8 @@ async function soruBolumu(deneme, t) {
     const isaretsiz = sorular.filter((s) => !s.hataTuru);
     const kisayol = document.getElementById('hataKisayol');
     kisayol.hidden = isaretsiz.length === 0;
-    if (isaretsiz.length) {
-      kisayol.className = aiVar ? 'buton birincil genis neden-ac' : 'kisayol';
-      kisayol.href = aiVar ? `#/nedenler/${deneme.id}` : `#/soru/${isaretsiz[0].id}`;
-      kisayol.textContent = aiVar ? `Nedenlerini seç (${isaretsiz.length} soru)` : `Nedeni seçilmemiş ${isaretsiz.length} soru`;
-    }
+    kisayol.href = `#/nedenler/${deneme.id}`;
+    kisayol.textContent = `${aiVar ? 'Nedenlerini' : 'Konu ve nedenini'} seç (${isaretsiz.length} soru)`;
   }
 
   if (surenAnaliz === deneme.id) setTimeout(() => analizGoster('Analiz sürüyor; bitince bu sayfa kendiliğinden yenilenecek.'));
@@ -1933,7 +2099,7 @@ async function soruBolumu(deneme, t) {
   }
 
   // Fotoğraflar (sayfa ya da tek soru) → AI sorulara ayırır → kullanıcı yapamadıklarını seçer → eklenir.
-  // Anahtar yoksa ya da ayırma başarısız olursa fotoğraf tek soru olarak seçime gelir.
+  // Ayırma başarısız olursa fotoğraf tek soru olarak seçime gelir. Anahtar yoksa kullanıcı soruları kendisi keser.
   async function fotoEkle(dosyalar) {
     const resimler = [...dosyalar].filter((f) => f.type.startsWith('image/') || f.type === '');
     if (!resimler.length) return;
@@ -1941,7 +2107,7 @@ async function soruBolumu(deneme, t) {
     const { tur } = deneme; // fotoğraf işlenirken seçim değişebilir
     const sayfalar = []; // her fotoğraf: { adaylar: [...], tum: bölünmemiş hali, bolundu }
     const uyarilar = new Set();
-    let ayirmaKapali = !ayarlar.anahtar;
+    let ayirmaKapali = false;
     let acilamayan = 0;
     try {
       for (let i = 0; i < resimler.length; i++) {
@@ -1950,6 +2116,10 @@ async function soruBolumu(deneme, t) {
         const sayfa = await sayfaHazirla(resimler[i]);
         if (!sayfa) {
           acilamayan++;
+          continue;
+        }
+        if (!ayarlar.anahtar) {
+          sayfalar.push(sayfa);
           continue;
         }
         const tum = { foto: await fotoKucult(sayfa), numara: '' };
@@ -1977,23 +2147,33 @@ async function soruBolumu(deneme, t) {
       return;
     }
     durumGoster('');
+    let metin = '';
     if (acilamayan) {
-      const metin = `${resimler.length > 1 ? `${acilamayan} fotoğraf` : 'Fotoğraf'} açılamadı. Bozuk ya da desteklenmeyen türde olabilir; ekran görüntüsünü alıp onu ekle.`;
+      metin = `${resimler.length > 1 ? `${acilamayan} fotoğraf` : 'Fotoğraf'} açılamadı. Bozuk ya da desteklenmeyen türde olabilir; ekran görüntüsünü alıp onu ekle.`;
       if (!sayfalar.length) return durumGoster(metin, 'hata');
       uyarilar.add(metin);
     }
 
-    const secilenler = await soruSecimi(sayfalar, [...uyarilar]);
+    const secilenler = await (ayarlar.anahtar ? soruSecimi(sayfalar, [...uyarilar]) : soruKesme(sayfalar));
+    if (!ayarlar.anahtar) durumGoster(secilenler.length ? 'Sorular ekleniyor…' : metin, secilenler.length ? 'soluk' : 'hata');
     if (!secilenler.length) return;
     const baslangic = Date.now();
+    let eklenen = 0;
+    let kesilemeyen = 0;
     try {
       for (let i = 0; i < secilenler.length; i++) {
         const { aday, secim } = secilenler[i];
+        // Kesilemeyen soru (bellek azsa) kaydedilmez, ötekiler eklenir; fotoğrafı boş kayıt yedeği bozardı
+        const foto = aday.foto ?? await kirp(aday.sayfa, aday.kutu, 0).catch((e) => console.error(e));
+        if (!foto) {
+          kesilemeyen++;
+          continue;
+        }
         const soru = {
           id: db.yeniId(),
           denemeId: deneme.id,
           ...(deneme.test ? { tur } : {}),
-          foto: aday.foto,
+          foto,
           numara: aday.numara || '',
           durum: secim === 'yanlis' ? 'yanlis' : 'bos',
           hataTuru: '',
@@ -2002,10 +2182,13 @@ async function soruBolumu(deneme, t) {
         await db.kaydet('sorular', soru);
         if (deneme.test) sorular.unshift(soru);
         else sorular.push(soru);
+        eklenen++;
       }
+      if (kesilemeyen) metin = `${kesilemeyen} soru fotoğraftan kesilemedi, ${eklenen} soru eklendi. Eksik olanın sayfasını yeniden ekle. ${metin}`;
+      if (!ayarlar.anahtar) durumGoster(metin, 'hata');
     } catch (e) {
       console.error(e);
-      durumGoster(`Sorular kaydedilemedi: ${e.message}`, 'hata');
+      durumGoster(`${eklenen ? `${eklenen} soru eklendi, kalanı kaydedilemedi` : 'Sorular kaydedilemedi'}: ${e.message}`, 'hata');
     }
     // Eklenen sorular hemen konu analizine girsin
     if (ekranda()) {
@@ -2489,8 +2672,9 @@ async function soruSayfasi(id) {
   formuDoldur();
 }
 
-// ---- Kaydırmalı neden seçimi (AI'lı kullanım) ----
+// ---- Kaydırmalı neden seçimi ----
 // Nedeni seçilmemiş sorular tam ekran, alt alta; seçince sıradakine kayar. Konu eksiğinde önce "Tekrar ekle" çıkar.
+// AI'sız kullanımda konu da burada elle seçilir.
 
 async function nedenlerSayfasi(id) {
   const kaynak = id === TEST ? testKaynagi('') : await db.getir('denemeler', id);
@@ -2504,7 +2688,8 @@ async function nedenlerSayfasi(id) {
         <p class="kaydir-ust kucuk"><span>${i + 1} / ${sorular.length}${s.numara ? ` · ${esc(s.numara)}. soru` : ''}</span><span>${s.durum === 'bos' ? 'Boş' : 'Yanlış'}</span></p>
         ${s.foto ? `<button type="button" class="kaydir-foto" aria-label="Fotoğrafı büyüt"><img src="${fotoUrl(s.foto)}" alt="Soru ${i + 1}" loading="lazy"></button>`
           : '<p class="kaydir-foto fotosuz">Fotoğrafsız</p>'}
-        <p class="kaydir-konu kucuk"></p>
+        ${aiVar ? '<p class="kaydir-konu kucuk"></p>'
+          : '<div class="kaydir-secim"><select data-ders aria-label="Ders"></select><select data-konu aria-label="Konu"></select></div>'}
         <div class="kaydir-nedenler" role="group" aria-label="Neden kaçtı?">${nedenler().map((h) =>
           `<button type="button" class="buton" data-neden="${h.kod}" aria-pressed="false">${h.ad}</button>`).join('')}</div>
         <div class="kaydir-tekrar" role="status"></div>
@@ -2535,9 +2720,11 @@ async function nedenlerSayfasi(id) {
   // Konu eksiği seçilince: "Tekrar ekle" ya da konunun zaten programda olduğu. Beklenecek bir şey yoksa false döner
   async function tekrarYaz(bolum, s) {
     const yer = bolum.querySelector('.kaydir-tekrar');
-    if (s.hataTuru !== 'bilgi') { yer.innerHTML = ''; return false; }
+    const konuBekle = !aiVar && s.hataTuru && !s.konu;
+    if (s.hataTuru !== 'bilgi' && !konuBekle) { yer.innerHTML = ''; return false; }
     if (!s.konu) {
-      yer.innerHTML = '<p class="kucuk soluk">Konusu belli olunca tekrarını buradan ya da deneme sayfasından ekleyebilirsin.</p>';
+      yer.innerHTML = `<p class="kucuk soluk">${konuBekle ? 'Konusunu da seçersen raporda çıkar. Seçmeyeceksen kaydırıp geç.'
+        : 'Konusu belli olunca tekrarını buradan ya da deneme sayfasından ekleyebilirsin.'}</p>`;
       return true;
     }
     const d = await konulariOku();
@@ -2550,13 +2737,48 @@ async function nedenlerSayfasi(id) {
     return true;
   }
 
+  // Neden (AI'sızken konu da) seçildiyse ve sorulacak bir şey kalmadıysa sıradakine kayar
+  async function devam(bolum, soru) {
+    const kod = soru.hataTuru;
+    if (!(await tekrarYaz(bolum, soru)) && kod) birazdanKay(bolum, soru, kod);
+  }
+
   function ozetYaz() {
     document.getElementById('kaydirOzet').textContent = nedenler()
       .map((h) => [h.ad, sorular.filter((s) => s.hataTuru === h.kod).length])
       .filter(([, n]) => n).map(([ad, n]) => `${ad}: ${n}`).join(' · ');
   }
 
-  sorular.forEach((s, i) => konuYaz(kap.children[i], s));
+  // AI'sız: ders ve konu listeleri. Seçilen ders, dersi seçilmemiş sonraki sorulara da gelir
+  const dersYaz = (bolum, s, ders) => {
+    const tur = s.tur ?? kaynak.tur;
+    const liste = dersler(tur);
+    const secili = dersBul(tur, ders) ?? (liste.length === 1 ? liste[0] : null);
+    const secenek = (ad, x) => `<option${ad === x ? ' selected' : ''}>${esc(ad)}</option>`;
+    bolum.querySelector('[data-ders]').innerHTML = '<option value="">Ders seç</option>' + liste.map((d) => secenek(d.ad, secili?.ad)).join('');
+    const konu = bolum.querySelector('[data-konu]');
+    konu.innerHTML = `<option value="">${secili ? 'Konu seç' : 'Önce ders seç'}</option>` + (secili?.konular ?? []).map((k) => secenek(k, s.konu)).join('');
+    konu.disabled = !secili;
+  };
+  sorular.forEach((s, i) => (aiVar ? konuYaz(kap.children[i], s) : dersYaz(kap.children[i], s, s.ders)));
+  kap.addEventListener('change', async (e) => {
+    const bolum = e.target.closest('.kaydir-soru');
+    const i = sorular.findIndex((s) => s.id === bolum?.dataset.id);
+    if (i < 0) return;
+    const soru = sorular[i];
+    const ders = bolum.querySelector('[data-ders]').value;
+    const dersDegisti = e.target.matches('[data-ders]');
+    const konu = dersDegisti ? '' : e.target.value;
+    const kayit = soruAlanlariniKaydet(soru, {
+      ders, konu, ilgiliKonular: ilgiliKonulariDuzelt(soru.tur ?? kaynak.tur, soru.ilgiliKonular, konu), elle: true, analizHata: '',
+    });
+    if (dersDegisti) {
+      dersYaz(bolum, soru, ders);
+      sorular.forEach((s, j) => { if (j > i && !s.ders) dersYaz(kap.children[j], s, ders); });
+    }
+    await kayit;
+    if (bolum.isConnected) await devam(bolum, soru);
+  });
   kap.addEventListener('click', async (e) => {
     const bolum = e.target.closest('.kaydir-soru');
     const soru = sorular.find((s) => s.id === bolum?.dataset.id);
@@ -2578,8 +2800,7 @@ async function nedenlerSayfasi(id) {
     bolum.querySelectorAll('[data-neden]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.neden === kod)));
     ozetYaz();
     bugunRozeti();
-    const bekle = await tekrarYaz(bolum, soru);
-    if (kod && !bekle) birazdanKay(bolum, soru, kod);
+    await devam(bolum, soru);
   });
 
   // Analiz arka planda sürüyorsa konular geldikçe yazılır
