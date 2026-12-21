@@ -10,7 +10,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, konuTekrarlari, tekrarDurumu, tekrarLi
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.46';
+const SURUM = '1.47';
 
 // ---- Yardımcılar ----
 
@@ -555,7 +555,7 @@ function vitrin(denemeler) {
       : `<button type="button" class="siralama-gir" data-siralama-gir="${esc(son.id)}">+ Sıralama gir</button>`;
     return `<div class="tur-kutu">
       <a class="tur-kutu-ust" href="#/deneme/${esc(son.id)}" aria-label="Son ${esc(sinavAdi(tur))} denemesini aç">
-        <span class="tur-kutu-ad">${esc(tur)} <span>· ${kisaTarih(son.tarih)}</span></span>
+        <span class="tur-kutu-ad">${esc(sinavAdi(tur))} <span>· ${kisaTarih(son.tarih)}</span></span>
         <span class="tur-kutu-net"><strong>${sayiYaz(son.net)}</strong> net ${degisimYaz(fark)}</span>
       </a>
       ${rekor ? `<p class="tur-kutu-satir">${rekor}</p>` : ''}
@@ -705,7 +705,7 @@ function denemeFormu(mevcut, soruSayisi = 0) {
     <form id="form" novalidate>
       <div class="segment" role="radiogroup" aria-label="Sınav türü">
         ${Object.entries(SINAVLAR).map(([k, s]) => `
-          <button type="button" role="radio" data-tur="${k}" ${turKilitli && k !== tur ? 'disabled' : ''}>${s.ad}</button>`).join('')}
+          <button type="button" role="radio" data-tur="${k}" aria-label="${s.ad}" ${turKilitli && k !== tur ? 'disabled' : ''}>${s.kisa}</button>`).join('')}
       </div>
       ${turKilitli ? `<p class="soluk kucuk">Bu denemeye ${soruSayisi} soru eklendiği için türü değiştirilemez.</p>` : ''}
       <label class="alan">Tarih
@@ -1016,7 +1016,7 @@ async function testSorulariSayfasi() {
       <h3 id="testTurBaslik">Hangi sınavın sorusu?</h3>
       <div class="segment" role="radiogroup" aria-labelledby="testTurBaslik" id="testTur">
         ${Object.entries(SINAVLAR).map(([k, s]) =>
-          `<button type="button" role="radio" data-tur="${k}" aria-checked="${k === kaynak.tur}">${esc(s.ad)}</button>`).join('')}
+          `<button type="button" role="radio" data-tur="${k}" aria-label="${esc(s.ad)}" aria-checked="${k === kaynak.tur}">${esc(s.kisa)}</button>`).join('')}
       </div>
       <p class="soluk kucuk">Bilmediğin ya da çözümünü zor anladığın soruları ekle; dikkat hatalarını ekleme.
         Günde 3-5 soru yeter. Nedenini seçtiğin soru sonra Tekrar'da karşına çıkar.</p>
@@ -2185,7 +2185,7 @@ async function gecmisSayfasi(turParam, donemParam) {
   const sekmeler = `
     <nav class="segment" aria-label="Sınav türü">
       ${Object.entries(SINAVLAR).map(([k, s]) => `
-        <a href="#/gecmis/${k}" ${k === tur ? 'aria-current="page"' : ''} title="${s.ad}">${k}${sayilar[k] ? ` (${sayilar[k]})` : ''}</a>`).join('')}
+        <a href="#/gecmis/${k}" ${k === tur ? 'aria-current="page"' : ''} title="${s.ad}">${s.kisa}${sayilar[k] ? ` (${sayilar[k]})` : ''}</a>`).join('')}
     </nav>`;
 
   if (!r.denemeSayisi) {

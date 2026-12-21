@@ -238,7 +238,7 @@ main > .vitrin { margin-top: -16px; }
 
 /* Bir bölümün bütün soruları: doğru dolu, yanlış kırmızı, boş halka. Satır 40 sorudur; bölümler aynı ölçüde. */
 .optik { display: grid; gap: 3px; margin-top: 12px; }
-.optik-satir { display: grid; grid-template-columns: 30px minmax(0, 1fr) 44px; align-items: center; gap: 8px; font-size: 13px; line-height: 1.5; color: var(--soluk); }
+.optik-satir { display: grid; grid-template-columns: 34px minmax(0, 1fr) 44px; align-items: center; gap: 8px; font-size: 13px; line-height: 1.5; color: var(--soluk); }
 .optik-satir b { text-align: right; font-size: 14px; font-weight: 700; color: var(--yazi); }
 .optik svg, .optik-hucre svg { display: block; height: auto; }
 .optik-d { fill: var(--yazi); }

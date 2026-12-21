@@ -157,6 +157,87 @@ export const DERSLER = {
   ],
 };
 
+// ---- AYT eşit ağırlık ve sözel ----
+const EDEBIYAT = {
+  ad: 'Edebiyat', bolum: 'Türk Dili ve Edebiyatı',
+  konular: [
+    'Anlam Bilgisi', 'Şiir Bilgisi', 'Edebi Sanatlar', 'Düzyazı Türleri', 'İslamiyet Öncesi Türk Edebiyatı',
+    'Geçiş Dönemi Eserleri', 'Halk Edebiyatı', 'Divan Edebiyatı', 'Tanzimat Edebiyatı', 'Servetifünun Edebiyatı',
+    'Fecriati Edebiyatı', 'Milli Edebiyat', 'Cumhuriyet Dönemi Şiiri', 'Cumhuriyet Dönemi Roman ve Hikâyesi',
+    'Cumhuriyet Dönemi Tiyatro ve Öğretici Metinler', 'Edebi Akımlar', 'Dünya Edebiyatı',
+  ],
+};
+// Tarih-1 ve Tarih-2 aynı konulardan sorar: netleri ayrı girilir, konu kaybı tek "Tarih" dersinde toplanır.
+const AYT_TARIH = {
+  ad: 'Tarih', bolum: 'Tarih-1',
+  konular: [
+    'Tarih Bilimi', 'İlk Uygarlıklar', 'İlk Türk Devletleri', 'İslam Tarihi ve Uygarlığı',
+    'Orta Çağda Avrupa ve Dünya', 'Türk-İslam Devletleri', 'Selçuklu Türkiyesi ve Beylikler',
+    'Osmanlı Kuruluş ve Yükselme Dönemi', 'Osmanlı Kültür ve Medeniyeti', 'Osmanlı Duraklama ve Gerileme Dönemi',
+    'Yeni ve Yakın Çağda Avrupa', 'Osmanlı Dağılma Dönemi', 'XX. Yüzyıl Başlarında Osmanlı ve Dünya',
+    'I. Dünya Savaşı ve Milli Mücadeleye Hazırlık', 'Kurtuluş Savaşı ve Antlaşmalar', 'Atatürkçülük ve Türk İnkılabı',
+    'Atatürk Dönemi Türk Dış Politikası', 'İki Savaş Arası Dönem ve II. Dünya Savaşı', 'Soğuk Savaş Dönemi',
+    'Yumuşama Dönemi ve Sonrası', 'Küreselleşen Dünya',
+  ],
+};
+const COGRAFYA_1 = [
+  'Coğrafi Konum', 'Harita Bilgisi', 'İklim Bilgisi', "Türkiye'nin İklimi ve Bitki Örtüsü", 'Yer Şekilleri',
+  'Nüfus ve Yerleşme', "Türkiye'de Nüfus ve Yerleşme", 'Ekonomik Faaliyetler', 'Türkiye Ekonomisi',
+  'Çevre ve Toplum', 'Doğal Afetler',
+];
+const COGRAFYA_2 = [
+  'Ekosistem ve Madde Döngüleri', 'Doğadaki Ekstrem Olaylar', 'Nüfus Politikaları', 'Göç ve Şehirleşme',
+  'Küresel Ticaret', "Türkiye'de Tarım ve Hayvancılık", "Türkiye'de Sanayi", "Türkiye'de Ulaşım",
+  'Enerji Kaynakları ve Taşımacılığı', 'Ülkeler Arası Etkileşim ve Örgütler', 'Bölgesel Kalkınma Projeleri',
+  "Türkiye'nin Jeopolitik Konumu", 'Çevre Sorunları ve Doğal Kaynaklar',
+];
+
+DERSLER['AYT-EA'] = [
+  EDEBIYAT,
+  AYT_TARIH,
+  { ad: 'Coğrafya', bolum: 'Coğrafya-1', konular: COGRAFYA_1 },
+  ...DERSLER.AYT.filter((d) => d.bolum === 'Matematik'), // aynı matematik testi
+];
+
+DERSLER['AYT-SOZ'] = [
+  EDEBIYAT,
+  AYT_TARIH,
+  { ad: 'Coğrafya', bolum: 'Coğrafya-1', konular: [...COGRAFYA_1, ...COGRAFYA_2] },
+  {
+    ad: 'Felsefe', bolum: 'Felsefe Grubu',
+    konular: [
+      'Felsefeyi Tanıma', 'Felsefe ile Düşünme', 'Bilgi Felsefesi', 'Varlık Felsefesi', 'Ahlak Felsefesi',
+      'Bilim Felsefesi', 'Din Felsefesi', 'Siyaset Felsefesi', 'Sanat Felsefesi', 'Felsefe Tarihi',
+      'Felsefi Metin Analizi',
+    ],
+  },
+  {
+    ad: 'Mantık', bolum: 'Felsefe Grubu',
+    konular: ['Mantığa Giriş', 'Klasik Mantık', 'Mantık ve Dil', 'Sembolik Mantık'],
+  },
+  {
+    ad: 'Psikoloji', bolum: 'Felsefe Grubu',
+    konular: [
+      'Psikoloji Bilimini Tanıma', 'Psikolojinin Temel Süreçleri', 'Öğrenme, Bellek ve Düşünme',
+      'Ruh Sağlığının Temelleri',
+    ],
+  },
+  {
+    ad: 'Sosyoloji', bolum: 'Felsefe Grubu',
+    konular: [
+      'Sosyolojiye Giriş', 'Birey ve Toplum', 'Toplumsal Yapı', 'Toplumsal Değişme ve Gelişme',
+      'Toplum ve Kültür', 'Toplumsal Kurumlar',
+    ],
+  },
+  {
+    ad: 'Din Kültürü', bolum: 'Din Kültürü ve Ahlak Bilgisi',
+    konular: [
+      'İnanç', 'İbadet', 'Ahlak ve Değerler', 'Hz. Muhammed', "Kur'an ve Akıl", 'İslam ve Bilim',
+      "Anadolu'da İslam", 'Tasavvufi Yorumlar', 'Güncel Dini Meseleler', 'Diğer Dinler',
+    ],
+  },
+];
+
 export function dersler(tur) {
   return DERSLER[tur] ?? [];
 }

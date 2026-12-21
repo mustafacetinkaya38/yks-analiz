@@ -1,8 +1,15 @@
 // Sınav türleri ve bölümleri. Soru sayıları YKS'ye göredir.
-// "kisa" listede bölüm özetini yazarken kullanılır.
+// Bölümün "kisa"sı listede bölüm özetinde, sınavınki yan yana seçim düğmelerinde yazar.
+// Anahtarlar (TYT, AYT…) denemelerde saklanır, değiştirilmez; AYT sayısaldır.
+const EDEBIYAT_SOSYAL_1 = [
+  { ad: 'Türk Dili ve Edebiyatı', kisa: 'Edb', soru: 24 },
+  { ad: 'Tarih-1', kisa: 'Tar1', soru: 10 },
+  { ad: 'Coğrafya-1', kisa: 'Coğ1', soru: 6 },
+];
+
 export const SINAVLAR = {
   TYT: {
-    ad: 'TYT',
+    ad: 'TYT', kisa: 'TYT',
     bolumler: [
       { ad: 'Türkçe', kisa: 'Tür', soru: 40 },
       { ad: 'Tarih', kisa: 'Tar', soru: 5 },
@@ -16,7 +23,7 @@ export const SINAVLAR = {
     ],
   },
   AYT: {
-    ad: 'AYT Sayısal',
+    ad: 'AYT Sayısal', kisa: 'Sayısal',
     bolumler: [
       { ad: 'Matematik', kisa: 'Mat', soru: 40 },
       { ad: 'Fizik', kisa: 'Fiz', soru: 14 },
@@ -24,8 +31,23 @@ export const SINAVLAR = {
       { ad: 'Biyoloji', kisa: 'Biy', soru: 13 },
     ],
   },
+  'AYT-EA': {
+    ad: 'AYT Eşit Ağırlık', kisa: 'EA',
+    bolumler: [...EDEBIYAT_SOSYAL_1, { ad: 'Matematik', kisa: 'Mat', soru: 40 }],
+  },
+  'AYT-SOZ': {
+    ad: 'AYT Sözel', kisa: 'Sözel',
+    bolumler: [
+      ...EDEBIYAT_SOSYAL_1,
+      { ad: 'Tarih-2', kisa: 'Tar2', soru: 11 },
+      { ad: 'Coğrafya-2', kisa: 'Coğ2', soru: 11 },
+      { ad: 'Felsefe Grubu', kisa: 'Fel', soru: 12 },
+      // Adı TYT'deki "Din Kültürü"nden farklı olmalı: sosyaliTopla onu TYT sosyali sayar
+      { ad: 'Din Kültürü ve Ahlak Bilgisi', kisa: 'Din', soru: 6 },
+    ],
+  },
   YDT: {
-    ad: 'YDT',
+    ad: 'YDT', kisa: 'YDT',
     bolumler: [{ ad: 'Yabancı Dil', kisa: 'YDT', soru: 80 }],
   },
 };
