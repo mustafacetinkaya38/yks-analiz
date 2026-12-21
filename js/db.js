@@ -1,7 +1,7 @@
 // Cihazdaki veritabanı (IndexedDB). Sunucu yok; her şey bu tarayıcıda saklanır.
 //  denemeler: { id, tarih, tur, ad, bolumler: [{ ad, soru, d, y, b, sureYetmedi? }], olusturma,
 //               dikkat, sure (kaç soru; girilmediyse null), sureCozemedi?, eklemeBitti?, sureGecildi? }
-//  sorular:   { id, denemeId, foto: Blob, durum: 'yanlis' | 'bos', hataTuru, detayNotu?, ders, konu, tekrar?, olusturma }
+//  sorular:   { id, denemeId, foto: Blob, durum: 'yanlis' | 'bos', hataTuru, ders, konu, tekrar?, olusturma }
 //             Deneme dışı test soruları: denemeId 'test', sınav türü sorunun kendi 'tur' alanında
 //  ayarlar:   anahtar → değer (Gemini anahtarı, model, bulut bağlantısı; gorevler: biten işler,
 //             konuTekrarlari: kullanıcının yazdığı konu tekrarı işleri)
@@ -140,7 +140,7 @@ export async function gorevKaydet(id, kayit) {
   degisti();
 }
 
-// Kullanıcının "Tekrar yaz" dediği konular: [{ id, tur: 'tekrar', ders, konu, ad, eklendi }].
+// Kullanıcının "Tekrar ekle" dediği konular: [{ id, tur: 'tekrar', ders, konu, ad, eklendi }].
 // Bugün'de iş olarak görünür; bitince 'gorevler'e yazılır, plandaki işler gibi.
 export async function kendiTekrarlari() {
   return (await ayarGetir('konuTekrarlari')) ?? [];
@@ -158,12 +158,13 @@ export async function konuTekrariSil(id) {
   degisti();
 }
 
-// v1.41: "İşlem hatası" kaldırıldı, "Dikkat" ile birleşti. Eski kayıtlar çevrilir.
-const hatayiGuncelle = (s) => (s.hataTuru === 'islem' ? { ...s, hataTuru: 'dikkat' } : s);
+// v1.41'de "İşlem hatası", v1.51'de "Bir detayı kaçırdım" kaldırıldı; ikisi de "Dikkat" ile birleşti. Eski kayıtlar çevrilir.
+const DIKKAT_OLANLAR = ['islem', 'detay'];
+const hatayiGuncelle = (s) => (DIKKAT_OLANLAR.includes(s.hataTuru) ? { ...s, hataTuru: 'dikkat' } : s);
 
 export async function eskiHatalariCevir() {
   for (const s of await hepsi('sorular')) {
-    if (s.hataTuru === 'islem') await kaydet('sorular', hatayiGuncelle(s));
+    if (DIKKAT_OLANLAR.includes(s.hataTuru)) await kaydet('sorular', hatayiGuncelle(s));
   }
 }
 

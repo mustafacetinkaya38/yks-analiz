@@ -1,15 +1,16 @@
 // Tekrar çöz: yanlış/boş soruları birkaç gün sonra konusu gizli olarak yeniden çözmek.
-// Üç nedenin (konuyu bilmiyordum, detay, biliyordum ama çözemedim) soruları girer; eski kayıtlarda süre de.
-// Dikkat hatasında (işlem hatası da odur) aynı soruyu tekrar çözmek pek bir şey katmaz.
-// Kullanıcı bir konuya "Tekrar yaz" dediyse o konunun soruları, tekrar bitince sorulur (konu bilinmeden sormak boşuna).
-// Koçun planı varsa "konuyu bilmiyordum" sorusu plandaki konu tekrarını bekler.
-// Eski süre sorusu ilk denemede çözülürse sorun süreymiş: listeden çıkar. Çözülemezse diğerleri
+// Konu eksiği, yapamadım ve süre işaretli sorular girer. Dikkat hatasında (işlem hatası da odur) aynı soruyu
+// tekrar çözmek pek bir şey katmaz.
+// Konu eksiği sorusunun konusuna "Tekrar ekle" dendiyse soru, tekrar bittikten bir gün sonra sorulur (konu
+// bilinmeden sormak boşuna). Koçun planı varsa plandaki konu tekrarını bekler, bitince hemen sorulur.
+// Süre sorusu ilk denemede çözülürse sorun süreymiş: listeden çıkar. Çözülemezse diğerleri
 // gibi iki kez üst üste çözülene kadar gelir.
 
 const GUN = 86400000;
 export const ARALIK = {
   ilk: 3,      // soru eklendikten kaç gün sonra ilk kez sorulsun
   cozemedim: 3, // çözemediysen kaç gün sonra yeniden
+  konudan: 1,  // kullanıcının eklediği konu tekrarı bitince kaç gün sonra
   cozdum: 10,  // çözdüysen bir kez daha kaç gün sonra (ikinci kez çözünce öğrenildi)
 };
 
@@ -23,13 +24,13 @@ export function tekCozumYeterMi(s) {
 }
 
 export function tekrarlikMi(s) {
-  return ['bilgi', 'detay', 'anlamadim'].includes(s.hataTuru) || sureMi(s);
+  return s.hataTuru === 'bilgi' || s.hataTuru === 'anlamadim' || sureMi(s);
 }
 
 export const konuAnahtari = (x) => `${x.ders}|${x.konu}`;
 
 // Konu tekrarı işlerinin durumu. koc: plandakiler (konu adıyla; plan yoksa null),
-// kendi: kullanıcının "Tekrar yaz" ile ekledikleri (ders ve konuyla).
+// kendi: kullanıcının "Tekrar ekle" ile ekledikleri (ders ve konuyla).
 // Her biri: { acik: bitmemiş iş var mı, bitti: en son ne zaman bitirildi (ms) }
 export function konuTekrarlari(plan, kendi, biten) {
   const topla = (gorevler, anahtar) => {
@@ -54,12 +55,16 @@ export function tekrarDurumu(s, konular = null, simdi = Date.now()) {
   if (!s.foto || !tekrarlikMi(s)) return null; // fotoğrafsız soru yeniden çözülemez
   const t = s.tekrar;
   if (t?.ogrenildi) return { asama: 'ogrenildi' };
-  const kendi = s.konu && t?.sonuc !== 'cozdum' ? konular?.kendi.get(konuAnahtari(s)) : null;
-  if (kendi?.acik) return { asama: 'konu' };
-  if (!t && kendi && kendi.bitti > (s.olusturma ?? 0)) {
-    return { asama: kendi.bitti <= simdi ? 'bugun' : 'bekliyor', sonraki: kendi.bitti };
+  const konuBekler = konular && s.hataTuru === 'bilgi' && s.konu && t?.sonuc !== 'cozdum';
+  if (konuBekler) {
+    const kendi = konular.kendi.get(konuAnahtari(s));
+    if (kendi?.acik) return { asama: 'konu' };
+    if (!t && kendi && kendi.bitti > (s.olusturma ?? 0)) {
+      const sonraki = kendi.bitti + ARALIK.konudan * GUN;
+      return { asama: sonraki <= simdi ? 'bugun' : 'bekliyor', sonraki };
+    }
   }
-  if (konular?.koc && s.hataTuru === 'bilgi' && s.konu && t?.sonuc !== 'cozdum') {
+  if (konuBekler && konular.koc) {
     const k = konular.koc.get(s.konu);
     if (k?.acik) return { asama: 'konu' };
     if (!t) {

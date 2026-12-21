@@ -25,26 +25,29 @@ export const cozulmemis = (b) => b.d + b.y === 0;
 //  Hiç çözülmemiş bölümün boşları sayılmaz; "süre yetmedi" diye seçildiyse (bolum.sureYetmedi) hepsi süreye yazılır.
 //  sureCozemedi: süre yetmeyenler evde çözülünce yine çözülemeyen sayısı; henüz bakılmadıysa null.
 //  Çözülemeyenler yapılamayanlara eklenir.
-export function kacanDagilimi(d) {
+//  sorular (isteğe bağlı): denemenin soruları; dikkat ya da süre diye işaretlenenler yazılan sayıyı aşarsa o esas alınır.
+export function kacanDagilimi(d, sorular = []) {
+  const sayi = (kod) => (d[kod] == null ? 0 : Math.max(d[kod], sorular.filter((s) => s.hataTuru === kod).length));
+  const cozulenSure = sayi('sure');
   const kacan = d.bolumler.filter((b) => !cozulmemis(b)).reduce((t, b) => t + b.y + b.b, 0);
   const bakilmayan = d.bolumler.filter((b) => cozulmemis(b) && b.sureYetmedi).reduce((t, b) => t + b.b, 0);
-  const dikkat = d.dikkat ?? 0;
-  const sure = (d.sure ?? 0) + bakilmayan;
+  const dikkat = sayi('dikkat');
+  const sure = cozulenSure + bakilmayan;
   const sureCozemedi = sure ? d.sureCozemedi ?? null : null;
   return {
     kacan: kacan + bakilmayan, dikkat, sure, sureCozemedi,
-    yapamadi: Math.max(0, kacan - dikkat - (d.sure ?? 0)) + (sureCozemedi ?? 0),
+    yapamadi: Math.max(0, kacan - dikkat - cozulenSure) + (sureCozemedi ?? 0),
     girildi: d.dikkat != null || d.sure != null || bakilmayan > 0,
   };
 }
 
-// Denemede sayısı girilmişse, eskiden tek tek dikkat ya da süre diye işaretlenmiş sorular o sayının içindedir;
+// Denemede sayısı girilmişse, tek tek dikkat ya da süre diye işaretlenmiş sorular o sayının içindedir;
 // ikinci kez sayılmaz
 const ayriSayilir = (s, g) => !(s.hataTuru === 'dikkat' && g.dikkat) && !(s.hataTuru === 'sure' && g.sure);
 
 // { eklenen, beklenen }: yapılamayan sorulardan kaçı eklendi. sorular: yalnızca bu denemeninkiler
 export function eklemeDurumu(deneme, sorular) {
-  const g = kacanDagilimi(deneme);
+  const g = kacanDagilimi(deneme, sorular);
   return { eklenen: sorular.filter((s) => ayriSayilir(s, g)).length, beklenen: g.yapamadi };
 }
 
@@ -83,10 +86,11 @@ export function nedenDokumu(denemeler, sorular) {
     x.kayip += kayip;
   };
   for (const d of denemeler) {
-    const g = kacanDagilimi(d);
+    const kendi = sorular.filter((s) => s.denemeId === d.id);
+    const g = kacanDagilimi(d, kendi);
     const t = toplamlar(d);
-    for (const s of sorular) {
-      if (s.denemeId === d.id && ayriSayilir(s, g)) yaz(s.hataTuru || '', 1, soruKaybi(s));
+    for (const s of kendi) {
+      if (ayriSayilir(s, g)) yaz(s.hataTuru || '', 1, soruKaybi(s));
     }
     const yanlis = Math.min(g.dikkat, t.y);
     yaz('dikkat', g.dikkat, yanlis * KAYIP.yanlis + (g.dikkat - yanlis) * KAYIP.bos);
@@ -141,7 +145,6 @@ export function baskinHata(g) {
 
 const ONERILER = {
   bilgi: 'Konu anlatımını baştan tekrar et, ardından kolaydan zora 20–30 soru çöz.',
-  detay: 'Konuyu biliyorsun. Kaçırdığın detayları bir kâğıda topla, bu konudan 10–15 soru çözerken onları ara.',
   dikkat: 'Soru kökünü işaretleyerek oku ("değildir", "en az" gibi ifadelerin altını çiz); işlemleri kâğıda eksiksiz yaz, bulduğun sonucu soruya geri koyup kontrol et.',
   sure: 'Konuyu biliyorsun, hızlanman gerek: bu konudan 10 soruluk süreli mini testler çöz.',
   anlamadim: 'Çözümlü örneklerle bu konunun soru tiplerini incele, sonra benzer soruları kendin çöz.',
