@@ -10,7 +10,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, konuAnahtari, konuTekrarlari, tekrarDu
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.56';
+const SURUM = '1.57';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -110,7 +110,7 @@ function ustCubuk(baslik, geri = null, sag = null) {
 }
 
 const SEKMELER = { bugun: 'bugun', tekrar: 'bugun', sorular: 'bugun', '': 'denemeler', yeni: 'denemeler', deneme: 'denemeler', duzenle: 'denemeler',
-  soru: 'denemeler', nedenler: 'denemeler', rapor: 'denemeler', gecmis: 'gecmis', ayarlar: 'ayarlar' };
+  soru: 'denemeler', nedenler: 'denemeler', rapor: 'denemeler', gecmis: 'gecmis', ayarlar: 'ayarlar', gizlilik: 'ayarlar' };
 
 function sekmeSec(sayfa) {
   document.querySelectorAll('.alt-menu a').forEach((a) => {
@@ -153,6 +153,8 @@ async function sayfayiCiz() {
         return await anaSayfa();
       case 'hosgeldin':
         return hosgeldinSayfasi();
+      case 'gizlilik':
+        return await gizlilikSayfasi(id);
       case 'bugun':
         return await bugunSayfasi();
       case 'yeni':
@@ -305,7 +307,7 @@ function hosgeldinSayfasi() {
     ${kurulumAlani()}
     <button class="buton ${kurulumGerek() ? '' : 'birincil'} genis" type="button" data-basla="#/yeni">${kurulumGerek() ? 'Eklemeden ilk denemeni gir' : 'İlk denemeni gir'}</button>
     <p class="hosgeldin-gec"><button class="baglanti-dugme" type="button" data-basla="#/">Önce uygulamaya bak</button></p>
-    <p class="soluk kucuk hosgeldin-gec">Üyelik yok. Denemelerin ve fotoğrafların bu cihazda durur.</p>`;
+    <p class="soluk kucuk hosgeldin-gec">Üyelik yok. Denemelerin ve fotoğrafların bu cihazda durur. <a href="#/gizlilik/tanitim">Gizlilik</a></p>`;
   kurulumCiz();
   ana.querySelectorAll('[data-basla]').forEach((d) => d.addEventListener('click', () => {
     localStorage.setItem(TANITIM, '1');
@@ -1299,6 +1301,8 @@ async function denemeDetay(id) {
       <tfoot><tr><td>Toplam</td><td>${t.d}</td><td>${t.y}</td><td>${t.b}</td>
         <td><strong>${sayiYaz(t.net)}</strong></td></tr></tfoot>` : ''}
     </table>
+    <button class="buton genis" type="button" id="netPaylas">Netlerini paylaş</button>
+    <p class="kucuk hata" id="paylasHata" role="status" hidden></p>
 
     <section class="kutu" id="raporOzet"></section>
 
@@ -1328,8 +1332,59 @@ async function denemeDetay(id) {
   });
   document.getElementById('siralamaDegistir').addEventListener('click', () =>
     siralamaFormuAc(document.getElementById('detaySiralama'), d, () => denemeDetay(d.id)));
+  document.getElementById('netPaylas').addEventListener('click', async (e) => {
+    const dugme = e.currentTarget;
+    const hata = document.getElementById('paylasHata');
+    dugme.disabled = true; // çift dokunuşta iki pencere açılmasın
+    hata.hidden = true;
+    try {
+      // Yalnızca burada yüklenir: yarım kalan güncellemede dosya eksikse uygulamanın kalanı yine açılır
+      const { netKarti } = await import('./kart.js');
+      const kart = await netKarti(d, sinavAdi(d.tur), tarihYaz(d.tarih));
+      if (dugme.isConnected) kartPaylas(kart, `optik-kaydi-${d.tarih}.png`);
+    } catch (err) {
+      console.error(err);
+      hata.textContent = `Kart hazırlanamadı: ${err.message}`;
+      hata.hidden = false;
+    } finally {
+      dugme.disabled = false;
+    }
+  });
 
   await soruBolumu(d, t);
+}
+
+// Kartın önizlemesi. Resim önceden hazırdır: iPhone paylaşma penceresini yalnızca dokunuşun hemen ardından açar
+function kartPaylas(blob, ad) {
+  const dosya = new File([blob], ad, { type: blob.type });
+  const paylasilir = !!navigator.canShare?.({ files: [dosya] });
+  const adres = URL.createObjectURL(blob);
+  const pencere = document.createElement('dialog');
+  pencere.className = 'secim-ekrani kart-ekrani';
+  pencere.setAttribute('aria-label', 'Netlerini paylaş');
+  pencere.innerHTML = `
+    <div class="kes-ust"><button type="button" class="baglanti-dugme" data-kapat>Kapat</button></div>
+    <img src="${adres}" alt="Toplam netin ve derslerinin netleri">
+    <p class="kes-ipucu kucuk" role="status">Kartta yalnızca netlerin var, konuların yazmaz.${icTarayici && !paylasilir ? ' Resim inmezse ekran görüntüsü al.' : ''}</p>
+    <div class="secim-alt">
+      <a class="buton${paylasilir ? '' : ' birincil'}" href="${adres}" download="${esc(ad)}">Resmi indir</a>
+      ${paylasilir ? '<button type="button" class="buton birincil" data-paylas>Paylaş</button>' : ''}
+    </div>`;
+  pencere.querySelector('[data-kapat]').addEventListener('click', () => pencere.close());
+  pencere.querySelector('[data-paylas]')?.addEventListener('click', async () => {
+    try {
+      await navigator.share({ files: [dosya] });
+    } catch (e) {
+      // AbortError: kullanıcı vazgeçti; InvalidStateError: paylaşma penceresi zaten açık
+      if (!['AbortError', 'InvalidStateError'].includes(e.name)) pencere.querySelector('.kes-ipucu').textContent = 'Paylaşılamadı. Resmi indirip oradan paylaşabilirsin.';
+    }
+  });
+  pencere.addEventListener('close', () => {
+    pencere.remove();
+    setTimeout(() => URL.revokeObjectURL(adres), 60000); // indirme sürüyor olabilir
+  });
+  document.body.append(pencere);
+  pencere.showModal();
 }
 
 // Kaçan soruların dökümü: dikkat ve süre sayıları, süre yetmeyenlerin evde çözülmesi, yapılamayanlar
@@ -3544,6 +3599,42 @@ function temaSecimi() {
   yaz();
 }
 
+// ---- Gizlilik ----
+// Uygulamanın gerçekte yaptığını yazar; dışarıya veri gönderen bir özellik eklenirse burası da değişmeli.
+async function gizlilikSayfasi(nereden) {
+  // Yeni kullanıcı AI'ı ve otomatik kaydı görmez, burada da yazmaz. Bağlantısı kesilmiş depoda kopya durabileceği için
+  // yalnızca şu an açık olana bakılmaz
+  const gelismis = !!(await db.ayarGetir('geminiAnahtar')) || !!(await db.ayarGetir('bulut')) || localStorage.getItem(AI_AYARI) === '1';
+  const ek = !gelismis ? '' : `
+      <h3>Açtıysan: AI analizi</h3>
+      <p>Pro halinde çektiğin soru ve sayfa fotoğrafları, sınavın türü ve sorunun yanlış mı boş mu olduğu Google'ın Gemini servisine
+        gönderilir. Ücretsiz kotada Google bunları ürünlerini geliştirmek için kullanabilir, çalışanları inceleyebilir.</p>
+      <h3>Açtıysan: otomatik kayıt</h3>
+      <p>Denemelerin ve fotoğrafların kendi GitHub hesabındaki gizli depoya kopyalanır. Burada silmek ya da bağlantıyı kesmek
+        oradaki kopyayı silmez; onun için depoyu GitHub'dan da sil.</p>`;
+  ustCubuk('Gizlilik', nereden === 'tanitim' ? '#/hosgeldin' : '#/ayarlar');
+  ana.innerHTML = `<section class="kutu gizlilik">
+      <p><b>Kısaca: üyelik yok. Yazdıkların ve fotoğrafların bu cihazda durur, bize gelmez.${gelismis ? ' Sonradan açılan iki özellik aşağıda ayrıca yazıyor.' : ''}</b></p>
+      <h3>Neler kaydedilir?</h3>
+      <p>Girdiğin denemeler, eklediğin soru fotoğrafları, seçtiğin konular ve ayarların. Hepsi bu cihazdaki tarayıcının içinde saklanır.</p>
+      <h3>Kim görebilir?</h3>
+      <p>Biz göremeyiz. Reklam ve seni izleyen bir araç yok. Bu cihazı kullanan başka biri uygulamayı açarsa kayıtlarını görebilir.</p>
+      <h3>Cihazından ne çıkar?</h3>
+      <p>Netlerini ya da yedek dosyanı paylaşırsan o çıkar. Sorun bildirirsen Instagram'dan yazdığın mesaj bize gelir.</p>
+      <p>Site GitHub'da duruyor. Uygulama açılırken IP adresin gibi bağlantı bilgileri, her sitede olduğu gibi, barındıran şirkete
+        (<a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub'ın gizlilik metni</a>) ulaşır.</p>
+      ${ek}
+      <h3>Nasıl silerim?</h3>
+      <p>Bir denemeyi Düzenle ekranının altından silersin. Hepsini silmek için tarayıcının ayarlarından bu sitenin verilerini sil.
+        iPhone'da ana ekrana eklediysen oradaki uygulamayı da sil. Yedeğin yoksa geri gelmez.</p>
+      <h3>Sorun olursa</h3>
+      <p>Instagram'da <a href="${GERI_BILDIRIM}" target="_blank" rel="noopener">@optikkaydi</a> hesabına yaz.</p>
+      <p class="soluk kucuk">Son değişiklik: 22 Aralık 2026</p>
+    </section>`;
+}
+
+const GERI_BILDIRIM = 'https://ig.me/m/optikkaydi'; // Instagram'da bu hesaba mesaj ekranını açar
+
 async function ayarlarSayfasi() {
   const anahtar = (await db.ayarGetir('geminiAnahtar')) ?? '';
   const model = (await db.ayarGetir('geminiModel')) ?? VARSAYILAN_MODEL;
@@ -3615,6 +3706,13 @@ async function ayarlarSayfasi() {
       <p class="kucuk" id="yedekMesaj" role="status" hidden></p>
     </section>
   `;
+  const iletisim = `
+    <section class="kutu">
+      <h3>Sorun mu var, önerin mi?</h3>
+      <a class="buton genis" href="${GERI_BILDIRIM}" target="_blank" rel="noopener">Instagram'dan yaz</a>
+      <p class="soluk kucuk">@optikkaydi hesabına mesaj ekranı açılır. Sorun yazıyorsan telefonunun modelini ve sürümü (v${SURUM}) de ekle.</p>
+      <a class="kisayol" href="#/gizlilik">Gizlilik</a>
+    </section>`;
   const bulutKutu = bulutGoster ? '<section class="kutu" id="bulutKutu"></section>' : '';
   const gorunum = `
     <section class="kutu">
@@ -3625,7 +3723,7 @@ async function ayarlarSayfasi() {
       </div>
       <p class="soluk kucuk" id="temaNot"></p>
     </section>`;
-  ana.innerHTML = deneme + gorunum + kurulumAlani() + bulutKutu + yedek + gemini;
+  ana.innerHTML = deneme + gorunum + kurulumAlani() + bulutKutu + yedek + iletisim + gemini;
   document.getElementById('hal')?.addEventListener('click', (e) => {
     const b = e.target.closest('[data-hal]');
     if (!b) return;
@@ -3764,7 +3862,7 @@ window.addEventListener('hashchange', yonlendir);
 // Planı olan kullanıcı uygulamayı açınca önce bugünün işlerini görür; olmayan denemelerini
 if (!location.hash && (await planOku().catch(() => null))?.yapilacak.length) history.replaceState(null, '', '#/bugun');
 // Adres uygulamanın içinden kopyalanmış olabilir (#/bugun gibi); verisi olmayan cihazda yine tanıtım açılır
-else if (await ilkAcilisMi().catch(() => false)) history.replaceState(null, '', '#/hosgeldin');
+else if (!location.hash.startsWith('#/gizlilik') && await ilkAcilisMi().catch(() => false)) history.replaceState(null, '', '#/hosgeldin');
 await db.eskiHatalariCevir().catch(() => {});
 yonlendir();
 bulut.baslat();

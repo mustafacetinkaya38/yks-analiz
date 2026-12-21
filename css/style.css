@@ -585,6 +585,12 @@ details ul { margin: 6px 0; padding-left: 20px; }
 .kes-ekrani [data-deger="yanlis"][aria-pressed="true"] { background: #c32d18; border-color: #c32d18; }
 .kes-ekrani .secim-alt .tehlike { flex: none; }
 
+/* ---------- Net kartı, gizlilik ---------- */
+.kart-ekrani { overflow: hidden; }
+.kart-ekrani img { flex: 1; min-height: 0; margin: 0 16px; object-fit: contain; }
+.gizlilik h3 { margin: 20px 0 4px; }
+.gizlilik p { margin: 0 0 8px; }
+
 /* ---------- Kaydırmalı neden seçimi ---------- */
 .kaydir {
   position: fixed; left: 0; right: 0; bottom: 0; top: calc(56px + env(safe-area-inset-top)); z-index: 5;

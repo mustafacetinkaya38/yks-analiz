@@ -17,6 +17,7 @@ Kapatmak için açılan siyah pencereyi kapat.
 - `js/db.js`: cihazdaki veritabanı ve yedek
 - `js/bulut.js`: kullanıcının gizli GitHub deposuna otomatik kayıt ve oradan geri getirme; aynı depodaki plan.json'dan günlük görevler
 - `js/foto.js`: fotoğrafları saklamadan önce küçültme
+- `js/kart.js`: paylaşılan net kartının resmi
 - `js/konular.js`: sabit YKS ders ve konu listesi (AI yalnızca buradan seçer)
 - `js/ai.js`: Gemini ile soru analizi
 - `js/tekrar.js`: soruların ne zaman yeniden sorulacağı
@@ -43,4 +44,6 @@ Kapatmak için açılan siyah pencereyi kapat.
 - [x] Bugün: yapılamayan soruları eklenmemiş denemelerin, evde çözülecek süre sorularının ve nedeni işaretlenmemiş soruların hatırlatması
 - [x] Tekrar: fotoğrafı ve nedeni olan sorular birkaç gün sonra (konu tekrarı yazıldıysa o bitince) konusu gizli olarak yeniden sorulur
 - [x] İlk açılış ekranı: üç adımda ne yaptığı, telefona göre ana ekrana ekleme (iPhone, Android, Instagram içindeki tarayıcı)
+- [x] Net kartı: toplam net ve derslerin netleri resim olarak paylaşılır ya da indirilir (konular yazmaz)
+- [x] Ayarlar: Instagram'dan geri bildirim ve gizlilik metni
 - [x] Veri güvenliği: kalıcı saklama isteği, yedek hatırlatması, bozuk yedekte eski verilerin korunması
