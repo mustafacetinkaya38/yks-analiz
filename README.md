@@ -1,7 +1,7 @@
 # Optik Kaydı
 
 Deneme sonuçlarını kaydedip yanlış/boş soruları analiz eden web uygulaması (PWA).
-Kurulum, sunucu ve üyelik yok; veriler kullanılan cihazın tarayıcısında saklanır. İsteyen, Ayarlar'dan kendi gizli GitHub deposuna otomatik kaydı açabilir.
+Kurulum, sunucu ve üyelik yok; veriler kullanılan cihazın tarayıcısında saklanır. Kendi gizli GitHub deposuna otomatik kayıt da var; sürüm yazısına 7 kez dokununca Ayarlar'da görünür.
 
 ## Bilgisayarda açmak
 
@@ -41,4 +41,5 @@ Kapatmak için açılan siyah pencereyi kapat.
 - [x] Bugün: koçun günlük planı (sıradaki iş, video bağlantıları, Bitti) ve tekrar soruları tek sekmede
 - [x] Bugün: yapılamayan soruları eklenmemiş denemelerin, evde çözülecek süre sorularının ve nedeni işaretlenmemiş soruların hatırlatması
 - [x] Tekrar: fotoğrafı ve nedeni olan sorular birkaç gün sonra (konu tekrarı yazıldıysa o bitince) konusu gizli olarak yeniden sorulur
+- [x] İlk açılış ekranı: üç adımda ne yaptığı, telefona göre ana ekrana ekleme (iPhone, Android, Instagram içindeki tarayıcı)
 - [x] Veri güvenliği: kalıcı saklama isteği, yedek hatırlatması, bozuk yedekte eski verilerin korunması

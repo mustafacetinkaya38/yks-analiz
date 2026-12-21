@@ -10,7 +10,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, konuAnahtari, konuTekrarlari, tekrarDu
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.51';
+const SURUM = '1.52';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -141,13 +141,15 @@ async function sayfayiCiz() {
   urlleriBirak();
   sekmeSec(sayfa);
   // Soru sayfasında altta Önceki/Sonraki çubuğu var; alt menü gizlenir
-  document.body.classList.toggle('soru-sayfasi', sayfa === 'soru' || sayfa === 'nedenler');
+  document.body.classList.toggle('soru-sayfasi', ['soru', 'nedenler', 'hosgeldin'].includes(sayfa));
   ustCubuk('Optik Kaydı');
   try {
     aiVar = !!(await db.ayarGetir('geminiAnahtar'));
     switch (sayfa) {
       case '':
         return await anaSayfa();
+      case 'hosgeldin':
+        return hosgeldinSayfasi();
       case 'bugun':
         return await bugunSayfasi();
       case 'yeni':
@@ -210,6 +212,106 @@ async function bugunRozeti() {
   } catch { /* rozet olmasa da olur */ }
 }
 
+// ---- İlk açılış ve ana ekrana ekleme ----
+
+const TANITIM = 'tanitimGoruldu'; // localStorage: ilk açılış ekranı bir kez geçildi
+
+// Hiç verisi olmayan cihazda uygulama tanıtımla açılır
+async function ilkAcilisMi() {
+  if (localStorage.getItem(TANITIM) || taslakOku() || (await db.ayarGetir('bulut'))) return false;
+  return !(await db.hepsi('denemeler')).length && !(await db.hepsi('sorular')).length;
+}
+
+const kuruluMu = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+// Instagram gibi uygulamaların kendi tarayıcısı: ana ekrana ekleyemez, verisi asıl tarayıcıdan ayrıdır
+const icTarayici = /Instagram|FBAN|FBAV|TikTok|musical_ly|Bytedance|; wv\)/i.test(navigator.userAgent);
+// iPad kendini Mac gibi tanıtır; dokunmatik oluşundan anlaşılır
+const iosMu = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const kurulumGerek = () => !kuruluMu() && (iosMu || /Android/.test(navigator.userAgent));
+
+let kurIstegi = null; // Chrome'un ekleme penceresi; yalnızca bir kez açılabilir
+let kuruldu = false;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  kurIstegi = e;
+  kurulumCiz();
+});
+window.addEventListener('appinstalled', () => {
+  kurIstegi = null;
+  kuruldu = true;
+  kurulumCiz();
+});
+
+const kurulumAlani = () => (kurulumGerek() ? '<section class="kutu" id="kurulum"></section>' : '');
+
+function kurulumCiz() {
+  const kutu = document.getElementById('kurulum');
+  if (!kutu) return;
+  const adimlar = (l) => `<ol class="adimlar">${l.map((x) => `<li>${x}</li>`).join('')}</ol>`;
+  if (kuruldu) {
+    kutu.innerHTML = '<h3>Ana ekrana eklendi</h3><p role="status">Bu sayfayı kapat, uygulamayı ana ekrandaki simgesinden aç.</p>';
+    const basla = document.querySelector('[data-basla="#/yeni"]');
+    if (basla) basla.textContent = 'Burada devam et';
+  } else if (icTarayici) {
+    const adres = location.origin + location.pathname;
+    kutu.innerHTML = `<h3>Önce ${iosMu ? "Safari'de" : "Chrome'da"} aç</h3>
+      <p>Bu sayfa başka bir uygulamanın içinde açıldı. Burada girdiğin denemeler kaybolabilir.</p>
+      <p>Köşedeki menüden tarayıcıda aç ya da adresi kopyalayıp ${iosMu ? "Safari'ye" : "Chrome'a"} yapıştır:</p>
+      <p class="site-adresi">${esc(adres)}</p>
+      <button class="buton birincil genis" type="button" id="adresKopyala">Adresi kopyala</button>`;
+    document.getElementById('adresKopyala').addEventListener('click', async (e) => {
+      const dugme = e.currentTarget;
+      try {
+        await navigator.clipboard.writeText(adres);
+        dugme.textContent = 'Kopyalandı';
+      } catch {
+        getSelection().selectAllChildren(kutu.querySelector('.site-adresi'));
+        dugme.textContent = 'Kopyalanamadı, adrese basılı tut';
+      }
+    });
+  } else if (iosMu) {
+    kutu.innerHTML = `<h3>Önce ana ekrana ekle</h3>
+      <p>iPhone, ana ekrana eklenmemiş sitelerin verilerini silebilir. Denemelerin kaybolmasın diye uygulamayı oradan kullan.</p>
+      ${adimlar(['<b>Paylaş</b> düğmesine dokun (yukarı oklu kutu). Göremiyorsan önce üç noktaya dokun.',
+        '<b>Ana Ekrana Ekle</b>\'yi seç.', 'Ana ekrandaki <b>Optik Kaydı</b>\'nı aç, oradan başla.'])}`;
+  } else {
+    kutu.innerHTML = `<h3>Ana ekrana ekle</h3>
+      <p>Uygulama gibi açılır, internet yokken de çalışır.</p>
+      ${kurIstegi ? '<button class="buton birincil genis" type="button" id="kur">Ana ekrana ekle</button>'
+        : adimlar(['Tarayıcının menüsünü aç.', '<b>Ana ekrana ekle</b>\'yi ya da <b>Uygulamayı yükle</b>\'yi seç.'])}`;
+    document.getElementById('kur')?.addEventListener('click', async () => {
+      const istek = kurIstegi;
+      kurIstegi = null;
+      await istek.prompt();
+      if ((await istek.userChoice).outcome !== 'accepted') kurulumCiz();
+    });
+  }
+}
+
+function hosgeldinSayfasi() {
+  const adimlar = [
+    ['Denemeni gir', 'Doğru ve yanlış sayılarını yaz, netin kendiliğinden hesaplansın.'],
+    ['Yapamadığın soruları ekle', 'Fotoğrafını çek, konusunu seç.'],
+    ['Eksiğini gör', 'Sana en çok net kaybettiren konular çıkar. Yapamadığın soruları birkaç gün sonra yeniden çözersin.'],
+  ];
+  ustCubuk('Optik Kaydı');
+  ana.innerHTML = `
+    <section class="bugun-alan"><p class="hosgeldin-soz">Netini en çok hangi konular götürüyor?</p></section>
+    <section class="kutu siradaki">
+      <ol class="hosgeldin-adimlar">${adimlar.map(([ad, yazi], i) => `<li><span aria-hidden="true">${balon(i + 1)}</span>
+        <div><b>${ad}</b><p class="soluk">${yazi}</p></div></li>`).join('')}</ol>
+    </section>
+    ${kurulumAlani()}
+    <button class="buton ${kurulumGerek() ? '' : 'birincil'} genis" type="button" data-basla="#/yeni">${kurulumGerek() ? 'Eklemeden ilk denemeni gir' : 'İlk denemeni gir'}</button>
+    <p class="hosgeldin-gec"><button class="baglanti-dugme" type="button" data-basla="#/">Önce uygulamaya bak</button></p>
+    <p class="soluk kucuk hosgeldin-gec">Üyelik yok. Denemelerin ve fotoğrafların telefonunda durur.</p>`;
+  kurulumCiz();
+  ana.querySelectorAll('[data-basla]').forEach((d) => d.addEventListener('click', () => {
+    localStorage.setItem(TANITIM, '1');
+    location.replace(d.dataset.basla); // geri tuşu tanıtıma dönmesin
+  }));
+}
+
 // ---- Ana sayfa: deneme listesi ----
 
 async function anaSayfa() {
@@ -267,7 +369,7 @@ async function anaSayfa() {
   } else if (!bulutTamam && denemeler.length >= 3 && (!sonYedek || gunFarki(sonYedek) >= YEDEK_HATIRLATMA_GUN)) {
     hatirlatma = `<a class="kart yedek-hatirlatma" href="#/ayarlar">
       <b>${sonYedek ? `Son yedeğin ${gunFarki(sonYedek)} gün önce.` : 'Henüz yedek almadın.'}</b>
-      Verilerin yalnızca bu telefonda duruyor. Ayarlar'dan otomatik kaydı aç.</a>`;
+      Verilerin yalnızca bu telefonda duruyor. Ayarlar'dan yedek al.</a>`;
   }
 
   ustCubuk('Denemeler');
@@ -308,6 +410,7 @@ async function planOku() {
     .flatMap((g) => g.gorevler.map((x) => ({ ...x, kalan: g.tarih < gun ? g.tarih : null }))), ...kendi];
   return {
     biten,
+    planVar: !!plan,
     not: gunler.find((g) => g.tarih === gun)?.not ?? '',
     isler: buguneKadar.filter((g) => !g.kalan || !biten[g.id] || bugunBitti(g)),
     yapilacak: buguneKadar.filter((g) => !biten[g.id]),
@@ -468,7 +571,7 @@ function eksikKutusu(eksikler, kapatilan) {
 async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null } = {}) {
   const yer = document.getElementById('bugunIcerik');
   if (!yer) return;
-  const { biten, not, isler, yapilacak, bitenler, sonraki } = await planOku();
+  const { biten, planVar, not, isler, yapilacak, bitenler, sonraki } = await planOku();
   const sorular = await db.hepsi('sorular');
   const { eklenmemis, sureli, nedensiz } = await eksikleriOku(sorular);
   const tekrar = tekrarListesi(sorular, await konulariOku());
@@ -528,7 +631,8 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null } =
     </section>` : `
     <section class="kutu siradaki">
       <h2>${toplam ? 'Hepsi bu kadar' : 'Bugün için görev yok'}</h2>
-      <p class="soluk">${toplam ? 'Bugünün planını tamamladın. İyi dinlen.' : 'Planına yeni iş eklenince burada görünür.'}</p>
+      <p class="soluk">${toplam ? 'Bugünün işlerini tamamladın. İyi dinlen.' : planVar ? 'Planına yeni iş eklenince burada görünür.'
+        : 'Deneme ekledikçe tekrar edeceğin konular ve sorular burada görünür.'}</p>
     </section>`;
 
   // Tekrar, günün diğer işleri gibi listenin son satırı; sıradaki iş oysa yukarıda büyük durur
@@ -3145,6 +3249,8 @@ async function ayarlarSayfasi() {
 
   ustCubuk('Ayarlar');
   const aiAyari = !!anahtar || localStorage.getItem(AI_AYARI) === '1';
+  // GitHub'a otomatik kayıt yeni kullanıcıya görünmez; kurmuş olan ya da sürüm yazısına 7 kez dokunan görür
+  const bulutGoster = aiAyari || !!(await db.ayarGetir('bulut'));
   const gemini = !aiAyari ? '' : `
     <section class="kutu">
       <h3>Gemini (AI analizi)</h3>
@@ -3185,8 +3291,8 @@ async function ayarlarSayfasi() {
     <section class="kutu">
       <h3>Dosyaya yedek</h3>
       <p class="soluk kucuk">
-        Otomatik kayıt kapalıysa verilerin yalnızca bu cihazda, bu tarayıcıda durur; tarayıcı verisini
-        silersen ya da telefon değiştirirsen kaybolur. O zaman ara sıra yedek al.
+        ${bulutGoster ? 'Otomatik kayıt kapalıysa verilerin' : 'Verilerin'} yalnızca bu cihazda, bu tarayıcıda durur; tarayıcı verisini
+        silersen ya da telefon değiştirirsen kaybolur. ${bulutGoster ? 'O zaman ara' : 'Ara'} sıra yedek al.
       </p>
       <div class="satir">
         <button class="buton" type="button" id="yedekAl">Yedek al</button>
@@ -3198,7 +3304,7 @@ async function ayarlarSayfasi() {
       <p class="kucuk" id="yedekMesaj" role="status" hidden></p>
     </section>
   `;
-  const bulutKutu = '<section class="kutu" id="bulutKutu"></section>';
+  const bulutKutu = bulutGoster ? '<section class="kutu" id="bulutKutu"></section>' : '';
   const gorunum = `
     <section class="kutu">
       <h3 id="temaBaslik">Tema</h3>
@@ -3208,7 +3314,8 @@ async function ayarlarSayfasi() {
       </div>
       <p class="soluk kucuk" id="temaNot"></p>
     </section>`;
-  ana.innerHTML = gorunum + bulutKutu + yedek + gemini;
+  ana.innerHTML = gorunum + kurulumAlani() + bulutKutu + yedek + gemini;
+  kurulumCiz();
   temaSecimi();
   sonYedegiYaz();
   bulutCiz();
@@ -3338,6 +3445,7 @@ function yedekDugmeleri() {
 window.addEventListener('hashchange', yonlendir);
 // Planı olan kullanıcı uygulamayı açınca önce bugünün işlerini görür; olmayan denemelerini
 if (!location.hash && (await planOku().catch(() => null))?.yapilacak.length) history.replaceState(null, '', '#/bugun');
+else if (['', '#/'].includes(location.hash) && (await ilkAcilisMi().catch(() => false))) history.replaceState(null, '', '#/hosgeldin');
 await db.eskiHatalariCevir().catch(() => {});
 yonlendir();
 bulut.baslat();

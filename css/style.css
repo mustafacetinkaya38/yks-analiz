@@ -196,7 +196,7 @@ body.soru-sayfasi .alt-menu { display: none; }
   margin: -16px calc(50% - 50vw) 0; padding: 0 calc(50vw - 50%) 26px;
   background: var(--serit); color: var(--serit-yazi);
 }
-main > .vitrin { margin-top: -16px; }
+main > :is(.vitrin, .bugun-alan) { margin-top: -16px; }
 .vitrin p { margin-top: 0; }
 .tur-kutu:has(.siralama-mini) { grid-column: 1 / -1; }
 .tur-kutu .siralama-mini { max-width: 340px; }
@@ -590,6 +590,19 @@ details ul { margin: 6px 0; padding-left: 20px; }
 .tekrar-not { margin: 10px 0 0; }
 .tekrar-bitti { margin-top: 14px; }
 .tekrar-aciklama { margin-top: 18px; }
+
+/* ---------- İlk açılış ---------- */
+.hosgeldin-soz { margin: 0; max-width: 16em; font-size: 20px; font-weight: 600; line-height: 1.35; text-wrap: balance; }
+.hosgeldin-adimlar { display: grid; gap: 18px; margin: 0; padding: 0; list-style: none; }
+.hosgeldin-adimlar li { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 14px; }
+.hosgeldin-adimlar b { font-family: var(--baslik-font); font-size: 19px; line-height: 34px; }
+.hosgeldin-gec { margin: 12px 0 0; text-align: center; }
+.hosgeldin-gec .baglanti-dugme { min-height: 44px; }
+#kurulum p { margin: 0 0 10px; }
+#kurulum .adimlar { margin-bottom: 0; color: inherit; }
+#kurulum p:last-child { margin-bottom: 0; }
+.siradaki + .buton { margin-top: 16px; }
+.site-adresi { padding: 10px 12px; border-radius: 12px; background: var(--yuzey); font-weight: 600; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
 
 /* ---------- Bugün ---------- */
 .bugun-alan { padding-bottom: 60px; }
