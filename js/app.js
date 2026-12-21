@@ -10,7 +10,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, konuAnahtari, konuTekrarlari, tekrarDu
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.53';
+const SURUM = '1.54';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -3523,7 +3523,8 @@ function yedekDugmeleri() {
 window.addEventListener('hashchange', yonlendir);
 // Planı olan kullanıcı uygulamayı açınca önce bugünün işlerini görür; olmayan denemelerini
 if (!location.hash && (await planOku().catch(() => null))?.yapilacak.length) history.replaceState(null, '', '#/bugun');
-else if (['', '#/'].includes(location.hash) && (await ilkAcilisMi().catch(() => false))) history.replaceState(null, '', '#/hosgeldin');
+// Adres uygulamanın içinden kopyalanmış olabilir (#/bugun gibi); verisi olmayan cihazda yine tanıtım açılır
+else if (await ilkAcilisMi().catch(() => false)) history.replaceState(null, '', '#/hosgeldin');
 await db.eskiHatalariCevir().catch(() => {});
 yonlendir();
 bulut.baslat();
