@@ -591,6 +591,14 @@ details ul { margin: 6px 0; padding-left: 20px; }
 .tekrar-bitti { margin-top: 14px; }
 .tekrar-aciklama { margin-top: 18px; }
 
+/* ---------- Deneme sayfası: kaçan sayıları ve konu tekrarları ---------- */
+.kacan-form input { min-height: 56px; font-size: 22px; font-weight: 700; text-align: center; }
+.kacan-form .iki-alan .alan { font-size: 15px; }
+.kacan-form .satir .birincil { flex: 1; }
+.konu-grup { margin: 20px 0 8px; font-size: 16px; }
+#konuTekrar .ekli > .gorev { margin-bottom: 8px; padding: 12px 14px; border: 0; border-radius: 14px; background: var(--vurgu-yuzey); }
+.gorevler.ekli .rozet { margin: 4px 0 2px; }
+
 /* ---------- İlk açılış ---------- */
 .hosgeldin-soz { margin: 0; max-width: 16em; font-size: 20px; font-weight: 600; line-height: 1.35; text-wrap: balance; }
 .hosgeldin-adimlar { display: grid; gap: 18px; margin: 0; padding: 0; list-style: none; }
