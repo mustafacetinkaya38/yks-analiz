@@ -26,7 +26,7 @@ Kapatmak için açılan siyah pencereyi kapat.
 ## Yapılanlar
 
 - [x] 1. Deneme girişi: tarih, tür (TYT / AYT sayısal, eşit ağırlık, sözel / YDT), bölüm bölüm D-Y-B (TYT sosyal ders ders), otomatik net; sayı tamamlanınca sıradaki kutuya geçer
-- [x] Ayarlar: Gemini anahtarı ve modeli, JSON yedek al / geri yükle
+- [x] Ayarlar: Gemini anahtarı ve modeli (yalnızca anahtarı olan cihazda görünür), JSON yedek al / geri yükle
 - [x] 2. Yanlış/boş soru fotoğrafı: kamera, galeri (çoklu), yanlış/boş seçimi, büyütme, silme
 - [x] 3. AI analizi: ders, konu (sabit listeden), alt konu, ipucu; elle düzeltme
 - [x] 4. Hata türü: bilgi eksiği, dikkat, süre, soruyu anlamadım (tek dokunuş)

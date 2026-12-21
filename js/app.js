@@ -10,7 +10,12 @@ import { ARALIK, sureMi, tekCozumYeterMi, konuTekrarlari, tekrarDurumu, tekrarLi
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.47';
+const SURUM = '1.48';
+
+// AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
+// yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
+let aiVar = false;
+const AI_AYARI = 'aiAyari'; // localStorage: sürüm yazısına 7 kez dokununca Ayarlar'daki bölüm açılır
 
 // ---- Yardımcılar ----
 
@@ -127,6 +132,7 @@ async function yonlendir() {
   document.body.classList.toggle('soru-sayfasi', sayfa === 'soru');
   ustCubuk('Optik Kaydı');
   try {
+    aiVar = !!(await db.ayarGetir('geminiAnahtar'));
     switch (sayfa) {
       case '':
         return await anaSayfa();
@@ -248,6 +254,12 @@ async function anaSayfa() {
 
 function surumYaz() {
   document.getElementById('ustSag').innerHTML = `<span class="surum" title="Uygulama sürümü">v${SURUM}</span>`;
+  let dokunma = 0;
+  document.querySelector('#ustSag .surum').addEventListener('click', () => {
+    if (++dokunma < 7) return;
+    localStorage.setItem(AI_AYARI, '1');
+    location.hash = '#/ayarlar';
+  });
 }
 
 // ---- Bugün: koçun planı (gizli depodaki plan.json) ve tekrar soruları ----
@@ -971,11 +983,12 @@ async function denemeDetay(id) {
         <h3>Yanlış ve boş sorular</h3>
         <span class="soluk kucuk" id="soruSayac"></span>
       </div>
-      <p class="soluk kucuk">Kitapçığın sayfasını çek: AI sorulara ayırır, sen yapamadıklarını seçersin.
-        Tek bir sorunun fotoğrafı da olur. Fotoğraf çekmeden, yalnızca konusunu seçerek de ekleyebilirsin.</p>
+      <p class="soluk kucuk">${aiVar
+        ? 'Kitapçığın sayfasını çek: AI sorulara ayırır, sen yapamadıklarını seçersin. Tek bir sorunun fotoğrafı da olur.'
+        : 'Yapamadığın sorunun fotoğrafını çek, sonra soruya dokunup konusunu seç.'} Fotoğraf çekmeden, yalnızca konusunu seçerek de ekleyebilirsin.</p>
       ${d.eklemeBitti ? `<p class="kucuk" id="hatirlatmaKapali">Bugün sayfasındaki hatırlatma kapalı.
         <button class="baglanti-dugme" type="button">Yeniden aç</button></p>` : ''}
-      ${FOTO_ALANI}
+      ${fotoAlani()}
     </section>
   `;
 
@@ -1020,7 +1033,7 @@ async function testSorulariSayfasi() {
       </div>
       <p class="soluk kucuk">Bilmediğin ya da çözümünü zor anladığın soruları ekle; dikkat hatalarını ekleme.
         Günde 3-5 soru yeter. Nedenini seçtiğin soru sonra Tekrar'da karşına çıkar.</p>
-      ${FOTO_ALANI}
+      ${fotoAlani()}
     </section>`;
   document.getElementById('testTur').addEventListener('click', (e) => {
     const b = e.target.closest('[data-tur]');
@@ -1053,9 +1066,9 @@ function testBolumu(sorular, tur = null) {
 // ---- Yanlış/boş soru fotoğrafları ----
 
 // Fotoğraf düğmeleri, durum yazıları ve soru listesi (deneme ve test soruları sayfalarında; soruBolumu doldurur)
-const FOTO_ALANI = `
+const fotoAlani = () => `
       <div class="satir">
-        <label class="buton birincil">Sayfa çek
+        <label class="buton birincil">${aiVar ? 'Sayfa çek' : 'Soru çek'}
           <input type="file" id="kamera" accept="image/*" capture="environment" hidden>
         </label>
         <label class="buton">Galeriden seç
@@ -1097,7 +1110,7 @@ function konuEtiketi(s) {
       ? ` <span class="ilgili-sayi" title="İlgili: ${esc(s.ilgiliKonular.join(', '))}">+${s.ilgiliKonular.length}</span>` : '';
     return `<span class="konu-etiket">${esc(s.ders)} · ${esc(s.konu)}${ek}</span>`;
   }
-  if (!s.foto) return `<span class="konu-etiket soluk">Konu seçilmedi</span>`;
+  if (!s.foto || !aiVar) return `<span class="konu-etiket soluk">Konu seçilmedi</span>`;
   if (s.analizHata) return `<span class="konu-etiket hata">Analiz edilemedi</span>`;
   return `<span class="konu-etiket soluk">Analiz edilmedi</span>`;
 }
@@ -1336,7 +1349,7 @@ async function soruBolumu(deneme, t) {
     const y = sorular.filter((s) => s.durum === 'yanlis').length;
     const b = sorular.length - y;
     if (t) document.getElementById('soruSayac').textContent = `Yanlış ${y}/${t.y} · Boş ${b}/${t.b}`;
-    const bekleyen = sorular.filter((s) => s.foto && !s.konu).length;
+    const bekleyen = aiVar ? sorular.filter((s) => s.foto && !s.konu).length : 0;
     analizDugme.hidden = bekleyen === 0;
     analizDugme.disabled = analizSuruyor;
     analizDugme.textContent = analizSuruyor ? 'Analiz sürüyor…' : `AI ile analiz et (${bekleyen} soru)`;
@@ -1394,7 +1407,6 @@ async function soruBolumu(deneme, t) {
     const sayfalar = []; // her fotoğraf: { adaylar: [...], tum: bölünmemiş hali, bolundu }
     const uyarilar = new Set();
     let ayirmaKapali = !ayarlar.anahtar;
-    if (ayirmaKapali) uyarilar.add('Gemini anahtarı olmadığı için fotoğraflar sorulara ayrılmadı.');
     try {
       for (let i = 0; i < resimler.length; i++) {
         const etiket = resimler.length > 1 ? ` (${i + 1}/${resimler.length})` : '';
@@ -1694,7 +1706,7 @@ async function soruSayfasi(id) {
         <strong>AI ipucu</strong> <span class="soluk kucuk">· yanlış olabilir</span><p>${esc(soru.ipucu)}</p>
       </div>
       <p class="kucuk soluk" id="analizBilgi"></p>
-      <button type="button" class="buton" id="analizEt" ${soru.foto ? '' : 'hidden'}></button>
+      <button type="button" class="buton" id="analizEt" ${soru.foto && aiVar ? '' : 'hidden'}></button>
     </section>
 
     <nav class="soru-gezinti" aria-label="Sorular arasında geçiş">
@@ -2141,7 +2153,7 @@ async function raporSayfasi(id) {
     ${eksikFoto > 0 ? `<p class="soluk kucuk">Denemede ${t.y} yanlış ve ${t.b} boş var. Rapor yalnızca eklenen sorulara göre hazırlandı.</p>` : ''}
     ${r.konusuz.soru ? `
       <p class="uyari kucuk">${r.konusuz.soru} sorunun konusu belli değil (${kayipYaz(r.konusuz.kayip)}), konu sıralamasına girmedi.
-        <a href="#/deneme/${esc(deneme.id)}">Analiz et</a></p>` : ''}
+        <a href="#/deneme/${esc(deneme.id)}">${aiVar ? 'Analiz et' : 'Konularını seç'}</a></p>` : ''}
 
     ${r.enCok.length ? `<h3 class="baslik">En çok net götüren ${r.enCok.length === 3 ? '3 ' : ''}konu</h3>${enCokKartlari}` : ''}
 
@@ -2224,7 +2236,7 @@ async function gecmisSayfasi(turParam, donemParam) {
   const ortakBolumu = r.ortakEksikler.length ? `
     <h3 class="baslik">Ortak eksikler</h3>
     <p class="soluk kucuk">Farklı konuların sorularında "ilgili konu" olarak çıkan konular. Bunları tekrar etmek
-      birkaç konuda birden net kazandırabilir. İlgili konuları AI belirler; yanlış olabilir.</p>
+      birkaç konuda birden net kazandırabilir.${aiVar ? ' İlgili konuları AI belirler; yanlış olabilir.' : ''}</p>
     <div class="kutu">${r.ortakEksikler.slice(0, 6).map((o) => `
       <div class="ortak-satir">
         <b>${esc(o.konu)}</b>
@@ -2641,7 +2653,8 @@ async function ayarlarSayfasi() {
   const isaretModeli = (await db.ayarGetir('isaretModeli')) ?? ISARET_VARSAYILAN;
 
   ustCubuk('Ayarlar');
-  const gemini = `
+  const aiAyari = !!anahtar || localStorage.getItem(AI_AYARI) === '1';
+  const gemini = !aiAyari ? '' : `
     <section class="kutu">
       <h3>Gemini (AI analizi)</h3>
       <ol class="adimlar kucuk">
@@ -2694,7 +2707,6 @@ async function ayarlarSayfasi() {
       <p class="kucuk" id="yedekMesaj" role="status" hidden></p>
     </section>
   `;
-  // Anahtar girilmişse en önemli iş yedek; girilmemişse önce kurulum
   const bulutKutu = '<section class="kutu" id="bulutKutu"></section>';
   const gorunum = `
     <section class="kutu">
@@ -2705,11 +2717,15 @@ async function ayarlarSayfasi() {
       </div>
       <p class="soluk kucuk" id="temaNot"></p>
     </section>`;
-  ana.innerHTML = gorunum + (anahtar ? bulutKutu + yedek + gemini : gemini + bulutKutu + yedek);
+  ana.innerHTML = gorunum + bulutKutu + yedek + gemini;
   temaSecimi();
   sonYedegiYaz();
   bulutCiz();
+  yedekDugmeleri();
+  if (aiAyari) aiAyarlari(anahtar, model, isaretModeli);
+}
 
+function aiAyarlari(anahtar, model, isaretModeli) {
   const anahtarKutu = document.getElementById('anahtar');
   document.getElementById('goster').addEventListener('click', (e) => {
     const gizli = anahtarKutu.type === 'password';
@@ -2758,6 +2774,7 @@ async function ayarlarSayfasi() {
   kaydetDugme.addEventListener('click', async () => {
     kaydetDugme.disabled = true;
     await db.ayarKaydet('geminiAnahtar', anahtarKutu.value.trim());
+    localStorage.removeItem(AI_AYARI); // bölüm artık anahtara bağlı; anahtar silindiyse bir dahaki açılışta görünmez
     await anahtariDene(false);
     kaydetDugme.disabled = false;
   });
@@ -2773,7 +2790,9 @@ async function ayarlarSayfasi() {
   }
 
   if (anahtar) anahtariDene(true);
+}
 
+function yedekDugmeleri() {
   const yedekMesaj = document.getElementById('yedekMesaj');
   function mesaj(metin, hata = false) {
     yedekMesaj.textContent = metin;

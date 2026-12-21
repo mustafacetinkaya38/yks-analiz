@@ -144,7 +144,7 @@ p.basari { margin-left: 0; }
 .ust.buyuk { grid-template-columns: minmax(0, 1fr); padding: calc(env(safe-area-inset-top) + 20px) 16px 16px; }
 .ust.buyuk:has(.surum) { grid-template-columns: minmax(0, 1fr) auto; }
 .ust.buyuk .ust-sag { grid-column: 2; align-self: center; padding: 0; }
-.surum { font-size: 13px; font-weight: 600; color: var(--serit-soluk); }
+.surum { padding: 10px 0 10px 16px; touch-action: manipulation; user-select: none; -webkit-user-select: none; font-size: 13px; font-weight: 600; color: var(--serit-soluk); }
 .ust.buyuk h1 { grid-column: 1; text-align: left; font-size: 38px; font-weight: 800; line-height: 1.05; letter-spacing: -.02em; }
 @media (min-width: 600px) { .ust.buyuk { padding-left: calc(50% - 264px); padding-right: calc(50% - 264px); } }
 
