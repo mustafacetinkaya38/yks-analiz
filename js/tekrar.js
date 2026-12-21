@@ -41,7 +41,7 @@ export function konuTekrarlari(plan, biten) {
 // { asama: 'bugun' | 'bekliyor' | 'konu' | 'ogrenildi', sonraki } ya da tekrar listesinde değilse null.
 // 'konu': önce konu tekrar edilecek. konular: konuTekrarlari() sonucu; koçun planı yoksa null.
 export function tekrarDurumu(s, konular = null, simdi = Date.now()) {
-  if (!tekrarlikMi(s)) return null;
+  if (!s.foto || !tekrarlikMi(s)) return null; // fotoğrafsız soru yeniden çözülemez
   const t = s.tekrar;
   if (t?.ogrenildi) return { asama: 'ogrenildi' };
   if (konular && s.hataTuru === 'bilgi' && s.konu && t?.sonuc !== 'cozdum') {

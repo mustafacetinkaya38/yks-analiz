@@ -271,6 +271,7 @@ export async function buluttanGetir(ilerleme = () => {}) {
     const gelecek = u.veri.sorular ?? [];
     for (const s of gelecek) {
       ilerleme(sorular.length + 1, gelecek.length);
+      if (!s.foto) { sorular.push(s); continue; } // fotoğrafsız eklenen soru
       const y = await istek(b.token, dosyaYolu(b.login, s.foto), { tur: 'application/vnd.github.raw+json' });
       const tur = { png: 'image/png', webp: 'image/webp' }[s.foto.split('.').pop()] ?? 'image/jpeg';
       sorular.push({ ...s, foto: new Blob([await y.arrayBuffer()], { type: tur }) });

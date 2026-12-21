@@ -203,7 +203,8 @@ export async function yedektenYukle(veri) {
         throw bozuk();
       }
     }
-    if (!(foto instanceof Blob)) throw bozuk();
+    // Fotoğrafsız eklenen soruda foto alanı hiç yoktur
+    if (foto !== undefined && !(foto instanceof Blob)) throw bozuk();
     sorular.push(hatayiGuncelle({ ...s, foto }));
   }
   const db = await ac();
