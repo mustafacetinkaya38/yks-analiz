@@ -10,7 +10,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, konuAnahtari, konuTekrarlari, tekrarDu
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.55';
+const SURUM = '1.56';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -18,6 +18,9 @@ let aiVar = false;
 // Sorunun yanında gösterilecek nedenler; dikkat ve süre AI'sızken yalnızca önceden seçilmişse görünür
 const nedenler = (secili = '') => HATA_TURLERI.filter((h) => aiVar || !h.sayiyla || h.kod === secili);
 const AI_AYARI = 'aiAyari'; // localStorage: sürüm yazısına 7 kez dokununca Ayarlar'daki bölüm açılır
+// localStorage: anahtar silinmeden ücretsiz (AI'sız) hali denemek için. AI kullanan her yer anahtarı buradan okur.
+const UCRETSIZ_DENE = 'ucretsizDene';
+const aiAnahtari = async () => (localStorage.getItem(UCRETSIZ_DENE) ? '' : (await db.ayarGetir('geminiAnahtar')) ?? '');
 
 // ---- Yardımcılar ----
 
@@ -144,7 +147,7 @@ async function sayfayiCiz() {
   document.body.classList.toggle('soru-sayfasi', ['soru', 'nedenler', 'hosgeldin'].includes(sayfa));
   ustCubuk('Optik Kaydı');
   try {
-    aiVar = !!(await db.ayarGetir('geminiAnahtar'));
+    aiVar = !!(await aiAnahtari());
     switch (sayfa) {
       case '':
         return await anaSayfa();
@@ -1640,7 +1643,7 @@ function hataEtiketi(s) {
 
 async function ayarlariOku() {
   return {
-    anahtar: (await db.ayarGetir('geminiAnahtar')) ?? '',
+    anahtar: await aiAnahtari(),
     model: (await db.ayarGetir('geminiModel')) ?? VARSAYILAN_MODEL,
     isaretModeli: (await db.ayarGetir('isaretModeli')) ?? ISARET_VARSAYILAN,
   };
@@ -3550,6 +3553,15 @@ async function ayarlarSayfasi() {
   const aiAyari = !!anahtar || localStorage.getItem(AI_AYARI) === '1';
   // GitHub'a otomatik kayıt yeni kullanıcıya görünmez; kurmuş olan ya da sürüm yazısına 7 kez dokunan görür
   const bulutGoster = aiAyari || !!(await db.ayarGetir('bulut'));
+  const deneme = !aiAyari ? '' : `
+    <section class="kutu">
+      <h3 id="halBaslik">Hangi hali denensin?</h3>
+      <div class="segment" role="radiogroup" aria-labelledby="halBaslik" id="hal">
+        ${[['', "Pro (AI'lı)"], ['1', 'Ücretsiz']].map(([k, ad]) =>
+          `<button type="button" role="radio" data-hal="${k}" aria-checked="${k === (localStorage.getItem(UCRETSIZ_DENE) ?? '')}">${ad}</button>`).join('')}
+      </div>
+      <p class="soluk kucuk">Denemelerin ikisinde de aynı kalır, anahtarın silinmez. Pro için aşağıda Gemini anahtarı kayıtlı olmalı.</p>
+    </section>`;
   const gemini = !aiAyari ? '' : `
     <section class="kutu">
       <h3>Gemini (AI analizi)</h3>
@@ -3613,7 +3625,14 @@ async function ayarlarSayfasi() {
       </div>
       <p class="soluk kucuk" id="temaNot"></p>
     </section>`;
-  ana.innerHTML = gorunum + kurulumAlani() + bulutKutu + yedek + gemini;
+  ana.innerHTML = deneme + gorunum + kurulumAlani() + bulutKutu + yedek + gemini;
+  document.getElementById('hal')?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-hal]');
+    if (!b) return;
+    if (b.dataset.hal) localStorage.setItem(UCRETSIZ_DENE, '1');
+    else localStorage.removeItem(UCRETSIZ_DENE);
+    document.querySelectorAll('#hal [data-hal]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+  });
   kurulumCiz();
   temaSecimi();
   sonYedegiYaz();
