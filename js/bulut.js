@@ -1,5 +1,5 @@
 // Otomatik kayıt: denemeler ve sorular kullanıcının kendi GitHub hesabındaki GİZLİ depoya yazılır.
-//  veri.json          bütün denemeler ve sorular (fotoğrafların yerinde dosya yolu durur)
+//  veri.json          bütün denemeler, sorular, biten işler ve konu tekrarları (fotoğrafların yerinde dosya yolu durur)
 //  plan.json          koçun yazdığı günlük görevler; uygulama yalnızca okur (biten görevler veri.json'da)
 //  fotolar/<id>.jpg   soru fotoğrafları (bir kez gönderilir, sonra değişmez)
 // Asıl veri yine cihazdadır; bulut kopyadır. Depo gizli değilse hiçbir şey gönderilmez.
@@ -128,7 +128,8 @@ async function yereldekiler() {
     return { ...s, foto: yol };
   });
   const gorevler = (await db.ayarGetir('gorevler')) ?? {};
-  return { denemeler, sorular, gorevler, fotolar, metin: JSON.stringify({ denemeler, sorular, gorevler }) };
+  const veri = { denemeler, sorular, gorevler, konuTekrarlari: await db.kendiTekrarlari() };
+  return { veri, fotolar, metin: JSON.stringify(veri) };
 }
 
 // ---- Gönderme ----
@@ -145,7 +146,7 @@ function planla(ms) {
 async function gonder() {
   const b = await durum();
   if (!b || b.cakisma || birak) return;
-  const { denemeler, sorular, gorevler, fotolar, metin } = await yereldekiler();
+  const { veri, fotolar, metin } = await yereldekiler();
   const giden = new Set(b.fotolar);
   const yeniFotolar = [...fotolar].filter(([yol]) => !giden.has(yol));
   if (metin === b.gonderilen && !yeniFotolar.length && !b.hata) return;
@@ -176,10 +177,10 @@ async function gonder() {
     if (metin !== b.gonderilen) {
       const cihaz = await cihazKimligi();
       const blob = new Blob([JSON.stringify({
-        uygulama: 'yks-analiz', yedekSurumu: 1, cihaz, tarih: new Date().toISOString(), denemeler, sorular, gorevler,
+        uygulama: 'yks-analiz', yedekSurumu: 1, cihaz, tarih: new Date().toISOString(), ...veri,
       }, null, 1)], { type: 'application/json' });
       const yaz = () => dosyaYaz(token, login, 'veri.json', blob,
-        `${denemeler.length} deneme, ${sorular.length} soru`, b.sha, [409, 422]);
+        `${veri.denemeler.length} deneme, ${veri.sorular.length} soru`, b.sha, [409, 422]);
       let y = await yaz();
       if (!y.ok) {
         // Buluttaki dosya bildiğimiz sürüm değil. Son yazan biz isek (cevap yolda kaybolmuş) devam et.
@@ -276,8 +277,7 @@ export async function buluttanGetir(ilerleme = () => {}) {
       const tur = { png: 'image/png', webp: 'image/webp' }[s.foto.split('.').pop()] ?? 'image/jpeg';
       sorular.push({ ...s, foto: new Blob([await y.arrayBuffer()], { type: tur }) });
     }
-    await db.yedektenYukle({ ...u.veri, sorular });
-    await db.ayarKaydet('gorevler', u.veri.gorevler ?? {});
+    await db.yedektenYukle({ ...u.veri, sorular, gorevler: u.veri.gorevler ?? {}, konuTekrarlari: u.veri.konuTekrarlari ?? [] });
     const { metin, fotolar } = await yereldekiler();
     await durumYaz({
       ...b, sha: u.sha, gonderilen: metin, fotolar: [...new Set([...b.fotolar, ...fotolar.keys()])],

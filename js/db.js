@@ -1,9 +1,10 @@
 // Cihazdaki veritabanı (IndexedDB). Sunucu yok; her şey bu tarayıcıda saklanır.
-//  denemeler: { id, tarih, tur, ad, bolumler: [{ ad, soru, d, y, b }], olusturma }
-//  sorular:   { id, denemeId, foto: Blob, durum: 'yanlis' | 'bos', olusturma }
-//             (AI analizi ve hata türü sonraki adımlarda eklenecek)
+//  denemeler: { id, tarih, tur, ad, bolumler: [{ ad, soru, d, y, b, sureYetmedi? }], olusturma,
+//               dikkat, sure (kaç soru; girilmediyse null), sureCozemedi?, eklemeBitti?, sureGecildi? }
+//  sorular:   { id, denemeId, foto: Blob, durum: 'yanlis' | 'bos', hataTuru, detayNotu?, ders, konu, tekrar?, olusturma }
 //             Deneme dışı test soruları: denemeId 'test', sınav türü sorunun kendi 'tur' alanında
-//  ayarlar:   anahtar → değer (Gemini anahtarı, model, bulut bağlantısı)
+//  ayarlar:   anahtar → değer (Gemini anahtarı, model, bulut bağlantısı; gorevler: biten işler,
+//             konuTekrarlari: kullanıcının yazdığı konu tekrarı işleri)
 
 const DB_ADI = 'yks-analiz';
 const DB_SURUMU = 1;
@@ -139,6 +140,24 @@ export async function gorevKaydet(id, kayit) {
   degisti();
 }
 
+// Kullanıcının "Tekrar yaz" dediği konular: [{ id, tur: 'tekrar', ders, konu, ad, eklendi }].
+// Bugün'de iş olarak görünür; bitince 'gorevler'e yazılır, plandaki işler gibi.
+export async function kendiTekrarlari() {
+  return (await ayarGetir('konuTekrarlari')) ?? [];
+}
+
+export async function konuTekrariEkle(ders, konu) {
+  const liste = await kendiTekrarlari();
+  await ayarKaydet('konuTekrarlari', [...liste,
+    { id: `konu-${yeniId()}`, tur: 'tekrar', ders, konu, ad: `Konu tekrarı: ${konu}`, eklendi: new Date().toISOString() }]);
+  degisti();
+}
+
+export async function konuTekrariSil(id) {
+  await ayarKaydet('konuTekrarlari', (await kendiTekrarlari()).filter((g) => g.id !== id));
+  degisti();
+}
+
 // v1.41: "İşlem hatası" kaldırıldı, "Dikkat" ile birleşti. Eski kayıtlar çevrilir.
 const hatayiGuncelle = (s) => (s.hataTuru === 'islem' ? { ...s, hataTuru: 'dikkat' } : s);
 
@@ -161,22 +180,6 @@ export function blobMetne(blob) {
   });
 }
 
-// Fotoğraflar tek tek (sırayla) metne çevrilir; hepsi aynı anda belleğe alınmaz.
-export async function yedekOlustur() {
-  const denemeler = await hepsi('denemeler');
-  const sorular = [];
-  for (const s of await hepsi('sorular')) {
-    sorular.push(s.foto instanceof Blob ? { ...s, foto: await blobMetne(s.foto) } : s);
-  }
-  return {
-    uygulama: 'yks-analiz',
-    yedekSurumu: YEDEK_SURUMU,
-    tarih: new Date().toISOString(),
-    denemeler,
-    sorular,
-  };
-}
-
 // İndirilecek yedek dosyası. Tek dev metin yerine her soru ayrı parça olarak Blob'a eklenir;
 // büyük yedeklerde telefonun belleği daha az zorlanır. { blob, denemeSayisi, soruSayisi }
 export async function yedekDosyasi() {
@@ -184,7 +187,8 @@ export async function yedekDosyasi() {
   const sorular = await hepsi('sorular');
   const parcalar = [
     `{"uygulama":"yks-analiz","yedekSurumu":${YEDEK_SURUMU},"tarih":${JSON.stringify(new Date().toISOString())},`,
-    `"denemeler":${JSON.stringify(denemeler)},"sorular":[`,
+    `"denemeler":${JSON.stringify(denemeler)},"gorevler":${JSON.stringify((await ayarGetir('gorevler')) ?? {})},`,
+    `"konuTekrarlari":${JSON.stringify(await kendiTekrarlari())},"sorular":[`,
   ];
   for (let i = 0; i < sorular.length; i++) {
     const s = sorular[i];
@@ -210,9 +214,16 @@ export async function yedektenYukle(veri) {
     if (!d || typeof d.id !== 'string' || !d.id || !d.tarih || !d.tur || !Array.isArray(d.bolumler)) throw bozuk();
     // Sayı beklenen alanlar ekrana olduğu gibi yazılır; başkasının hazırladığı dosyadan kod girmesin
     if (!d.bolumler.every((b) => b && [b.d, b.y, b.b].every(sayiMi) && (b.soru == null || sayiMi(b.soru)))) throw bozuk();
-    if (![d.siralama, d.katilimci].every((x) => x == null || sayiMi(x))) throw bozuk();
+    if (![d.siralama, d.katilimci, d.dikkat, d.sure, d.sureCozemedi].every((x) => x == null || sayiMi(x))) throw bozuk();
   }
   if (veri.sorular !== undefined && !Array.isArray(veri.sorular)) throw bozuk();
+  // v1.50'den eski yedekte bu ikisi yoktur; o zaman cihazdakiler kalır
+  const { gorevler, konuTekrarlari } = veri;
+  const tarihMi = (x) => typeof x === 'string' && !Number.isNaN(Date.parse(x));
+  if (gorevler !== undefined && !(gorevler && typeof gorevler === 'object' && !Array.isArray(gorevler)
+    && Object.values(gorevler).every((g) => tarihMi(g?.bitti)))) throw bozuk();
+  if (konuTekrarlari !== undefined && !(Array.isArray(konuTekrarlari) && konuTekrarlari.every((g) =>
+    g && [g.id, g.ders, g.konu, g.ad].every((x) => typeof x === 'string') && tarihMi(g.eklendi)))) throw bozuk();
   // Her şey işlem başlamadan hazırlanır ve denetlenir; IndexedDB işlemi beklerken kapanır.
   const sorular = [];
   for (const s of veri.sorular || []) {
@@ -231,7 +242,7 @@ export async function yedektenYukle(veri) {
     sorular.push(hatayiGuncelle({ ...s, foto }));
   }
   const db = await ac();
-  const tx = db.transaction(['denemeler', 'sorular'], 'readwrite');
+  const tx = db.transaction(['denemeler', 'sorular', 'ayarlar'], 'readwrite');
   const sonuc = bitince(tx);
   try {
     const dDepo = tx.objectStore('denemeler');
@@ -240,6 +251,8 @@ export async function yedektenYukle(veri) {
     sDepo.clear();
     veri.denemeler.forEach((d) => dDepo.put(d));
     sorular.forEach((s) => sDepo.put(s));
+    if (gorevler) tx.objectStore('ayarlar').put(gorevler, 'gorevler');
+    if (konuTekrarlari) tx.objectStore('ayarlar').put(konuTekrarlari, 'konuTekrarlari');
   } catch (e) {
     // Bir kayıt yazılamazsa işlem geri alınır: silme (clear) de iptal olur, eski veriler kalır.
     tx.abort();

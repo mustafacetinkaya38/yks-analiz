@@ -78,12 +78,16 @@ export function bolumBul(bolumler, ad) {
 }
 
 // Bir sorunun neden kaçtığı. "kod" veritabanında saklanır; adını değiştirmek eski kayıtları bozmaz.
+// v1.50: dikkat ve süre artık soru soru değil, denemede sayı olarak girilir (deneme.dikkat, deneme.sure);
+// "eski" olanlar yalnızca önceden işaretlenmiş sorularda görünür.
 export const HATA_TURLERI = [
-  { kod: 'bilgi', ad: 'Bilgi eksiği' },
-  { kod: 'dikkat', ad: 'Dikkat' },
-  { kod: 'sure', ad: 'Süre' },
-  { kod: 'anlamadim', ad: 'Soruyu anlamadım' },
+  { kod: 'bilgi', ad: 'Konuyu bilmiyordum' },
+  { kod: 'detay', ad: 'Bir detayı kaçırdım' },
+  { kod: 'anlamadim', ad: 'Biliyordum ama çözemedim' },
+  { kod: 'dikkat', ad: 'Dikkat hatası', eski: true },
+  { kod: 'sure', ad: 'Süre', eski: true },
 ];
+export const NEDENLER = HATA_TURLERI.filter((h) => !h.eski);
 
 export function hataTuruAdi(kod) {
   return HATA_TURLERI.find((h) => h.kod === kod)?.ad ?? '';

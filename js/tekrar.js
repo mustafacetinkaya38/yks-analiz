@@ -1,8 +1,9 @@
 // Tekrar çöz: yanlış/boş soruları birkaç gün sonra konusu gizli olarak yeniden çözmek.
-// Yalnızca bilgi eksiği, soruyu anlamadım ve süre işaretli sorular girer; dikkat hatasında
-// (işlem hatası da odur) aynı soruyu tekrar çözmek pek bir şey katmaz.
-// Koçun planı varsa bilgi eksiği sorusu, plandaki konu tekrarı bitince sorulur (konu bilinmeden sormak boşuna).
-// Süre sorusu ilk denemede çözülürse sorun süreymiş: listeden çıkar. Çözülemezse diğerleri
+// Üç nedenin (konuyu bilmiyordum, detay, biliyordum ama çözemedim) soruları girer; eski kayıtlarda süre de.
+// Dikkat hatasında (işlem hatası da odur) aynı soruyu tekrar çözmek pek bir şey katmaz.
+// Kullanıcı bir konuya "Tekrar yaz" dediyse o konunun soruları, tekrar bitince sorulur (konu bilinmeden sormak boşuna).
+// Koçun planı varsa "konuyu bilmiyordum" sorusu plandaki konu tekrarını bekler.
+// Eski süre sorusu ilk denemede çözülürse sorun süreymiş: listeden çıkar. Çözülemezse diğerleri
 // gibi iki kez üst üste çözülene kadar gelir.
 
 const GUN = 86400000;
@@ -22,30 +23,44 @@ export function tekCozumYeterMi(s) {
 }
 
 export function tekrarlikMi(s) {
-  return s.hataTuru === 'bilgi' || s.hataTuru === 'anlamadim' || sureMi(s);
+  return ['bilgi', 'detay', 'anlamadim'].includes(s.hataTuru) || sureMi(s);
 }
 
-// Plandaki konu tekrarları: konu adı → { acik: bitmemiş görev var mı, bitti: en son ne zaman bitirildi (ms) }
-export function konuTekrarlari(plan, biten) {
-  const konular = new Map();
-  for (const g of plan.gunler.flatMap((x) => x.gorevler)) {
-    if (g.tur !== 'tekrar' || !g.konu) continue;
-    const k = konular.get(g.konu) ?? { acik: false, bitti: 0 };
-    if (biten[g.id]) k.bitti = Math.max(k.bitti, new Date(biten[g.id].bitti).getTime());
-    else k.acik = true;
-    konular.set(g.konu, k);
-  }
-  return konular;
+export const konuAnahtari = (x) => `${x.ders}|${x.konu}`;
+
+// Konu tekrarı işlerinin durumu. koc: plandakiler (konu adıyla; plan yoksa null),
+// kendi: kullanıcının "Tekrar yaz" ile ekledikleri (ders ve konuyla).
+// Her biri: { acik: bitmemiş iş var mı, bitti: en son ne zaman bitirildi (ms) }
+export function konuTekrarlari(plan, kendi, biten) {
+  const topla = (gorevler, anahtar) => {
+    const konular = new Map();
+    for (const g of gorevler) {
+      const k = konular.get(anahtar(g)) ?? { acik: false, bitti: 0 };
+      if (biten[g.id]) k.bitti = Math.max(k.bitti, new Date(biten[g.id].bitti).getTime());
+      else k.acik = true;
+      konular.set(anahtar(g), k);
+    }
+    return konular;
+  };
+  return {
+    koc: plan && topla(plan.gunler.flatMap((x) => x.gorevler).filter((g) => g.tur === 'tekrar' && g.konu), (g) => g.konu),
+    kendi: topla(kendi, konuAnahtari),
+  };
 }
 
 // { asama: 'bugun' | 'bekliyor' | 'konu' | 'ogrenildi', sonraki } ya da tekrar listesinde değilse null.
-// 'konu': önce konu tekrar edilecek. konular: konuTekrarlari() sonucu; koçun planı yoksa null.
+// 'konu': önce konu tekrar edilecek. konular: konuTekrarlari() sonucu.
 export function tekrarDurumu(s, konular = null, simdi = Date.now()) {
   if (!s.foto || !tekrarlikMi(s)) return null; // fotoğrafsız soru yeniden çözülemez
   const t = s.tekrar;
   if (t?.ogrenildi) return { asama: 'ogrenildi' };
-  if (konular && s.hataTuru === 'bilgi' && s.konu && t?.sonuc !== 'cozdum') {
-    const k = konular.get(s.konu);
+  const kendi = s.konu && t?.sonuc !== 'cozdum' ? konular?.kendi.get(konuAnahtari(s)) : null;
+  if (kendi?.acik) return { asama: 'konu' };
+  if (!t && kendi && kendi.bitti > (s.olusturma ?? 0)) {
+    return { asama: kendi.bitti <= simdi ? 'bugun' : 'bekliyor', sonraki: kendi.bitti };
+  }
+  if (konular?.koc && s.hataTuru === 'bilgi' && s.konu && t?.sonuc !== 'cozdum') {
+    const k = konular.koc.get(s.konu);
     if (k?.acik) return { asama: 'konu' };
     if (!t) {
       // Soru eklenmeden önce yapılmış tekrar sayılmaz

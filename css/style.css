@@ -374,6 +374,15 @@ nav.segment { margin-bottom: 16px; }
 .siralama-alani ~ .buton { margin-top: 12px; }
 .iki-alan { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .iki-alan .alan { margin: 12px 0 0; font-size: 14px; }
+#kacanAlani { margin-bottom: 10px; scroll-margin-top: 72px; }
+#kacanAlani .cipler { margin-top: 8px; }
+#kacanAlani p { margin: 12px 0 0; }
+#kacanAlani legend + p { margin-top: 0; }
+#konuTekrar { scroll-margin-top: 72px; }
+#konuTekrar h2 + p { margin: -6px 0 16px; }
+#konuTekrar details { margin-top: 14px; }
+#detayAlani { margin-bottom: 0; }
+#detayAlani .soluk.kucuk { display: block; margin-top: 4px; font-weight: 400; }
 .adimlar { margin: 0 0 4px; padding-left: 20px; color: var(--soluk); }
 .adimlar li { margin-bottom: 4px; }
 
@@ -554,7 +563,7 @@ details ul { margin: 6px 0; padding-left: 20px; }
 .tekrar-ipucu p { margin: 6px 0; }
 .tekrar-dugmeler { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
 .tekrar-dugmeler > .buton { flex: 1; }
-.tekrar-dugmeler > p, .tekrar-dugmeler > .cipler { flex-basis: 100%; margin: 0; }
+.tekrar-dugmeler > p, .tekrar-dugmeler > .oneri, .tekrar-dugmeler > .cipler { flex-basis: 100%; margin: 0; }
 .tekrar-not { margin: 10px 0 0; }
 .tekrar-bitti { margin-top: 14px; }
 .tekrar-aciklama { margin-top: 18px; }

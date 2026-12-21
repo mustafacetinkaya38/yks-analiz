@@ -18,31 +18,94 @@ function ekle(g, s) {
   g.kayip += soruKaybi(s);
 }
 
-// Yanlış ve boşlarının hepsi eklenmemiş denemeler, en yeni önce: [{ deneme, eklenen, beklenen }]
-// Hiç çözülmemiş bölümün (0 doğru, 0 yanlış) boşları beklenmez. eklemeBitti: kullanıcı "Eklemeyeceğim" dedi.
+export const cozulmemis = (b) => b.d + b.y === 0;
+
+// Denemede kaçan soruların dökümü. Tek tek eklenmesi beklenen yalnızca yapılamayanlar:
+//  dikkat, sure: denemede sayı olarak girilir (deneme.dikkat, deneme.sure; girilmediyse 0 sayılır)
+//  Hiç çözülmemiş bölümün boşları sayılmaz; "süre yetmedi" diye seçildiyse (bolum.sureYetmedi) hepsi süreye yazılır.
+//  sureCozemedi: süre yetmeyenler evde çözülünce yine çözülemeyen sayısı; henüz bakılmadıysa null.
+//  Çözülemeyenler yapılamayanlara eklenir.
+export function kacanDagilimi(d) {
+  const kacan = d.bolumler.filter((b) => !cozulmemis(b)).reduce((t, b) => t + b.y + b.b, 0);
+  const bakilmayan = d.bolumler.filter((b) => cozulmemis(b) && b.sureYetmedi).reduce((t, b) => t + b.b, 0);
+  const dikkat = d.dikkat ?? 0;
+  const sure = (d.sure ?? 0) + bakilmayan;
+  const sureCozemedi = sure ? d.sureCozemedi ?? null : null;
+  return {
+    kacan: kacan + bakilmayan, dikkat, sure, sureCozemedi,
+    yapamadi: Math.max(0, kacan - dikkat - (d.sure ?? 0)) + (sureCozemedi ?? 0),
+    girildi: d.dikkat != null || d.sure != null || bakilmayan > 0,
+  };
+}
+
+// Denemede sayısı girilmişse, eskiden tek tek dikkat ya da süre diye işaretlenmiş sorular o sayının içindedir;
+// ikinci kez sayılmaz
+const ayriSayilir = (s, g) => !(s.hataTuru === 'dikkat' && g.dikkat) && !(s.hataTuru === 'sure' && g.sure);
+
+// { eklenen, beklenen }: yapılamayan sorulardan kaçı eklendi. sorular: yalnızca bu denemeninkiler
+export function eklemeDurumu(deneme, sorular) {
+  const g = kacanDagilimi(deneme);
+  return { eklenen: sorular.filter((s) => ayriSayilir(s, g)).length, beklenen: g.yapamadi };
+}
+
+const enYeniOnce = (a, b) => b.deneme.tarih.localeCompare(a.deneme.tarih) || b.deneme.olusturma - a.deneme.olusturma;
+
+// Yapılamayan sorularının hepsi eklenmemiş denemeler, en yeni önce: [{ deneme, eklenen, beklenen }]
+// eklemeBitti: kullanıcı "Eklemeyeceğim" dedi.
 export function eksikDenemeler(denemeler, sorular) {
-  return denemeler.filter((d) => !d.eklemeBitti).map((deneme) => ({
-    deneme,
-    eklenen: sorular.filter((s) => s.denemeId === deneme.id).length,
-    beklenen: deneme.bolumler.filter((b) => b.d + b.y > 0).reduce((t, b) => t + b.y + b.b, 0),
-  })).filter((x) => x.eklenen < x.beklenen)
-    .sort((a, b) => b.deneme.tarih.localeCompare(a.deneme.tarih) || b.deneme.olusturma - a.deneme.olusturma);
+  return denemeler.filter((d) => !d.eklemeBitti)
+    .map((deneme) => ({ deneme, ...eklemeDurumu(deneme, sorular.filter((s) => s.denemeId === deneme.id)) }))
+    .filter((x) => x.eklenen < x.beklenen)
+    .sort(enYeniOnce);
+}
+
+// Süresi yetmeyen soruları henüz evde çözülmemiş denemeler, en yeni önce: [{ deneme, sure }]
+// sureGecildi: kullanıcı "Çözmeyeceğim" dedi.
+export function sureBekleyenler(denemeler) {
+  return denemeler.filter((d) => !d.sureGecildi)
+    .map((deneme) => ({ deneme, ...kacanDagilimi(deneme) }))
+    .filter((x) => x.sure && x.sureCozemedi === null)
+    .sort(enYeniOnce);
+}
+
+// Nedenlere göre net kaybı: soruların kendi nedenleri ve denemelerde sayı olarak girilen dikkat ile süre.
+// Sayı olarak girilenlerin kaçı yanlış kaçı boş bilinmez: dikkat önce yanlışlardan, süre önce boşlardan sayılır.
+const SURE_SATIRLARI = [
+  { kod: 'sureCozdu', ad: 'Süre · evde çözdün' },
+  { kod: 'sureBekliyor', ad: 'Süre · henüz bakılmadı' },
+];
+export function nedenDokumu(denemeler, sorular) {
+  const satirlar = new Map([...HATA_TURLERI, ...SURE_SATIRLARI, { kod: '', ad: '' }]
+    .map(({ kod, ad }) => [kod, { kod, ad, soru: 0, kayip: 0 }]));
+  const yaz = (kod, soru, kayip) => {
+    const x = satirlar.get(satirlar.has(kod) ? kod : '');
+    x.soru += soru;
+    x.kayip += kayip;
+  };
+  for (const d of denemeler) {
+    const g = kacanDagilimi(d);
+    const t = toplamlar(d);
+    for (const s of sorular) {
+      if (s.denemeId === d.id && ayriSayilir(s, g)) yaz(s.hataTuru || '', 1, soruKaybi(s));
+    }
+    const yanlis = Math.min(g.dikkat, t.y);
+    yaz('dikkat', g.dikkat, yanlis * KAYIP.yanlis + (g.dikkat - yanlis) * KAYIP.bos);
+    const sure = g.sure - (g.sureCozemedi ?? 0);
+    const bos = Math.min(sure, t.b);
+    yaz(g.sureCozemedi === null ? 'sureBekliyor' : 'sureCozdu', sure, bos * KAYIP.bos + (sure - bos) * KAYIP.yanlis);
+  }
+  return [...satirlar.values()].filter((x) => x.soru);
 }
 
 // Konuya göre gruplar, en çok net götürenden aza sıralar.
 export function denemeRaporu(sorular) {
   const konular = new Map();
-  const hataMap = new Map();
   const toplam = bosGrup();
   const konusuz = bosGrup();
   konusuz.sorular = [];
 
   for (const s of sorular) {
     ekle(toplam, s);
-    const ht = s.hataTuru || '';
-    if (!hataMap.has(ht)) hataMap.set(ht, { kod: ht, ...bosGrup() });
-    ekle(hataMap.get(ht), s);
-
     if (!s.konu) {
       ekle(konusuz, s);
       konusuz.sorular.push(s);
@@ -64,11 +127,7 @@ export function denemeRaporu(sorular) {
   const liste = [...konular.values()].sort(
     (a, b) => b.kayip - a.kayip || b.soru - a.soru || a.konu.localeCompare(b.konu, 'tr')
   );
-  // Hata türleri sabit sırada; işaretlenmemişler en sonda.
-  const sira = [...HATA_TURLERI.map((h) => h.kod), ''];
-  const hataTurleri = sira.filter((k) => hataMap.has(k)).map((k) => hataMap.get(k));
-
-  return { toplam, konular: liste, enCok: liste.slice(0, 3), konusuz, hataTurleri };
+  return { toplam, konular: liste, enCok: liste.slice(0, 3), konusuz };
 }
 
 // Konuda en çok net götüren hata türü (eşitlikte listedeki sıra)
@@ -82,6 +141,7 @@ export function baskinHata(g) {
 
 const ONERILER = {
   bilgi: 'Konu anlatımını baştan tekrar et, ardından kolaydan zora 20–30 soru çöz.',
+  detay: 'Konuyu biliyorsun. Kaçırdığın detayları bir kâğıda topla, bu konudan 10–15 soru çözerken onları ara.',
   dikkat: 'Soru kökünü işaretleyerek oku ("değildir", "en az" gibi ifadelerin altını çiz); işlemleri kâğıda eksiksiz yaz, bulduğun sonucu soruya geri koyup kontrol et.',
   sure: 'Konuyu biliyorsun, hızlanman gerek: bu konudan 10 soruluk süreli mini testler çöz.',
   anlamadim: 'Çözümlü örneklerle bu konunun soru tiplerini incele, sonra benzer soruları kendin çöz.',
@@ -89,7 +149,7 @@ const ONERILER = {
 
 export function tekrarOnerisi(g) {
   return ONERILER[baskinHata(g)]
-    ?? 'Konuyu tekrar et ve 20 soru çöz. Soruların hata türünü işaretlersen öneri daha isabetli olur.';
+    ?? 'Konuyu tekrar et ve 20 soru çöz. Soruların nedenini seçersen öneri daha isabetli olur.';
 }
 
 // ---- Geçmiş: bir sınav türündeki bütün denemeler ----
@@ -118,10 +178,10 @@ export function gecmisRaporu(denemeler, sorular, tur, sonN = null) {
     .filter((g) => g.denemeSayisi >= TEKRAR_ESIGI)
     .sort((a, b) => b.denemeSayisi - a.denemeSayisi || b.kayip - a.kayip || a.konu.localeCompare(b.konu, 'tr'));
 
-  // Fotoğrafı eklenmiş en az bir sorusu olan deneme sayısı (analizin kapsamı)
+  // En az bir sorusu olan deneme sayısı (analizin kapsamı)
   const sorusuOlan = new Set(ilgili.map((s) => s.denemeId)).size;
 
-  return { ...r, denemeSayisi: secili.length, toplamDeneme, sorusuOlan, tekrarEdenler, ortakEksikler: ortakEksikler(ilgili) };
+  return { ...r, nedenler: nedenDokumu(secili, ilgili), denemeSayisi: secili.length, toplamDeneme, sorusuOlan, tekrarEdenler, ortakEksikler: ortakEksikler(ilgili) };
 }
 
 // Ortak eksik: birden çok farklı ana konunun sorusunda "ilgili konu" olarak çıkan konu.
