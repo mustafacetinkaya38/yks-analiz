@@ -284,6 +284,11 @@ main > .vitrin { margin-top: -16px; }
 .buton.tehlike { color: var(--hata); }
 .buton.genis { display: block; width: 100%; }
 .buton:disabled { opacity: .55; cursor: default; }
+/* Dosya girişi görünmez ama klavyeyle seçilebilir; odak çerçevesi düğmede görünür */
+.gizli-dosya { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip-path: inset(50%); }
+label.buton { position: relative; }
+label.buton:focus-within { outline: 2px solid var(--ana-renk); outline-offset: 2px; }
+#soruBolumu { scroll-margin-top: 72px; }
 .satir { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
 .satir.arasi { justify-content: space-between; }
 .alan .satir { margin-top: 6px; flex-wrap: nowrap; }
@@ -343,6 +348,8 @@ select:disabled { color: var(--soluk); }
   font: inherit; font-size: 15px; font-weight: 600; color: var(--soluk); text-align: center; text-decoration: none; cursor: pointer;
 }
 .segment button[aria-checked="true"], .segment a[aria-current="page"] { background: var(--dolgu); color: var(--dolgu-yazi); }
+nav.segment:not(.donem) a { flex: 1 1 auto; white-space: nowrap; padding-inline: 3px; }
+.sekme-sayi { font-size: 12px; font-weight: 500; }
 .segment button:disabled { opacity: .4; cursor: default; }
 nav.segment { margin-bottom: 16px; }
 .kutu > .segment { background: var(--yuzey); }

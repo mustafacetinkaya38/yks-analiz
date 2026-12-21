@@ -77,9 +77,27 @@ export async function getir(ad, id) {
 }
 
 export async function kaydet(ad, kayit) {
-  const sonuc = await bekle((await depo(ad, 'readwrite')).put(kayit));
+  const tx = (await ac()).transaction(ad, 'readwrite');
+  tx.objectStore(ad).put(kayit);
+  await bitince(tx); // telefonda yer dolduysa hata burada çıkar; "kaydedildi" denmez
   degisti();
-  return sonuc;
+}
+
+// Kaydın yalnızca verilen alanlarını yazar. Okuma ve yazma tek işlemde: art arda iki kayıt birbirini ezmez.
+// Kayıt silinmişse geri getirilmez, undefined döner.
+export async function alanlariKaydet(ad, id, alanlar) {
+  const tx = (await ac()).transaction(ad, 'readwrite');
+  const d = tx.objectStore(ad);
+  let yeni;
+  const istek = d.get(id);
+  istek.onsuccess = () => {
+    if (!istek.result) return;
+    yeni = { ...istek.result, ...alanlar };
+    d.put(yeni);
+  };
+  await bitince(tx);
+  if (yeni) degisti();
+  return yeni;
 }
 
 // Denemeyi ve ona bağlı soruları birlikte siler.
@@ -187,14 +205,19 @@ export async function yedektenYukle(veri) {
     throw new Error('Bu dosya bu uygulamanın yedeği değil.');
   }
   const bozuk = () => new Error('Yedek dosyası bozuk görünüyor. Cihazdaki verilere dokunulmadı.');
+  const sayiMi = (x) => Number.isInteger(x) && x >= 0;
   for (const d of veri.denemeler) {
     if (!d || typeof d.id !== 'string' || !d.id || !d.tarih || !d.tur || !Array.isArray(d.bolumler)) throw bozuk();
+    // Sayı beklenen alanlar ekrana olduğu gibi yazılır; başkasının hazırladığı dosyadan kod girmesin
+    if (!d.bolumler.every((b) => b && [b.d, b.y, b.b].every(sayiMi) && (b.soru == null || sayiMi(b.soru)))) throw bozuk();
+    if (![d.siralama, d.katilimci].every((x) => x == null || sayiMi(x))) throw bozuk();
   }
   if (veri.sorular !== undefined && !Array.isArray(veri.sorular)) throw bozuk();
   // Her şey işlem başlamadan hazırlanır ve denetlenir; IndexedDB işlemi beklerken kapanır.
   const sorular = [];
   for (const s of veri.sorular || []) {
     if (!s || typeof s.id !== 'string' || !s.id || typeof s.denemeId !== 'string') throw bozuk();
+    if (s.tekrar?.sayi != null && !sayiMi(s.tekrar.sayi)) throw bozuk();
     let foto = s.foto;
     if (typeof foto === 'string' && foto.startsWith('data:image/')) {
       try {

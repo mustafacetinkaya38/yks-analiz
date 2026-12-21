@@ -22,12 +22,7 @@ async function resmiAc(dosya) {
 }
 
 export async function fotoKucult(dosya) {
-  let resim;
-  try {
-    resim = await resmiAc(dosya);
-  } catch {
-    return dosya; // tarayıcı açamadıysa olduğu gibi sakla
-  }
+  const resim = await resmiAc(dosya);
   const g = resim.width;
   const y = resim.height;
   const oran = Math.min(1, UZUN_KENAR / Math.max(g, y));

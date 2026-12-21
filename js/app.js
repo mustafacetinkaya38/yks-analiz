@@ -10,7 +10,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, konuTekrarlari, tekrarDurumu, tekrarLi
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.48';
+const SURUM = '1.49';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -121,7 +121,17 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('a[data-yerinde]')) yerindeKal = true;
 });
 
-async function yonlendir() {
+// Sayfalar sırayla çizilir: hızlı geçişte yavaş yüklenen eski sayfa, yenisinin üstüne yazmasın.
+// Arada kalan geçişler atlanır, her zaman en son adres çizilir.
+let cizimSirasi = Promise.resolve();
+let sonGecis = 0;
+function yonlendir() {
+  const no = ++sonGecis;
+  cizimSirasi = cizimSirasi.then(() => (no === sonGecis ? sayfayiCiz() : undefined));
+  return cizimSirasi;
+}
+
+async function sayfayiCiz() {
   const [sayfa, id, ek] = location.hash.replace(/^#\/?/, '').split('/');
   // Filtre gibi aynı sayfada kalan bağlantılarda (data-yerinde) kaydırma yeri korunur
   if (!yerindeKal) window.scrollTo(0, 0);
@@ -141,7 +151,13 @@ async function yonlendir() {
       case 'yeni':
         return denemeFormu();
       case 'deneme':
-        return await denemeDetay(id);
+        await denemeDetay(id);
+        // Bugün'deki "Ekle": soru ekleme bölümüne iner; adres sonra sade haline döner
+        if (ek === 'ekle') {
+          history.replaceState(null, '', `#/deneme/${id}`);
+          document.getElementById('soruBolumu')?.scrollIntoView();
+        }
+        return;
       case 'duzenle':
         return await denemeDuzenle(id);
       case 'soru':
@@ -371,7 +387,7 @@ function eksikKutusu(eksikler, kapatilan) {
           <div class="gorev-yazi"><a class="gorev-ad" href="#/deneme/${esc(d.id)}">${ad}</a>
             <span class="soluk kucuk">${kisaTarih(d.tarih)} · ${eklenen ? `${beklenen} sorudan ${eklenen} tanesi eklendi` : `${beklenen} yanlış ve boş`}</span>
             <button class="baglanti-dugme" type="button" data-eklemem="${esc(d.id)}" aria-label="${eklenen ? 'Kalanı eklemeyeceğim' : 'Eklemeyeceğim'}: ${ad}">${eklenen ? 'Kalanı eklemeyeceğim' : 'Eklemeyeceğim'}</button></div>
-          <a class="buton" href="#/deneme/${esc(d.id)}" aria-label="Ekle: ${ad}">Ekle</a></li>`;
+          <a class="buton" href="#/deneme/${esc(d.id)}/ekle" aria-label="Ekle: ${ad}">Ekle</a></li>`;
       }).join('')}</ul>
       ${geriAl}
     </section>`;
@@ -708,13 +724,25 @@ function degisimYaz(fark) {
 
 // soruSayisi: düzenlenen denemeye eklenmiş soru sayısı. Soru varsa tür değiştirilemez
 // (soruların dersi ve konusu o türün listesinden seçildi).
+// Yarım kalan yeni deneme: yanlışlıkla geri basılırsa ya da telefon uygulamayı kapatırsa sayılar kaybolmasın
+const TASLAK = 'denemeTaslagi';
+function taslakOku() {
+  try {
+    const t = JSON.parse(localStorage.getItem(TASLAK));
+    return SINAVLAR[t?.tur] && t.alanlar ? t : null;
+  } catch { return null; }
+}
+
 function denemeFormu(mevcut, soruSayisi = 0) {
-  let tur = mevcut?.tur ?? 'TYT';
+  const taslak = mevcut ? null : taslakOku();
+  let tur = mevcut?.tur ?? taslak?.tur ?? 'TYT';
   const turKilitli = soruSayisi > 0;
 
   ustCubuk(mevcut ? 'Denemeyi düzenle' : 'Yeni deneme', mevcut ? `#/deneme/${mevcut.id}` : '#/');
   ana.innerHTML = `
     <form id="form" novalidate>
+      ${taslak ? `<p class="kucuk taslak-notu">Yarım kalan denemen geri geldi.
+        <button type="button" class="baglanti-dugme" id="taslakSil">Baştan başla</button></p>` : ''}
       <div class="segment" role="radiogroup" aria-label="Sınav türü">
         ${Object.entries(SINAVLAR).map(([k, s]) => `
           <button type="button" role="radio" data-tur="${k}" aria-label="${s.ad}" ${turKilitli && k !== tur ? 'disabled' : ''}>${s.kisa}</button>`).join('')}
@@ -777,14 +805,14 @@ function denemeFormu(mevcut, soruSayisi = 0) {
       return `
       <div class="bolum" data-i="${i}">
         <div class="bolum-ust">
-          <span class="bolum-ad">${b.ad} <span class="soluk">(${b.soru} soru)</span></span>
+          <span class="bolum-ad">${esc(b.ad)} <span class="soluk">(${b.soru} soru)</span></span>
           <span class="bolum-net">Net <strong data-net>0</strong></span>
         </div>
         <div class="dyb">
           <label>D<input type="number" inputmode="numeric" min="0" max="${b.soru}"
-            name="d${i}" placeholder="0" value="${e?.d || ''}"></label>
+            name="d${i}" aria-label="${esc(b.ad)} doğru" placeholder="0" value="${e?.d || ''}"></label>
           <label>Y<input type="number" inputmode="numeric" min="0" max="${b.soru}"
-            name="y${i}" placeholder="0" value="${e?.y || ''}"></label>
+            name="y${i}" aria-label="${esc(b.ad)} yanlış" placeholder="0" value="${e?.y || ''}"></label>
           <label>B<output data-bos>${b.soru}</output></label>
         </div>
         <p class="hata kucuk" data-hata hidden></p>
@@ -848,8 +876,22 @@ function denemeFormu(mevcut, soruSayisi = 0) {
       if (bilgiGirildiMi() && !confirm('Türü değiştirirsen girdiğin sayılar silinir. Devam edilsin mi?')) return;
       tur = b.dataset.tur;
       bolumleriCiz();
+      taslakYaz();
     })
   );
+
+  function taslakYaz() {
+    if (mevcut) return;
+    const alanlar = Object.fromEntries([...form.elements].filter((x) => x.name).map((x) => [x.name, x.value]));
+    const { tarih: _, ...girilen } = alanlar;
+    if (Object.values(girilen).some(Boolean)) localStorage.setItem(TASLAK, JSON.stringify({ tur, alanlar }));
+    else localStorage.removeItem(TASLAK);
+  }
+  form.addEventListener('input', taslakYaz);
+  document.getElementById('taslakSil')?.addEventListener('click', () => {
+    localStorage.removeItem(TASLAK);
+    denemeFormu();
+  });
 
   bolumlerKutu.addEventListener('input', (e) => {
     hesapla();
@@ -926,10 +968,15 @@ function denemeFormu(mevcut, soruSayisi = 0) {
       hataYeri.hidden = false;
       return;
     }
+    if (!mevcut) localStorage.removeItem(TASLAK);
     location.hash = `#/deneme/${kayit.id}`;
   });
 
   bolumleriCiz();
+  if (taslak) {
+    for (const [ad, deger] of Object.entries(taslak.alanlar)) if (form.elements[ad]) form.elements[ad].value = deger;
+    hesapla();
+  }
 }
 
 async function denemeDuzenle(id) {
@@ -978,11 +1025,12 @@ async function denemeDetay(id) {
 
     <section class="kutu" id="raporOzet"></section>
 
-    <section class="kutu">
+    <section class="kutu" id="soruBolumu">
       <div class="kutu-ust">
         <h3>Yanlış ve boş sorular</h3>
         <span class="soluk kucuk" id="soruSayac"></span>
       </div>
+      <p class="uyari kucuk" id="fazlaSoru" role="status" hidden></p>
       <p class="soluk kucuk">${aiVar
         ? 'Kitapçığın sayfasını çek: AI sorulara ayırır, sen yapamadıklarını seçersin. Tek bir sorunun fotoğrafı da olur.'
         : 'Yapamadığın sorunun fotoğrafını çek, sonra soruya dokunup konusunu seç.'} Fotoğraf çekmeden, yalnızca konusunu seçerek de ekleyebilirsin.</p>
@@ -1022,7 +1070,9 @@ async function kaynakSorulari(k) {
 
 async function testSorulariSayfasi() {
   const kayitli = localStorage.getItem('testTuru');
-  const kaynak = testKaynagi(SINAVLAR[kayitli] ? kayitli : 'AYT');
+  // Daha önce seçmediyse son denemesinin sınavı
+  const sonTur = (await db.hepsi('denemeler')).sort((a, b) => b.tarih.localeCompare(a.tarih))[0]?.tur;
+  const kaynak = testKaynagi(SINAVLAR[kayitli] ? kayitli : sonTur ?? 'TYT');
   ustCubuk('Test soruları', '#/bugun');
   ana.innerHTML = `
     <section class="kutu">
@@ -1069,10 +1119,10 @@ function testBolumu(sorular, tur = null) {
 const fotoAlani = () => `
       <div class="satir">
         <label class="buton birincil">${aiVar ? 'Sayfa çek' : 'Soru çek'}
-          <input type="file" id="kamera" accept="image/*" capture="environment" hidden>
+          <input type="file" id="kamera" accept="image/*" capture="environment" class="gizli-dosya">
         </label>
         <label class="buton">Galeriden seç
-          <input type="file" id="galeri" accept="image/*" multiple hidden>
+          <input type="file" id="galeri" accept="image/*" multiple class="gizli-dosya">
         </label>
       </div>
       <button type="button" class="buton genis elle-ac" id="elleAc" aria-expanded="false" aria-controls="elleForm" hidden>Fotoğrafsız ekle</button>
@@ -1142,25 +1192,21 @@ async function soruAnalizi(soru, tur, ayarlar, durumBildir) {
     if (!(e instanceof AiHatasi)) console.error(e);
     // Anahtar/kota gibi genel hatalar soruya yazılmaz; soru tekrar denenebilir kalır.
     if (!(e instanceof AiHatasi && e.durdur)) {
-      const guncel = await db.getir('sorular', soru.id);
       soru.analizHata = e.message;
-      if (guncel) await db.kaydet('sorular', { ...guncel, analizHata: e.message });
+      await db.alanlariKaydet('sorular', soru.id, { analizHata: e.message });
     }
     throw e;
   }
-  const guncel = await db.getir('sorular', soru.id);
   Object.assign(soru, alanlar);
-  if (guncel) await db.kaydet('sorular', { ...guncel, ...alanlar });
+  await db.alanlariKaydet('sorular', soru.id, alanlar);
 }
 
 // Sorunun yalnızca verilen alanlarını kaydeder: önce güncel kayıt okunur (arka planda AI analizi
 // yazmış olabilir), sonra alanlar üstüne yazılır. Soru silinmişse geri getirilmez.
 async function soruAlanlariniKaydet(soru, alanlar) {
   Object.assign(soru, alanlar);
-  const guncel = await db.getir('sorular', soru.id);
-  if (!guncel) return;
-  Object.assign(soru, { ...guncel, ...alanlar, foto: soru.foto });
-  await db.kaydet('sorular', { ...guncel, ...alanlar });
+  const guncel = await db.alanlariKaydet('sorular', soru.id, alanlar);
+  if (guncel) Object.assign(soru, { ...guncel, foto: soru.foto });
 }
 
 // ---- Seçim ekranı: ayrılan sorulardan yapamadıklarını seç ----
@@ -1178,8 +1224,10 @@ function soruSecimi(sayfalar, uyarilar) {
       if (a.isaret === 'bos' || a.isaret === 'yanlis') secim.set(`${si}-${ai}`, a.isaret);
     }));
     const aiSecti = secim.size > 0;
-    // Tek aday varsa (tek soru fotoğrafı) baştan seçili gelsin
-    if (sayfalar.length === 1 && sayfalar[0].adaylar.length === 1 && !secim.size) secim.set('0-0', 'yanlis');
+    // Tek aday varsa (tek soru fotoğrafı) baştan seçili gelsin; AI yoksa her fotoğraf zaten bir yapılamayan soru
+    if (!aiVar || (sayfalar.length === 1 && sayfalar[0].adaylar.length === 1 && !secim.size)) {
+      sayfalar.forEach((s, si) => s.adaylar.forEach((_, ai) => { if (!secim.has(`${si}-${ai}`)) secim.set(`${si}-${ai}`, 'yanlis'); }));
+    }
 
     function ciz() {
       urller.splice(0).forEach((u) => URL.revokeObjectURL(u));
@@ -1198,7 +1246,7 @@ function soruSecimi(sayfalar, uyarilar) {
             <section class="secim-sayfa">
               ${sayfalar.length > 1 || s.bolundu ? `
               <div class="secim-sayfa-ust">
-                <span class="soluk kucuk">${sayfalar.length > 1 ? `Fotoğraf ${si + 1} · ` : ''}${s.bolundu ? `${s.adaylar.length} soru bulundu` : 'Bölünmedi'}</span>
+                <span class="soluk kucuk">${sayfalar.length > 1 ? `Fotoğraf ${si + 1}${aiVar ? ' · ' : ''}` : ''}${s.bolundu ? `${s.adaylar.length} soru bulundu` : aiVar ? 'Bölünmedi' : ''}</span>
                 ${s.bolundu ? `<button type="button" class="baglanti-dugme kucuk" data-bolme="${si}">Yanlış bölündü, tek soru ekle</button>` : ''}
               </div>` : ''}
               <div class="secim-izgara">
@@ -1349,6 +1397,11 @@ async function soruBolumu(deneme, t) {
     const y = sorular.filter((s) => s.durum === 'yanlis').length;
     const b = sorular.length - y;
     if (t) document.getElementById('soruSayac').textContent = `Yanlış ${y}/${t.y} · Boş ${b}/${t.b}`;
+    const fazla = document.getElementById('fazlaSoru');
+    if (fazla) {
+      fazla.hidden = y <= t.y && b <= t.b;
+      fazla.textContent = `Bu denemeye ${[y > t.y && `${t.y} yanlış`, b > t.b && `${t.b} boş`].filter(Boolean).join(' ve ')} girmiştin, daha fazla soru ekledin. Rapor fazla kayıp gösterir; Yanlış / Boş seçimlerini kontrol et.`;
+    }
     const bekleyen = aiVar ? sorular.filter((s) => s.foto && !s.konu).length : 0;
     analizDugme.hidden = bekleyen === 0;
     analizDugme.disabled = analizSuruyor;
@@ -1407,15 +1460,20 @@ async function soruBolumu(deneme, t) {
     const sayfalar = []; // her fotoğraf: { adaylar: [...], tum: bölünmemiş hali, bolundu }
     const uyarilar = new Set();
     let ayirmaKapali = !ayarlar.anahtar;
+    let acilamayan = 0;
     try {
       for (let i = 0; i < resimler.length; i++) {
         const etiket = resimler.length > 1 ? ` (${i + 1}/${resimler.length})` : '';
         durumGoster(`Fotoğraf hazırlanıyor${etiket}…`);
         const sayfa = await sayfaHazirla(resimler[i]);
-        const tum = { foto: await fotoKucult(sayfa ?? resimler[i]), numara: '' };
+        if (!sayfa) {
+          acilamayan++;
+          continue;
+        }
+        const tum = { foto: await fotoKucult(sayfa), numara: '' };
         const kayit = { adaylar: [tum], tum, bolundu: false };
         sayfalar.push(kayit);
-        if (!sayfa || ayirmaKapali) continue;
+        if (ayirmaKapali) continue;
         durumGoster(`AI soruları ayırıyor${etiket}…`);
         let kutular = [];
         try {
@@ -1437,6 +1495,11 @@ async function soruBolumu(deneme, t) {
       return;
     }
     durumGoster('');
+    if (acilamayan) {
+      const metin = `${resimler.length > 1 ? `${acilamayan} fotoğraf` : 'Fotoğraf'} açılamadı. Bozuk ya da desteklenmeyen türde olabilir; ekran görüntüsünü alıp onu ekle.`;
+      if (!sayfalar.length) return durumGoster(metin, 'hata');
+      uyarilar.add(metin);
+    }
 
     const secilenler = await soruSecimi(sayfalar, [...uyarilar]);
     if (!secilenler.length) return;
@@ -2051,8 +2114,12 @@ function raporOzetiCiz(deneme, sorular) {
   const yer = document.getElementById('raporOzet');
   if (!yer) return;
   const r = denemeRaporu(sorular);
+  const konusuz = r.konusuz.sorular[0];
+  const konuSec = konusuz && !aiVar ? `<p class="kucuk">${r.konusuz.soru} sorunun konusu seçilmedi.
+    <a href="#/soru/${esc(konusuz.id)}">Konusunu seç</a></p>` : '';
   if (!r.konular.length) {
-    yer.innerHTML = `
+    yer.innerHTML = konuSec ? `<h3>En çok net götüren konular</h3>
+      <p class="soluk kucuk">Sorularının konusunu seçince burada görünecek.</p>${konuSec}` : `
       <h3>En çok net götüren konular</h3>
       <p class="soluk kucuk">Aşağıdan yanlış ve boş sorularını ekleyince, konusu belli olanlar burada görünecek.</p>`;
     return;
@@ -2068,6 +2135,7 @@ function raporOzetiCiz(deneme, sorular) {
           <span class="kayip">${kayipYaz(g.kayip)}</span>
         </li>`).join('')}
     </ol>
+    ${konuSec}
     <a class="kisayol" href="#/rapor/${esc(deneme.id)}">Raporun tamamı ve tekrar önerileri</a>`;
 }
 
@@ -2197,7 +2265,7 @@ async function gecmisSayfasi(turParam, donemParam) {
   const sekmeler = `
     <nav class="segment" aria-label="Sınav türü">
       ${Object.entries(SINAVLAR).map(([k, s]) => `
-        <a href="#/gecmis/${k}" ${k === tur ? 'aria-current="page"' : ''} title="${s.ad}">${s.kisa}${sayilar[k] ? ` (${sayilar[k]})` : ''}</a>`).join('')}
+        <a href="#/gecmis/${k}" ${k === tur ? 'aria-current="page"' : ''} title="${s.ad}">${s.kisa}${sayilar[k] ? ` <span class="sekme-sayi" aria-label="${sayilar[k]} deneme">${sayilar[k]}</span>` : ''}</a>`).join('')}
     </nav>`;
 
   if (!r.denemeSayisi) {
@@ -2392,8 +2460,8 @@ async function tekrarSayfasi(mod) {
   tekrarMesaji = '';
 
   const aciklama = `
-    <p class="soluk kucuk tekrar-aciklama">Buraya nedeni <b>bilgi eksiği</b>, <b>soruyu anlamadım</b> ya da <b>süre</b>
-      olan sorular gelir. Soru eklendikten ${ARALIK.ilk} gün sonra konusu gizli olarak sorulur${
+    <p class="soluk kucuk tekrar-aciklama">Buraya fotoğrafını eklediğin sorulardan nedeni <b>bilgi eksiği</b>, <b>soruyu anlamadım</b> ya da <b>süre</b>
+      olanlar gelir. Soru eklendikten ${ARALIK.ilk} gün sonra konusu gizli olarak sorulur${
         konular ? '; bilgi eksiği olan, plandaki konu tekrarını bitirince sorulur' : ''}.
       Çözemezsen ${ARALIK.cozemedim} gün sonra yeniden gelir; çözersen ${ARALIK.cozdum} gün sonra bir kez daha, ikinci kez
       de çözersen öğrenildi sayılır. Süre sorusunu ilk seferde çözersen sorun süreymiş, bir kez yeter.</p>`;
@@ -2402,7 +2470,7 @@ async function tekrarSayfasi(mod) {
     ana.innerHTML = `
       <div class="bos-durum">
         <p><b>Tekrar listen boş.</b></p>
-        <p class="soluk">Bir sorunun nedenini "Bilgi eksiği", "Soruyu anlamadım" ya da "Süre" diye
+        <p class="soluk">Fotoğrafını eklediğin bir sorunun nedenini "Bilgi eksiği", "Soruyu anlamadım" ya da "Süre" diye
           işaretlediğinde burada birikir.</p>
       </div>${aciklama}`;
     return;
@@ -2700,7 +2768,7 @@ async function ayarlarSayfasi() {
       <div class="satir">
         <button class="buton" type="button" id="yedekAl">Yedek al</button>
         <label class="buton">Yedekten geri yükle
-          <input type="file" id="yedekDosya" accept="application/json,.json" hidden>
+          <input type="file" id="yedekDosya" accept="application/json,.json" class="gizli-dosya">
         </label>
       </div>
       <p class="kucuk" id="sonYedek"></p>
@@ -2823,7 +2891,7 @@ function yedekDugmeleri() {
     // Telefonda indirme yavaş başlayabilir; adresi hemen bırakma
     setTimeout(() => URL.revokeObjectURL(url), 60000);
     await db.ayarKaydet('sonYedek', new Date().toISOString());
-    mesaj(`${yedek.denemeSayisi} deneme ve ${yedek.soruSayisi} soru yedeklendi. Dosya İndirilenler klasörüne kaydedildi.`);
+    mesaj(`${yedek.denemeSayisi} deneme ve ${yedek.soruSayisi} soru yedek dosyasına yazıldı. İndirilenler klasöründe olduğuna bir bak; yoksa yeniden al.`);
     sonYedegiYaz();
   });
 
