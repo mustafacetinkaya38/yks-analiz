@@ -10,7 +10,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, konuAnahtari, konuTekrarlari, tekrarDu
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.58';
+const SURUM = '1.59';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -39,6 +39,11 @@ const SIMGELER = {
   onay: ['<path d="M5 12.5l4.5 4.5L19 7.5"/>'],
   sag: ['<path d="M9 5l7 7-7 7"/>'],
   sol: ['<path d="M15 5l-7 7 7 7"/>'],
+  // Nedenler: ad, HATA_TURLERI'ndeki kod
+  bilgi: ['<path d="M12 6.5C10 5 7 4.5 3.5 5v13.5c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5V20"/>'],
+  anlamadim: ['<path d="M8 8.5a4 4 0 1 1 5.7 3.6c-1.1.6-1.7 1.3-1.7 2.9M12 19.5v.01"/>'],
+  dikkat: ['<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>'],
+  sure: ['<circle cx="12" cy="13" r="8"/><path d="M12 8.5V13l3 2M9.5 2.5h5"/>'],
 };
 function simge(ad) {
   const [cizim, dolu] = SIMGELER[ad];
@@ -88,7 +93,7 @@ function sinavAdi(tur) {
 // Telefonun durum çubuğu üst şeritle aynı renkte olsun
 function durumCubugu() {
   const buyuk = document.querySelector('.ust').classList.contains('buyuk');
-  const koyu = document.documentElement.dataset.tema === 'koyu';
+  const koyu = document.documentElement.dataset.tema === 'koyu' || document.body.classList.contains('kaydir-sayfasi');
   document.querySelector('meta[name="theme-color"]').content =
     koyu ? '#000000' : (buyuk ? '#ffc91f' : '#eef0f3');
 }
@@ -145,6 +150,7 @@ async function sayfayiCiz() {
   urlleriBirak();
   sekmeSec(sayfa);
   // Soru sayfasında altta Önceki/Sonraki çubuğu var; alt menü gizlenir
+  document.body.classList.remove('kaydir-sayfasi');
   document.body.classList.toggle('soru-sayfasi', ['soru', 'nedenler', 'hosgeldin'].includes(sayfa));
   ustCubuk('Optik Kaydı');
   try {
@@ -2743,7 +2749,7 @@ async function soruSayfasi(id) {
 }
 
 // ---- Kaydırmalı neden seçimi ----
-// Nedeni seçilmemiş sorular tam ekran, alt alta; seçince sıradakine kayar. Konu eksiğinde önce "Tekrar ekle" çıkar.
+// Nedeni seçilmemiş sorular Reels gibi tam ekran, alt alta (iki temada da siyah); seçince sıradakine kayar. Konu eksiğinde önce "Tekrar ekle" çıkar.
 // AI'sız kullanımda konu da burada elle seçilir.
 
 async function nedenlerSayfasi(id) {
@@ -2751,25 +2757,32 @@ async function nedenlerSayfasi(id) {
   if (!kaynak) return bulunamadi();
   const sorular = (await kaynakSorulari(kaynak)).filter((s) => !s.hataTuru);
   const donus = esc(`${kaynakYolu(kaynak)}/konular`);
+  document.body.classList.add('kaydir-sayfasi');
   ustCubuk('Neden kaçtı?', kaynakYolu(kaynak));
-  ana.innerHTML = `<div class="kaydir" id="kaydir">
+  ana.innerHTML = `<div class="kaydir-cubuk" id="kaydirCubuk" aria-hidden="true">${'<i></i>'.repeat(sorular.length)}</div>
+  <div class="kaydir" id="kaydir">
     ${sorular.map((s, i) => `
-      <section class="kaydir-soru" data-id="${esc(s.id)}" aria-label="Soru ${i + 1} / ${sorular.length}">
-        <p class="kaydir-ust kucuk"><span>${i + 1} / ${sorular.length}${s.numara ? ` · ${esc(s.numara)}. soru` : ''}</span><span>${s.durum === 'bos' ? 'Boş' : 'Yanlış'}</span></p>
+      <section class="kaydir-soru${s.durum === 'bos' ? '' : ' yanlis'}" data-id="${esc(s.id)}" aria-label="Soru ${i + 1} / ${sorular.length}">
         ${s.foto ? `<button type="button" class="kaydir-foto" aria-label="Fotoğrafı büyüt"><img src="${fotoUrl(s.foto)}" alt="Soru ${i + 1}" loading="lazy"></button>`
           : '<p class="kaydir-foto fotosuz">Fotoğrafsız</p>'}
+        <span class="kaydir-patla" aria-hidden="true"></span>
+        <div class="kaydir-nedenler" role="group" aria-label="Neden kaçtı?">${nedenler().map((h) =>
+          `<button type="button" data-neden="${h.kod}" aria-pressed="false"><span>${simge(h.kod)}</span>${h.ad}</button>`).join('')}</div>
+        <p class="kaydir-ust kucuk"><b>${s.durum === 'bos' ? 'Boş' : 'Yanlış'}</b>${s.numara ? `${esc(s.numara)}. soru` : ''}<span>${i + 1} / ${sorular.length}</span></p>
         ${aiVar ? '<p class="kaydir-konu kucuk"></p>'
           : '<div class="kaydir-secim"><select data-ders aria-label="Ders"></select><select data-konu aria-label="Konu"></select></div>'}
-        <div class="kaydir-nedenler" role="group" aria-label="Neden kaçtı?">${nedenler().map((h) =>
-          `<button type="button" class="buton" data-neden="${h.kod}" aria-pressed="false">${h.ad}</button>`).join('')}</div>
         <div class="kaydir-tekrar" role="status"></div>
       </section>`).join('')}
     <section class="kaydir-soru kaydir-son">
+      <span class="kaydir-onay" aria-hidden="true">${simge('onay')}</span>
       <h2>${sorular.length ? 'Hepsi bu kadar' : 'Nedeni seçilmemiş soru yok'}</h2>
-      <p class="soluk" id="kaydirOzet"></p>
+      <p id="kaydirOzet"></p>
       <a class="buton birincil" href="${donus}">${kaynak.test ? 'Test sorularına dön' : 'Denemeye dön'}</a>
     </section></div>`;
   const kap = document.getElementById('kaydir');
+  kap.style.setProperty('--ray', `${nedenler().length * 90}px`);
+  // Yatay fotoğraf düğmelerin üstünde kalıp ekranın bütün genişliğini kullanır (load yukarı çıkmaz, yakalanır)
+  kap.addEventListener('load', ({ target: f }) => f.parentElement.classList.toggle('yatay', f.naturalWidth > f.naturalHeight * 1.2), true);
 
   const kay = (bolum) => {
     const yumusak = !matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -2779,7 +2792,7 @@ async function nedenlerSayfasi(id) {
   const birazdanKay = (bolum, soru, kod) => setTimeout(() => {
     if (!bolum.isConnected || soru.hataTuru !== kod) return;
     if (Math.abs(bolum.getBoundingClientRect().top - kap.getBoundingClientRect().top) < 40) kay(bolum);
-  }, 350);
+  }, 450);
 
   const konuYaz = (bolum, s) => {
     bolum.querySelector('.kaydir-konu').innerHTML = s.konu ? `${esc(s.ders)} · <b>${esc(s.konu)}</b>`
@@ -2814,9 +2827,10 @@ async function nedenlerSayfasi(id) {
   }
 
   function ozetYaz() {
-    document.getElementById('kaydirOzet').textContent = nedenler()
-      .map((h) => [h.ad, sorular.filter((s) => s.hataTuru === h.kod).length])
-      .filter(([, n]) => n).map(([ad, n]) => `${ad}: ${n}`).join(' · ');
+    document.getElementById('kaydirOzet').innerHTML = nedenler()
+      .map((h) => [h, sorular.filter((s) => s.hataTuru === h.kod).length])
+      .filter(([, n]) => n).map(([h, n]) => `<span>${simge(h.kod)}${h.ad}<b>${n}</b></span>`).join('');
+    [...document.getElementById('kaydirCubuk').children].forEach((c, i) => c.classList.toggle('dolu', !!sorular[i].hataTuru));
   }
 
   // AI'sız: ders ve konu listeleri. Seçilen ders, dersi seçilmemiş sonraki sorulara da gelir
@@ -2868,6 +2882,7 @@ async function nedenlerSayfasi(id) {
     await soruAlanlariniKaydet(soru, { hataTuru: kod });
     if (!bolum.isConnected) return;
     bolum.querySelectorAll('[data-neden]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.neden === kod)));
+    bolum.querySelector('.kaydir-patla').innerHTML = kod ? simge(kod) : '';
     ozetYaz();
     bugunRozeti();
     await devam(bolum, soru);
