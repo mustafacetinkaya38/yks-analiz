@@ -6,11 +6,12 @@ import { dersler, dersBul, konununDersi } from './konular.js';
 import { AiHatasi, VARSAYILAN_MODEL, ISARET_VARSAYILAN, ILGILI_SINIRI, ilgiliKonulariDuzelt, soruyuAnalizEt, sayfayiAyir, modelleriGetir } from './ai.js';
 import { cozulmemis, denemeOncesi, denemeRaporu, duzeltilenler, eklemeDurumu, eksikDenemeler, gecmisRaporu, gidisat, kacanDagilimi, nedenDokumu, optikKart, sureBekleyenler, takvimDurumu, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
 import { ARALIK, sureMi, tekCozumYeterMi, konuAnahtari, konuTekrarlari, tekrarDurumu, tekrarListesi, cozdumSonucu, cozemedimSonucu } from './tekrar.js';
+import { mesajGonder, say } from './sayac.js';
 
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.63';
+const SURUM = '1.64';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -404,7 +405,7 @@ async function anaSayfa() {
     ${denemeler.length ? optikKartHtml(kart) : ''}
     ${duzeltilenKutusu(duzeltilenler(denemeler, sorular))}
     ${hatirlatma}
-    ${geriBildirimSorulsunMu(denemeler.length) ? geriBildirimKutusu : ''}
+    ${geriBildirimSorulsunMu(denemeler.length) ? geriBildirimKutusu(false) : ''}
     ${denemeler.length ? `<h2 class="baslik">Denemelerin</h2>${liste}` : ''}
   `;
   vitrinCiz(denemeler);
@@ -420,8 +421,7 @@ function duzeltilenKutusu(liste) {
   </section>`;
 }
 
-// Arada bir sorulan soru: ilk kez 3. denemeden sonra, sonra en az 45 gün ve 8 deneme arayla. Cevap yalnızca kullanıcı
-// Instagram'dan gönderirse gelir (sunucu yok, mesaj ekranına yazı hazır konamıyor; bu yüzden kopyalanır).
+// Arada bir sorulan soru: ilk kez 3. denemeden sonra, sonra en az 45 gün ve 8 deneme arayla. Aynı kutu Ayarlar'da hep durur.
 const GERI_BILDIRIM_SORULDU = 'geriBildirimSoruldu'; // localStorage: { gun, sayi }
 function geriBildirimSorulsunMu(sayi) {
   let son = null;
@@ -429,38 +429,55 @@ function geriBildirimSorulsunMu(sayi) {
   return sayi >= 3 && (!son || (sayi - son.sayi >= 8 && gunFarki(son.gun) >= 45));
 }
 
-const geriBildirimKutusu = `<section class="kutu" id="geriBildirim">
-    <h2><label for="geriBildirimYazi">Uygulamada en çok ne olsun isterdin?</label></h2>
-    <textarea class="uzayan" id="geriBildirimYazi" rows="3" maxlength="800" placeholder="Eksik bulduğun, sevmediğin ya da istediğin bir şey"></textarea>
-    <p class="soluk kucuk" role="status">Gönder'e basınca yazın kopyalanır ve Instagram'da bize mesaj ekranı açılır. Oraya yapıştır.</p>
-    <div class="satir"><a class="buton birincil" href="${GERI_BILDIRIM}" target="_blank" rel="noopener">Gönder</a>
-      <button class="buton" type="button">Şimdi değil</button></div>
+const instagramDugmesi = `<a class="buton" href="${GERI_BILDIRIM}" target="_blank" rel="noopener">Instagram'dan yaz</a>`;
+const geriBildirimKutusu = (ayarlarda) => `<section class="kutu" id="geriBildirim">
+    ${ayarlarda ? '<h3><label for="geriBildirimYazi">Sorun mu var, önerin mi?</label></h3>' : '<h2><label for="geriBildirimYazi">Uygulamada en çok ne olsun isterdin?</label></h2>'}
+    <textarea class="uzayan" id="geriBildirimYazi" rows="3" maxlength="800" placeholder="${ayarlarda ? 'Ne oldu ya da ne olsun isterdin? Sorunsa telefonunun modelini de yaz' : 'Eksik bulduğun, sevmediğin ya da istediğin bir şey'}"></textarea>
+    <p class="soluk kucuk" role="status">Yazın adın olmadan bize gelir.${ayarlarda ? " Cevap istiyorsan Instagram'dan yaz." : ''}</p>
+    <div class="satir"><button class="buton birincil" type="button" data-gonder>Gönder</button>
+      ${ayarlarda ? instagramDugmesi : '<button class="buton" type="button" data-kapat>Şimdi değil</button>'}</div>
+    ${ayarlarda ? '<a class="kisayol" href="#/gizlilik">Gizlilik</a>' : ''}
   </section>`;
 
 let geriBildirimYazisi = ''; // sayfa yeniden çizilince yazılan kaybolmasın
+let geriBildirimGidiyor = false; // sayfa değişip dönülünce aynı yazı ikinci kez gönderilmesin
 function geriBildirimBagla(sayi) {
   const kutu = document.getElementById('geriBildirim');
   if (!kutu) return;
   const yazi = kutu.querySelector('textarea');
   const bilgi = kutu.querySelector('[role=status]');
+  // Beklerken sayfa yeniden çizilmiş olabilir; sonuç o an ekranda olan kutuya yazılır
+  const durum = (html) => { const p = document.querySelector('#geriBildirim [role=status]'); if (p) p.innerHTML = html; };
+  if (geriBildirimGidiyor) durum('Gönderiliyor…');
   yazi.value = geriBildirimYazisi;
   yazi.addEventListener('input', () => { geriBildirimYazisi = yazi.value; });
   const soruldu = () => localStorage.setItem(GERI_BILDIRIM_SORULDU, JSON.stringify({ gun: bugun(), sayi }));
-  kutu.querySelector('a').addEventListener('click', (e) => {
-    if (!yazi.value.trim()) {
-      e.preventDefault();
+  kutu.querySelector('[data-gonder]').addEventListener('click', async () => {
+    if (geriBildirimGidiyor) return;
+    const metin = yazi.value.trim();
+    if (!metin) {
       bilgi.textContent = 'Önce bir şey yaz.';
       return yazi.focus();
     }
-    // Kutu sayfa yenilenene kadar açık kalır; kopyalanamazsa sorulmuş sayılmaz
-    const kopya = navigator.clipboard ? navigator.clipboard.writeText(yazi.value.trim()) : Promise.reject();
-    kopya.then(() => {
+    geriBildirimGidiyor = true;
+    durum('Gönderiliyor…');
+    try {
+      await mesajGonder(metin, SURUM);
       soruldu();
-      bilgi.textContent = 'Kopyalandı. Açılan mesaja yapıştırıp gönder.';
-    })
-      .catch(() => { bilgi.textContent = 'Kopyalanamadı. Yazını seçip kendin kopyala, mesaja yapıştır.'; });
+      // Beklerken yazılan yeni bir şey varsa silinmez; sayfa yeniden çizildiyse oradaki kutu boşalır
+      if (geriBildirimYazisi.trim() === metin) {
+        geriBildirimYazisi = '';
+        const simdiki = document.getElementById('geriBildirimYazi');
+        if (simdiki) simdiki.value = '';
+      }
+      durum('Bize ulaştı, teşekkürler.');
+    } catch {
+      durum(`Gönderilemedi, yazın duruyor. İnternetine bakıp yeniden dene ya da <a href="${GERI_BILDIRIM}" target="_blank" rel="noopener">Instagram'dan yaz</a>.`);
+    } finally {
+      geriBildirimGidiyor = false;
+    }
   });
-  kutu.querySelector('button').addEventListener('click', () => {
+  kutu.querySelector('[data-kapat]')?.addEventListener('click', () => {
     soruldu();
     kutu.remove();
   });
@@ -1428,6 +1445,7 @@ function denemeFormu(mevcut, soruSayisi = 0, takvimden = null) {
         const girilen = ayniTur.find((x) => x.id === takvimId) ?? ayniGun.find((x) => x.ad === kayit.ad) ?? ayniGun[0];
         if (girilen) await db.takvimdenSil(girilen.id);
       } catch (err) { console.error(err); } // deneme kaydedildi; takvimde kalan elle kaldırılır
+      kullanimiSay();
     }
     location.hash = mevcut ? `#/deneme/${kayit.id}` : `#/kart/${kayit.id}`;
   });
@@ -3868,13 +3886,19 @@ async function gizlilikSayfasi(nereden) {
         oradaki kopyayı silmez; onun için depoyu GitHub'dan da sil.</p>`;
   ustCubuk('Gizlilik', nereden === 'tanitim' ? '#/hosgeldin' : '#/ayarlar');
   ana.innerHTML = `<section class="kutu gizlilik">
-      <p><b>Kısaca: üyelik yok. Yazdıkların ve fotoğrafların bu cihazda durur, bize gelmez.${gelismis ? ' Sonradan açılan iki özellik aşağıda ayrıca yazıyor.' : ''}</b></p>
+      <p><b>Kısaca: üyelik yok. Denemelerin, netlerin ve fotoğrafların bu cihazda durur, bize gelmez.${gelismis ? ' Sonradan açılan iki özellik aşağıda ayrıca yazıyor.' : ''}</b></p>
       <h3>Neler kaydedilir?</h3>
       <p>Girdiğin denemeler, eklediğin soru fotoğrafları, seçtiğin konular ve ayarların. Hepsi bu cihazdaki tarayıcının içinde saklanır.</p>
       <h3>Kim görebilir?</h3>
-      <p>Biz göremeyiz. Reklam ve seni izleyen bir araç yok. Bu cihazı kullanan başka biri uygulamayı açarsa kayıtlarını görebilir.</p>
+      <p>Denemelerini, netlerini, konularını ve fotoğraflarını biz göremeyiz. Reklam ve seni izleyen bir araç yok. Bu cihazı kullanan başka biri uygulamayı açarsa kayıtlarını görebilir.</p>
       <h3>Cihazından ne çıkar?</h3>
-      <p>Netlerini, optik kartını ya da yedek dosyanı paylaşırsan o çıkar. Sorun bildirirsen Instagram'dan yazdığın mesaj bize gelir.</p>
+      <p>Netlerini, optik kartını ya da yedek dosyanı paylaşırsan o çıkar.</p>
+      <p>Kaç kişinin kullandığını bilmek için uygulama bize şunları sayı olarak bildirir: ilk kez açıldı, bu ay açıldı, ilk deneme girildi,
+        üçüncü deneme girildi. Kim olduğun, netin ya da konuların gitmez; bizde yalnızca o günün toplamı durur.</p>
+      <p>Uygulamadan bize yazarsan yazdığın metin, tarih ve uygulamanın sürümü gelir, adın gelmez. Yazına adını ya da numaranı ekleme.
+        Instagram'dan yazarsan mesajın hesabınla gelir.</p>
+      <p>Bu ikisi Cloudflare'daki küçük sunucumuza gider. Bağlanırken IP adresin Cloudflare'a ulaşır
+        (<a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">gizlilik metni</a>); biz onu kaydetmeyiz.</p>
       <p>Site GitHub'da duruyor. Uygulama açılırken IP adresin gibi bağlantı bilgileri, her sitede olduğu gibi, barındıran şirkete
         (<a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub'ın gizlilik metni</a>) ulaşır.</p>
       ${ek}
@@ -3891,6 +3915,8 @@ async function ayarlarSayfasi() {
   const anahtar = (await db.ayarGetir('geminiAnahtar')) ?? '';
   const model = (await db.ayarGetir('geminiModel')) ?? VARSAYILAN_MODEL;
   const isaretModeli = (await db.ayarGetir('isaretModeli')) ?? ISARET_VARSAYILAN;
+
+  const denemeSayisi = (await db.hepsi('denemeler')).length;
 
   ustCubuk('Ayarlar');
   const aiAyari = !!anahtar || localStorage.getItem(AI_AYARI) === '1';
@@ -3958,13 +3984,6 @@ async function ayarlarSayfasi() {
       <p class="kucuk" id="yedekMesaj" role="status" hidden></p>
     </section>
   `;
-  const iletisim = `
-    <section class="kutu">
-      <h3>Sorun mu var, önerin mi?</h3>
-      <a class="buton genis" href="${GERI_BILDIRIM}" target="_blank" rel="noopener">Instagram'dan yaz</a>
-      <p class="soluk kucuk">@optikkaydi hesabına mesaj ekranı açılır. Sorun yazıyorsan telefonunun modelini ve sürümü (v${SURUM}) de ekle.</p>
-      <a class="kisayol" href="#/gizlilik">Gizlilik</a>
-    </section>`;
   const bulutKutu = bulutGoster ? '<section class="kutu" id="bulutKutu"></section>' : '';
   const gorunum = `
     <section class="kutu">
@@ -3975,7 +3994,8 @@ async function ayarlarSayfasi() {
       </div>
       <p class="soluk kucuk" id="temaNot"></p>
     </section>`;
-  ana.innerHTML = deneme + gorunum + kurulumAlani() + bulutKutu + yedek + iletisim + gemini;
+  ana.innerHTML = deneme + gorunum + kurulumAlani() + bulutKutu + yedek + geriBildirimKutusu(true) + gemini;
+  geriBildirimBagla(denemeSayisi);
   document.getElementById('hal')?.addEventListener('click', (e) => {
     const b = e.target.closest('[data-hal]');
     if (!b) return;
@@ -4111,6 +4131,8 @@ function yedekDugmeleri() {
 
 // ---- Başlat ----
 
+const kullanimiSay = () => db.hepsi('denemeler').then((d) => say(bugun(), d.length)).catch(() => {});
+
 window.addEventListener('hashchange', yonlendir);
 // Planı olan kullanıcı uygulamayı açınca önce bugünün işlerini görür; olmayan denemelerini
 if (!location.hash && (await planOku().catch(() => null))?.yapilacak.length) history.replaceState(null, '', '#/bugun');
@@ -4119,6 +4141,7 @@ else if (!location.hash.startsWith('#/gizlilik') && await ilkAcilisMi().catch(()
 await db.eskiHatalariCevir().catch(() => {});
 yonlendir();
 bulut.baslat();
+kullanimiSay();
 
 // Tarayıcıdan verileri kalıcı saklamasını iste: yer azalınca IndexedDB kendiliğinden silinmesin.
 // (Ana ekrana eklenmiş uygulamada genelde sessizce onaylanır; onaylanmasa da uygulama çalışır.)

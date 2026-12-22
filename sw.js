@@ -1,7 +1,7 @@
 // Uygulamayı internet yokken de açılabilir yapar.
 // Önce internetten en yeni sürümü dener, olmazsa kayıtlı kopyayı verir.
 // Sürüm: js/app.js'teki SURUM ile birlikte artırılır (1.19 → v19)
-const ONBELLEK = 'yks-analiz-v63';
+const ONBELLEK = 'yks-analiz-v64';
 const DOSYALAR = [
   './',
   'index.html',
@@ -16,6 +16,7 @@ const DOSYALAR = [
   'js/ai.js',
   'js/rapor.js',
   'js/tekrar.js',
+  'js/sayac.js',
   'manifest.webmanifest',
   'icons/optik-192.png',
   'icons/optik-512.png',

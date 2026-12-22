@@ -4,3 +4,5 @@
 *.mov
 *.webm
 AGENTS.md
+.wrangler/
+.dev.vars

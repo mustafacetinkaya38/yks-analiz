@@ -1,7 +1,7 @@
 # Optik Kaydı
 
 Deneme sonuçlarını kaydedip yanlış/boş soruları analiz eden web uygulaması (PWA).
-Kurulum, sunucu ve üyelik yok; veriler kullanılan cihazın tarayıcısında saklanır. Kendi gizli GitHub deposuna otomatik kayıt da var; sürüm yazısına 7 kez dokununca Ayarlar'da görünür.
+Kurulum ve üyelik yok; veriler kullanılan cihazın tarayıcısında saklanır. Kendi gizli GitHub deposuna otomatik kayıt da var; sürüm yazısına 7 kez dokununca Ayarlar'da görünür.
 
 ## Bilgisayarda açmak
 
@@ -22,6 +22,8 @@ Kapatmak için açılan siyah pencereyi kapat.
 - `js/ai.js`: Gemini ile soru analizi
 - `js/tekrar.js`: soruların ne zaman yeniden sorulacağı
 - `js/rapor.js`: deneme raporu ve geçmiş hesabı (net kaybı, tekrar eden hatalar, tekrar önerisi)
+- `js/sayac.js`: kullanan sayacı ve geri bildirimin gönderilmesi
+- `sunucu/`: bunları alan küçük Cloudflare sunucusu (Worker ve D1); uygulamanın kendisi sunucusuz çalışır
 - `sw.js`, `manifest.webmanifest`, `icons/`: ana ekrana ekleme ve çevrimdışı çalışma
 - `fonts/`: Gabarito ve Figtree yazı tipleri (SIL Open Font License; lisans metinleri klasörde)
 
@@ -47,5 +49,6 @@ Kapatmak için açılan siyah pencereyi kapat.
 - [x] Net kartı: toplam net ve derslerin netleri resim olarak paylaşılır ya da indirilir (konular yazmaz)
 - [x] Optik kartın: girilen her deneme optik formda bir balon karalar; kart resim olarak paylaşılır
 - [x] "Bunları düzelttin" kartı ve arada bir çıkan geri bildirim sorusu
-- [x] Ayarlar: Instagram'dan geri bildirim ve gizlilik metni
+- [x] Ayarlar: uygulamadan ya da Instagram'dan geri bildirim ve gizlilik metni
+- [x] Kullanan sayacı: kimlik göndermeden yalnızca toplam sayılar
 - [x] Veri güvenliği: kalıcı saklama isteği, yedek hatırlatması, bozuk yedekte eski verilerin korunması

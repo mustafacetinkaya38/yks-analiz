@@ -1,0 +1,9 @@
+{
+  // Sunucunun dışarıya açık adresi: https://optik-kaydi.pages.dev
+  // workers.dev adresinde hesabın adı yazdığı için oradan açılmaz; istekler buradan ../index.js'e geçer.
+  // Güncelleme: bu klasörde `npx wrangler pages deploy --branch main`
+  "name": "optik-kaydi",
+  "pages_build_output_dir": "public",
+  "compatibility_date": "2026-12-01",
+  "services": [{ "binding": "SUNUCU", "service": "optik-kaydi" }]
+}
