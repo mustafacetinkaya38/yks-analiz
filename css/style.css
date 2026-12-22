@@ -235,6 +235,14 @@ main > :is(.vitrin, .bugun-alan) { margin-top: -16px; }
 .balon path { fill: none; stroke: var(--serit-yazi); stroke-width: 3.7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
 .balon.yeni path { animation: karala .7s cubic-bezier(.3, .1, .2, 1) both; }
 
+.duzelttin h2, #geriBildirim h2 { margin: 0 0 10px; font-size: 19px; }
+.duzelttin ul { margin: 0; padding: 0; list-style: none; }
+.duzelttin li { display: flex; gap: 10px; }
+.duzelttin li + li { margin-top: 12px; }
+.duzelttin .simge { flex: none; color: var(--basari); margin-top: 2px; }
+.duzelttin span { display: block; }
+#geriBildirim textarea { width: 100%; field-sizing: content; overflow: auto; }
+
 /* Optik kartın: iki temada da koyu kart, sarı baskı; sol kenarda optik formun okuyucu çizgileri */
 .optik-kart {
   --serit-yazi: var(--sari); position: relative; overflow: hidden; margin: 16px 0; padding: 14px 18px 18px 30px; border-radius: 22px;

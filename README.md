@@ -46,5 +46,6 @@ Kapatmak için açılan siyah pencereyi kapat.
 - [x] İlk açılış ekranı: üç adımda ne yaptığı, telefona göre ana ekrana ekleme (iPhone, Android, Instagram içindeki tarayıcı)
 - [x] Net kartı: toplam net ve derslerin netleri resim olarak paylaşılır ya da indirilir (konular yazmaz)
 - [x] Optik kartın: girilen her deneme optik formda bir balon karalar; kart resim olarak paylaşılır
+- [x] "Bunları düzelttin" kartı ve arada bir çıkan geri bildirim sorusu
 - [x] Ayarlar: Instagram'dan geri bildirim ve gizlilik metni
 - [x] Veri güvenliği: kalıcı saklama isteği, yedek hatırlatması, bozuk yedekte eski verilerin korunması

@@ -1,6 +1,7 @@
 // Deneme raporu: konu başına net kaybı ve tekrar önerisi.
 // Yanlış 1,25 net götürür (1 doğru + 1/4 ceza), boş 1 net.
 import { HATA_TURLERI, SINAVLAR, hataTuruAdi, toplamlar } from './sinavlar.js';
+import { dersBul } from './konular.js';
 
 export const KAYIP = { yanlis: 1.25, bos: 1 };
 
@@ -299,4 +300,42 @@ export function optikKart(denemeler, sorular) {
     cozulen: sorular.filter((s) => s.tekrar?.sonuc === 'cozdum').length,
     dogru: denemeler.reduce((t, d) => t + toplamlar(d).d, 0),
   };
+}
+
+// "Bunları düzelttin": en az 2 denemede takılınan bir konu, sonraki 3-6 denemenin hiçbirinde çıkmamışsa (daha eskisi
+// listeden düşer, kart yeni düzelenleri gösterir). Emin olunamayan tek bir deneme varsa söylenmez: soruları eksik ya da
+// konusuz, süre yetmeyenlerine bakılmamış, dersin bölümü çözülmemiş. Dikkat hatası takılmak sayılmaz.
+// [{ tur, ders, konu, kacan, temiz }], en yeni düzelen önce
+export function duzeltilenler(denemeler, sorular) {
+  const bul = [];
+  const konulari = (l) => new Set(l.filter((s) => s.konu).map((s) => `${s.ders}|${s.konu}`));
+  for (const tur of Object.keys(SINAVLAR)) {
+    const liste = denemeler.filter((d) => d.tur === tur)
+      .sort((a, b) => b.tarih.localeCompare(a.tarih) || b.olusturma - a.olusturma)
+      .map(({ id, ...d }) => {
+        const kendi = sorular.filter((s) => s.denemeId === id);
+        const { eklenen, beklenen } = eklemeDurumu(d, kendi);
+        const { sure, sureCozemedi } = kacanDagilimi(d, kendi);
+        return {
+          bolumler: d.bolumler,
+          takilan: konulari(kendi.filter((s) => s.hataTuru !== 'dikkat' && s.hataTuru !== 'sure')),
+          sureli: konulari(kendi.filter((s) => s.hataTuru === 'sure')),
+          belli: eklenen >= beklenen && kendi.every((s) => s.konu) && !(sure && sureCozemedi === null),
+        };
+      });
+    for (const anahtar of new Set(liste.flatMap((x) => [...x.takilan]))) {
+      const [ders, konu] = anahtar.split('|');
+      const temiz = liste.findIndex((x) => x.takilan.has(anahtar)); // son takılmadan sonraki deneme sayısı
+      const kacan = liste.filter((x) => x.takilan.has(anahtar)).length;
+      if (kacan < 2 || temiz < 3 || temiz > 6) continue;
+      const bolum = dersBul(tur, ders)?.bolum;
+      const temizMi = (x) => {
+        // Sözelde Tarih ve Coğrafya iki bölümdür (Tarih-1, Tarih-2); konunun hangisinde olduğu bilinmez
+        const b = x.bolumler.filter((y) => y.ad === bolum || y.ad.startsWith(`${ders}-`));
+        return x.belli && !x.sureli.has(anahtar) && b.length > 0 && !b.some(cozulmemis);
+      };
+      if (liste.slice(0, temiz).every(temizMi)) bul.push({ tur, ders, konu, kacan, temiz });
+    }
+  }
+  return bul.sort((a, b) => a.temiz - b.temiz || b.kacan - a.kacan || a.konu.localeCompare(b.konu, 'tr'));
 }

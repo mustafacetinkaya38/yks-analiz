@@ -4,13 +4,13 @@ import * as bulut from './bulut.js';
 import { fotoKucult, kirp, sayfaHazirla } from './foto.js';
 import { dersler, dersBul, konununDersi } from './konular.js';
 import { AiHatasi, VARSAYILAN_MODEL, ISARET_VARSAYILAN, ILGILI_SINIRI, ilgiliKonulariDuzelt, soruyuAnalizEt, sayfayiAyir, modelleriGetir } from './ai.js';
-import { cozulmemis, denemeOncesi, denemeRaporu, eklemeDurumu, eksikDenemeler, gecmisRaporu, gidisat, kacanDagilimi, nedenDokumu, optikKart, sureBekleyenler, takvimDurumu, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
+import { cozulmemis, denemeOncesi, denemeRaporu, duzeltilenler, eklemeDurumu, eksikDenemeler, gecmisRaporu, gidisat, kacanDagilimi, nedenDokumu, optikKart, sureBekleyenler, takvimDurumu, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
 import { ARALIK, sureMi, tekCozumYeterMi, konuAnahtari, konuTekrarlari, tekrarDurumu, tekrarListesi, cozdumSonucu, cozemedimSonucu } from './tekrar.js';
 
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.62';
+const SURUM = '1.63';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -18,6 +18,7 @@ let aiVar = false;
 // Sorunun yanında gösterilecek nedenler; dikkat ve süre AI'sızken yalnızca önceden seçilmişse görünür
 const nedenler = (secili = '') => HATA_TURLERI.filter((h) => aiVar || !h.sayiyla || h.kod === secili);
 const AI_AYARI = 'aiAyari'; // localStorage: sürüm yazısına 7 kez dokununca Ayarlar'daki bölüm açılır
+const GERI_BILDIRIM = 'https://ig.me/m/optikkaydi'; // Instagram'da bu hesaba mesaj ekranını açar
 // localStorage: anahtar silinmeden ücretsiz (AI'sız) hali denemek için. AI kullanan her yer anahtarı buradan okur.
 const UCRETSIZ_DENE = 'ucretsizDene';
 const aiAnahtari = async () => (localStorage.getItem(UCRETSIZ_DENE) ? '' : (await db.ayarGetir('geminiAnahtar')) ?? '');
@@ -401,11 +402,68 @@ async function anaSayfa() {
   ana.innerHTML = `
     <section id="vitrin"></section>
     ${denemeler.length ? optikKartHtml(kart) : ''}
+    ${duzeltilenKutusu(duzeltilenler(denemeler, sorular))}
     ${hatirlatma}
+    ${geriBildirimSorulsunMu(denemeler.length) ? geriBildirimKutusu : ''}
     ${denemeler.length ? `<h2 class="baslik">Denemelerin</h2>${liste}` : ''}
   `;
   vitrinCiz(denemeler);
   if (denemeler.length) kartPaylasBagla(kart);
+  geriBildirimBagla(denemeler.length);
+}
+
+function duzeltilenKutusu(liste) {
+  if (!liste.length) return '';
+  return `<section class="kutu duzelttin"><h2>${liste.length > 1 ? 'Bunları düzelttin' : 'Bu konuyu düzelttin'}</h2>
+    <ul>${liste.slice(0, 3).map((x) => `<li>${simge('onay')}<div><b>${esc(x.konu)}</b>
+      <span class="soluk kucuk">${esc(sinavAdi(x.tur))}: ${x.kacan} denemede takılmıştın, sonraki ${x.temiz} denemede hiç takılmadın</span></div></li>`).join('')}</ul>
+  </section>`;
+}
+
+// Arada bir sorulan soru: ilk kez 3. denemeden sonra, sonra en az 45 gün ve 8 deneme arayla. Cevap yalnızca kullanıcı
+// Instagram'dan gönderirse gelir (sunucu yok, mesaj ekranına yazı hazır konamıyor; bu yüzden kopyalanır).
+const GERI_BILDIRIM_SORULDU = 'geriBildirimSoruldu'; // localStorage: { gun, sayi }
+function geriBildirimSorulsunMu(sayi) {
+  let son = null;
+  try { son = JSON.parse(localStorage.getItem(GERI_BILDIRIM_SORULDU)); } catch { /* bozuksa hiç sorulmamış say */ }
+  return sayi >= 3 && (!son || (sayi - son.sayi >= 8 && gunFarki(son.gun) >= 45));
+}
+
+const geriBildirimKutusu = `<section class="kutu" id="geriBildirim">
+    <h2><label for="geriBildirimYazi">Uygulamada en çok ne olsun isterdin?</label></h2>
+    <textarea class="uzayan" id="geriBildirimYazi" rows="3" maxlength="800" placeholder="Eksik bulduğun, sevmediğin ya da istediğin bir şey"></textarea>
+    <p class="soluk kucuk" role="status">Gönder'e basınca yazın kopyalanır ve Instagram'da bize mesaj ekranı açılır. Oraya yapıştır.</p>
+    <div class="satir"><a class="buton birincil" href="${GERI_BILDIRIM}" target="_blank" rel="noopener">Gönder</a>
+      <button class="buton" type="button">Şimdi değil</button></div>
+  </section>`;
+
+let geriBildirimYazisi = ''; // sayfa yeniden çizilince yazılan kaybolmasın
+function geriBildirimBagla(sayi) {
+  const kutu = document.getElementById('geriBildirim');
+  if (!kutu) return;
+  const yazi = kutu.querySelector('textarea');
+  const bilgi = kutu.querySelector('[role=status]');
+  yazi.value = geriBildirimYazisi;
+  yazi.addEventListener('input', () => { geriBildirimYazisi = yazi.value; });
+  const soruldu = () => localStorage.setItem(GERI_BILDIRIM_SORULDU, JSON.stringify({ gun: bugun(), sayi }));
+  kutu.querySelector('a').addEventListener('click', (e) => {
+    if (!yazi.value.trim()) {
+      e.preventDefault();
+      bilgi.textContent = 'Önce bir şey yaz.';
+      return yazi.focus();
+    }
+    // Kutu sayfa yenilenene kadar açık kalır; kopyalanamazsa sorulmuş sayılmaz
+    const kopya = navigator.clipboard ? navigator.clipboard.writeText(yazi.value.trim()) : Promise.reject();
+    kopya.then(() => {
+      soruldu();
+      bilgi.textContent = 'Kopyalandı. Açılan mesaja yapıştırıp gönder.';
+    })
+      .catch(() => { bilgi.textContent = 'Kopyalanamadı. Yazını seçip kendin kopyala, mesaja yapıştır.'; });
+  });
+  kutu.querySelector('button').addEventListener('click', () => {
+    soruldu();
+    kutu.remove();
+  });
 }
 
 function surumYaz() {
@@ -3828,8 +3886,6 @@ async function gizlilikSayfasi(nereden) {
       <p class="soluk kucuk">Son değişiklik: 22 Aralık 2026</p>
     </section>`;
 }
-
-const GERI_BILDIRIM = 'https://ig.me/m/optikkaydi'; // Instagram'da bu hesaba mesaj ekranını açar
 
 async function ayarlarSayfasi() {
   const anahtar = (await db.ayarGetir('geminiAnahtar')) ?? '';
