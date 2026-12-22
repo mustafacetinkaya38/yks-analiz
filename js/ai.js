@@ -1,7 +1,7 @@
 // Gemini ile soru analizi. İstek doğrudan telefondan Google'a gider; arada sunucu yok.
 import { dersler, dersBul, konununDersi } from './konular.js';
 import { SINAVLAR } from './sinavlar.js';
-import { renkOlcer, kirp, kirpAlani } from './foto.js';
+import { KIRP_PAYI, renkOlcer, kirp, kirpAlani, sayfaBosluklari } from './foto.js';
 
 const TEMEL = 'https://generativelanguage.googleapis.com/v1beta';
 // Ücretsiz kotada Flash günde çok az istek veriyor, Lite çok daha fazla. Bu yüzden işler bölünür:
@@ -399,11 +399,30 @@ export function kutulariDuzelt(liste) {
   const temiz = tamlar.map(({ s, kutu }) => ({
     numara: String(s.numara ?? '').replace(/\D/g, '').slice(0, 3),
     kutu: sutunaHizala(ustuUzat(altiUzat(kutu, hepsi), hepsi), tamKutular),
+    ham: kutu,
   }));
   const hepsiNumarali = temiz.length && temiz.every((s) => s.numara);
   return temiz.sort((a, b) => hepsiNumarali
     ? Number(a.numara) - Number(b.numara)
     : (Math.round(a.kutu[1] / 250) - Math.round(b.kutu[1] / 250)) || a.kutu[0] - b.kutu[0]);
+}
+
+// Gemini'nin kenarı kabaca doğrudur; asıl sınır, o civardaki en geniş yazısız aralıktır (sorular arası boşluk satır
+// ve şık aralarından geniştir). Böylece ne şık kesilir ne komşu sorunun başı girer. Belirgin boşluk yoksa kutu kalır.
+const EN_AZ_BOSLUK = 12;
+const KENAR_PAYI = 20;     // sorunun çevresinde görünecek boşluk
+export function kenaraOturt({ kutu, ham }, bosluklar) {
+  let [ust, sol, alt, sag] = kutu;
+  const pay = KIRP_PAYI * 1000; // kirp bunu ekler, baştan düşülür
+  const enGenis = (bas, son) => {
+    const [b] = bosluklar(Math.max(0, bas), Math.min(1000, son), sol, sag).sort((x, y) => (y[1] - y[0]) - (x[1] - x[0]));
+    return b && b[1] - b[0] >= EN_AZ_BOSLUK ? b : null;
+  };
+  const u = enGenis(Math.min(ust, ham[0]) - 10, ham[0] + 30);
+  const a = enGenis(ham[2] - 30, Math.max(alt, ham[2]) + 25);
+  if (u) ust = Math.max(u[1] - KENAR_PAYI, u[0] + 2) + pay;
+  if (a) alt = Math.min(a[0] + KENAR_PAYI, a[1] - 2) - pay;
+  return alt - ust >= 30 ? [ust, sol, alt, sag] : kutu;
 }
 
 // İkinci adımın cevabını sıraya göre sorulara dağıtır. Cevabı gelmeyen soru işaretsiz sayılır.
@@ -527,7 +546,9 @@ export async function sayfayiAyir(sayfa, { anahtar, model, isaretModeli }, durum
     durumBildir('AI soruları ayırıyor (öteki model)…');
     cevap = await jsonUret(isaretAdi, anahtar, govde, durumBildir);
   }
-  const kutular = kutulariDuzelt(cevap.sorular);
+  let kutular = kutulariDuzelt(cevap.sorular);
+  const bosluklar = kutular.length ? await sayfaBosluklari(sayfa) : null;
+  if (bosluklar) kutular = kutular.map((k) => ({ ...k, kutu: kenaraOturt(k, bosluklar) }));
   const fotolar = [];
   for (const k of kutular) fotolar.push(await kirp(sayfa, k.kutu));
   const sonuc = (isaretler = [], okunan = []) => kutular.map((k, i) => ({

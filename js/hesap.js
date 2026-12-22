@@ -104,7 +104,13 @@ export async function girisBitir({ kod, state }) {
     }
     if (!kod) throw new HesapHatasi('Giriş yapılmadı.');
     surenYaz('Giriş yapılıyor…');
-    const y = await istek('', '/giris', { yontem: 'POST', govde: JSON.stringify({ kod, dogrula }), izinli: [400] });
+    const gonder = () => istek('', '/giris', { yontem: 'POST', govde: JSON.stringify({ kod, dogrula }), izinli: [400] });
+    // Google'dan dönerken bağlantı bir an kopabiliyor: istek hiç gitmediyse bir kez daha denenir
+    const y = await gonder().catch(async (e) => {
+      if (e.kod !== -1) throw e;
+      await new Promise((r) => setTimeout(r, 2000));
+      return gonder();
+    });
     if (!y.ok) throw new HesapHatasi('Google girişi tamamlanamadı. Yeniden dene.');
     const { oturum, kim } = await y.json();
     await kilitle(async () => {
@@ -113,7 +119,11 @@ export async function girisBitir({ kod, state }) {
         : { ...SIFIR, oturum, kim, son: null, hata: null, yabanci: !!eski });
     });
   } catch (e) {
-    girisHatasi = e instanceof HesapHatasi && !e.kod ? e.message : 'Giriş yapılamadı. Biraz sonra yeniden dene.';
+    console.error(e);
+    girisHatasi = !(e instanceof HesapHatasi) ? `Giriş yapılamadı (${e.name}). Yeniden dene.`
+      : !e.kod ? e.message
+        : e.kod === -1 ? 'Giriş yapılamadı: sunucuya ulaşılamadı. Wi-Fi ile mobil veri arasında geçiş yapıp yeniden dene.'
+          : `Giriş yapılamadı: sunucu yanıt vermedi (${e.kod}). Biraz sonra yeniden dene.`;
   }
   surenYaz('');
   return esitle();

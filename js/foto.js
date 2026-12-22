@@ -87,7 +87,7 @@ export async function dondur(sayfa, ceyrek) {
 
 // kutu: [üst, sol, alt, sağ], 0–1000 arası (Gemini'nin verdiği biçim). pay: kenarlara eklenen boşluk (oran).
 // Kırpılan soru en fazla 1600 piksel olur.
-const KIRP_PAYI = 0.015;
+export const KIRP_PAYI = 0.015;
 
 // Kırpılan bölgenin sayfadaki yeri: kutu, pay kadar genişletilip sayfaya sığdırılır (0–1000)
 export function kirpAlani(kutu, pay = KIRP_PAYI) {
@@ -111,6 +111,65 @@ export async function kirp(sayfa, kutu, pay = KIRP_PAYI) {
   const blob = await tuvaleCiz(resim, x1, y1, kg, ky, Math.round(kg * oran), Math.round(ky * oran));
   resim.close?.();
   return blob;
+}
+
+// ---- Sorular arasındaki boşluk ----
+// gri: sayfanın gri tonları (G × Y). Dönen fonksiyon, sol–sağ arasında kalan şeritte yazısız satır aralıklarını verir:
+// [[başı, sonu]] (hepsi 0–1000). Yazı, çevresinden koyu olandır; gölge ve renkli zemin yazı sayılmaz.
+export function boslukBulucu(gri, G, Y) {
+  const R = Math.max(6, Math.round(Y / 60));
+  const top = new Float64Array((G + 1) * (Y + 1));
+  for (let y = 0; y < Y; y++) {
+    let satir = 0;
+    for (let x = 0; x < G; x++) {
+      satir += gri[y * G + x];
+      top[(y + 1) * (G + 1) + x + 1] = top[y * (G + 1) + x + 1] + satir;
+    }
+  }
+  const koyu = (x, y) => {
+    const x1 = Math.max(0, x - R); const x2 = Math.min(G, x + R + 1);
+    const y1 = Math.max(0, y - R); const y2 = Math.min(Y, y + R + 1);
+    const t = top[y2 * (G + 1) + x2] - top[y1 * (G + 1) + x2] - top[y2 * (G + 1) + x1] + top[y1 * (G + 1) + x1];
+    return gri[y * G + x] < 0.82 * t / ((x2 - x1) * (y2 - y1));
+  };
+  return (bas, son, sol, sag) => {
+    const x1 = Math.max(0, Math.round(sol / 1000 * G)); const x2 = Math.min(G, Math.round(sag / 1000 * G));
+    const y1 = Math.max(0, Math.round(bas / 1000 * Y)); const y2 = Math.min(Y, Math.round(son / 1000 * Y));
+    const bosluklar = [];
+    let ilk = -1;
+    for (let y = y1; y <= y2; y++) {
+      let n = 0;
+      if (y < y2) for (let x = x1; x < x2; x++) if (koyu(x, y)) n++;
+      // Boşluktan geçen tek bir kalem çizgisi boşluğu bölmez
+      const bos = y < y2 && n <= 0.02 * (x2 - x1);
+      if (bos && ilk < 0) ilk = y;
+      if (!bos && ilk >= 0) { bosluklar.push([ilk / Y * 1000, y / Y * 1000]); ilk = -1; }
+    }
+    return bosluklar;
+  };
+}
+
+// Sayfanın boşluk bulucusu; sayfa açılamazsa null
+export async function sayfaBosluklari(sayfa) {
+  try {
+    const resim = await resmiAc(sayfa);
+    const oran = Math.min(1, 1300 / Math.max(resim.width, resim.height));
+    const G = Math.max(1, Math.round(resim.width * oran));
+    const Y = Math.max(1, Math.round(resim.height * oran));
+    const canvas = document.createElement('canvas');
+    canvas.width = G;
+    canvas.height = Y;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(resim, 0, 0, G, Y);
+    resim.close?.();
+    const veri = ctx.getImageData(0, 0, G, Y).data;
+    const gri = new Float32Array(G * Y);
+    for (let i = 0; i < gri.length; i++) gri[i] = 0.3 * veri[i * 4] + 0.59 * veri[i * 4 + 1] + 0.11 * veri[i * 4 + 2];
+    return boslukBulucu(gri, G, Y);
+  } catch (e) {
+    console.error(e);
+    return null;
+  }
 }
 
 // ---- Kontrol kalemi izi gerçekten renkli mi? ----
