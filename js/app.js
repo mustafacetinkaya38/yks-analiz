@@ -12,7 +12,7 @@ import { mesajGonder, say } from './sayac.js';
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.82';
+const SURUM = '1.83';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -3171,9 +3171,6 @@ async function nedenlerSayfasi(id) {
       <a class="buton birincil" href="${donus}">${kaynak.test ? 'Test sorularına dön' : 'Denemeye dön'}</a>
     </section></div>`;
   const kap = document.getElementById('kaydir');
-  kap.style.setProperty('--ray', `${nedenler().length * 90}px`);
-  // Yatay fotoğraf düğmelerin üstünde kalıp ekranın bütün genişliğini kullanır (load yukarı çıkmaz, yakalanır)
-  kap.addEventListener('load', ({ target: f }) => f.parentElement.classList.toggle('yatay', f.naturalWidth > f.naturalHeight * 1.2), true);
 
   const kay = (bolum) => {
     const yumusak = !matchMedia('(prefers-reduced-motion: reduce)').matches;
