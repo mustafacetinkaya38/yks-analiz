@@ -1,5 +1,5 @@
-// Paylaşılan net kartı (Instagram hikâyesi boyu, 1080×1920). Yalnızca netler ve doğru sayısı kadar dolu balon;
-// yanlış konular bilerek yazılmaz. Resim telefonda çizilir.
+// Paylaşılan kartlar (Instagram hikâyesi boyu, 1080×1920): net kartı ve optik kart.
+// Yanlış konular bilerek yazılmaz. Resim telefonda çizilir.
 import { netHesapla, sayiYaz, sosyaliTopla, toplamlar } from './sinavlar.js';
 
 const G = 1080;
@@ -9,7 +9,7 @@ const GRAFIT = '#1e2026';
 const BASLIK = "'Gabarito', sans-serif";
 const YAZI = "'Figtree', sans-serif";
 
-export async function netKarti(deneme, sinav, tarih) {
+async function tuvalAc() {
   // Yazı tipleri çizimden önce yüklenmeli; "ış" Türkçe harflerin dosyasını da getirir. İnternet yoksa yedek yazı tipiyle çizilir
   await Promise.allSettled([`800 100px ${BASLIK}`, `600 40px ${YAZI}`].map((f) => document.fonts.load(f, 'aış')));
   const canvas = document.createElement('canvas');
@@ -24,6 +24,30 @@ export async function netKarti(deneme, sinav, tarih) {
   };
   c.fillStyle = SARI;
   c.fillRect(0, 0, G, Y);
+  return { canvas, c, yaz };
+}
+
+function beyazKart(c, ust, boy) {
+  c.fillStyle = '#fff';
+  c.beginPath();
+  if (c.roundRect) c.roundRect(60, ust, G - 120, boy, 48);
+  else c.rect(60, ust, G - 120, boy); // iOS 15
+  c.fill();
+}
+
+// Alttaki ad satırını yazar, resmi dosyaya çevirir
+async function bitir({ canvas, yaz }, alt) {
+  yaz('Optik Kaydı', 80, alt, `800 56px ${BASLIK}`);
+  yaz('@optikkaydi', G - 80, alt, `600 40px ${YAZI}`, { hiza: 'right' });
+  const blob = await new Promise((coz) => canvas.toBlob(coz, 'image/png'));
+  if (!blob) throw new Error('Resim oluşturulamadı.');
+  return blob;
+}
+
+// Yalnızca netler ve doğru sayısı kadar dolu balon
+export async function netKarti(deneme, sinav, tarih) {
+  const tuval = await tuvalAc();
+  const { c, yaz } = tuval;
 
   // Az dersli sınavda satırlar açılır, kart ortada kalır; üstte ve altta Instagram'ın düğmelerine yer kalır
   const dersler = sosyaliTopla(deneme.bolumler);
@@ -39,11 +63,7 @@ export async function netKarti(deneme, sinav, tarih) {
   yaz('net', 72 + netEni + 24, ust + 330, `700 72px ${BASLIK}`);
 
   const kartUst = ust + 415;
-  c.fillStyle = '#fff';
-  c.beginPath();
-  if (c.roundRect) c.roundRect(60, kartUst, G - 120, kartBoyu, 48);
-  else c.rect(60, kartUst, G - 120, kartBoyu); // iOS 15
-  c.fill();
+  beyazKart(c, kartUst, kartBoyu);
   dersler.forEach((b, i) => {
     const y = kartUst + 35 + i * satirBoyu;
     yaz(b.ad, 110, y + 62, `600 42px ${YAZI}`, { en: 620 });
@@ -64,10 +84,45 @@ export async function netKarti(deneme, sinav, tarih) {
     }
   });
 
-  const alt = kartUst + kartBoyu + 100;
-  yaz('Optik Kaydı', 80, alt, `800 56px ${BASLIK}`);
-  yaz('@optikkaydi', G - 80, alt, `600 40px ${YAZI}`, { hiza: 'right' });
-  const blob = await new Promise((coz) => canvas.toBlob(coz, 'image/png'));
-  if (!blob) throw new Error('Resim oluşturulamadı.');
-  return blob;
+  return bitir(tuval, kartUst + kartBoyu + 100);
+}
+
+// Girilen her deneme için karalanmış bir balon. satir: özel denemelerde altına yazılan cümle; karalama: balonun SVG yolu (32×32)
+export async function optikKartResmi({ sayi, balon }, satir, karalama) {
+  const tuval = await tuvalAc();
+  const { c, yaz } = tuval;
+  const satirSayisi = balon / 10;
+  const boy = Math.min(88, 900 / satirSayisi); // çok denemede balonlar küçülür, kart sığar
+  const kartBoyu = satirSayisi * boy + 80;
+  const ust = (Y - (470 + kartBoyu + 130)) / 2;
+
+  yaz(String(sayi), 72, ust + 300, `800 340px ${BASLIK}`, { en: 640 });
+  const sayiEni = Math.min(640, c.measureText(String(sayi)).width);
+  yaz('deneme', 72 + sayiEni + 28, ust + 300, `700 84px ${BASLIK}`);
+  if (satir) yaz(satir, 80, ust + 400, `600 46px ${YAZI}`);
+
+  const kartUst = ust + 470;
+  beyazKart(c, kartUst, kartBoyu);
+  const yol = new Path2D(karalama);
+  const olcek = (boy * 0.4) / 14;
+  for (let n = 0; n < balon; n++) {
+    c.save();
+    c.translate(G / 2 + ((n % 10) - 4.5) * 88, kartUst + 40 + (Math.floor(n / 10) + 0.5) * boy);
+    c.scale(olcek, olcek);
+    c.translate(-16, -16);
+    c.beginPath();
+    c.arc(16, 16, 14, 0, Math.PI * 2);
+    c.strokeStyle = n < sayi ? GRAFIT : '#a9adb8';
+    c.lineWidth = 1.8;
+    c.stroke();
+    if (n < sayi) {
+      c.clip();
+      c.lineWidth = 3.7;
+      c.lineCap = 'round';
+      c.lineJoin = 'round';
+      c.stroke(yol);
+    }
+    c.restore();
+  }
+  return bitir(tuval, kartUst + kartBoyu + 100);
 }

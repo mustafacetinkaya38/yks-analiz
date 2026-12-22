@@ -1,6 +1,6 @@
 // Deneme raporu: konu başına net kaybı ve tekrar önerisi.
 // Yanlış 1,25 net götürür (1 doğru + 1/4 ceza), boş 1 net.
-import { HATA_TURLERI, hataTuruAdi, toplamlar } from './sinavlar.js';
+import { HATA_TURLERI, SINAVLAR, hataTuruAdi, toplamlar } from './sinavlar.js';
 
 export const KAYIP = { yanlis: 1.25, bos: 1 };
 
@@ -272,5 +272,31 @@ export function gidisat(denemeler, tur) {
     siralamaDegeri: deger,
     disarida: sirali.length - siraliListe.length,
     enIyiSiralama: siraliListe.length ? siraliListe.reduce((a, b) => (deger(b) < deger(a) ? b : a)) : null,
+  };
+}
+
+// Optik kartın: girilen her deneme bir balon. Yalnızca sayıya bakar; herkesin deneme programı farklı olduğu için
+// tarih ve ara verme hesaba girmez. Her şey kayıtlı denemelerden çıkar, ayrıca saklanmaz.
+//  durak: 5, 10, 20, 40 ve sonra her 20 denemede bir (o zaman artis, cozulen, dogru gösterilir)
+//  artis: aynı türün ilk ve son denemesi arasındaki en büyük net artışı; artan yoksa null (düşüş söylenmez)
+export function optikKart(denemeler, sorular) {
+  const sayi = denemeler.length;
+  const durakMi = (n) => n === 5 || n === 10 || (n > 0 && n % 20 === 0);
+  let sonraki = sayi + 1;
+  while (!durakMi(sonraki)) sonraki++;
+  let artis = null;
+  for (const tur of Object.keys(SINAVLAR)) {
+    const g = gidisat(denemeler, tur);
+    const fark = g ? g.son.net - g.liste[0].net : 0;
+    if (fark > (artis?.fark ?? 0)) artis = { tur, fark };
+  }
+  return {
+    sayi,
+    balon: Math.max(20, Math.ceil(sayi / 20) * 20),
+    durak: durakMi(sayi),
+    sonraki,
+    artis,
+    cozulen: sorular.filter((s) => s.tekrar?.sonuc === 'cozdum').length,
+    dogru: denemeler.reduce((t, d) => t + toplamlar(d).d, 0),
   };
 }

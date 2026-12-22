@@ -234,6 +234,13 @@ main > :is(.vitrin, .bugun-alan) { margin-top: -16px; }
 .balon text { fill: var(--serit-yazi); font: 600 13px 'Figtree', sans-serif; text-anchor: middle; }
 .balon path { fill: none; stroke: var(--serit-yazi); stroke-width: 3.7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
 .balon.yeni path { animation: karala .7s cubic-bezier(.3, .1, .2, 1) both; }
+.optik-kart h2 { margin: 0; font-size: 34px; }
+.optik-kart-satir { margin: 6px 0 0; font-size: 18px; font-weight: 600; }
+.optik-kart .balonlar { grid-template-columns: repeat(10, minmax(0, 1fr)); margin: 18px 0; }
+.optik-kart .balon:is(:nth-child(5), :nth-child(10), :nth-child(20n)) circle { stroke-width: 3.6; } /* özel denemeler */
+.optik-kart .balon.yeni path { animation-delay: .4s; }
+.optik-kart ~ .buton { margin-top: 10px; }
+.kart-baglantisi { margin: 16px 0; }
 @keyframes karala { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 
 /* Bir bölümün bütün soruları: doğru dolu, yanlış kırmızı, boş halka. Satır 40 sorudur; bölümler aynı ölçüde. */

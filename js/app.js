@@ -4,13 +4,13 @@ import * as bulut from './bulut.js';
 import { fotoKucult, kirp, sayfaHazirla } from './foto.js';
 import { dersler, dersBul, konununDersi } from './konular.js';
 import { AiHatasi, VARSAYILAN_MODEL, ISARET_VARSAYILAN, ILGILI_SINIRI, ilgiliKonulariDuzelt, soruyuAnalizEt, sayfayiAyir, modelleriGetir } from './ai.js';
-import { cozulmemis, denemeOncesi, denemeRaporu, eklemeDurumu, eksikDenemeler, gecmisRaporu, gidisat, kacanDagilimi, nedenDokumu, sureBekleyenler, takvimDurumu, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
+import { cozulmemis, denemeOncesi, denemeRaporu, eklemeDurumu, eksikDenemeler, gecmisRaporu, gidisat, kacanDagilimi, nedenDokumu, optikKart, sureBekleyenler, takvimDurumu, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
 import { ARALIK, sureMi, tekCozumYeterMi, konuAnahtari, konuTekrarlari, tekrarDurumu, tekrarListesi, cozdumSonucu, cozemedimSonucu } from './tekrar.js';
 
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.60';
+const SURUM = '1.61';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -114,7 +114,7 @@ function ustCubuk(baslik, geri = null, sag = null) {
   document.title = baslik === 'Optik Kaydı' ? baslik : `${baslik} · Optik Kaydı`;
 }
 
-const SEKMELER = { bugun: 'bugun', tekrar: 'bugun', sorular: 'bugun', takvim: 'bugun', '': 'denemeler', yeni: 'denemeler', deneme: 'denemeler', duzenle: 'denemeler',
+const SEKMELER = { bugun: 'bugun', tekrar: 'bugun', sorular: 'bugun', takvim: 'bugun', '': 'denemeler', yeni: 'denemeler', deneme: 'denemeler', duzenle: 'denemeler', kart: 'denemeler',
   soru: 'denemeler', nedenler: 'denemeler', rapor: 'denemeler', gecmis: 'gecmis', ayarlar: 'ayarlar', gizlilik: 'ayarlar' };
 
 function sekmeSec(sayfa) {
@@ -177,6 +177,8 @@ async function sayfayiCiz() {
           document.getElementById(ek === 'ekle' ? 'soruBolumu' : 'konuTekrar')?.scrollIntoView();
         }
         return;
+      case 'kart':
+        return await optikKartSayfasi(id);
       case 'duzenle':
         return await denemeDuzenle(id);
       case 'soru':
@@ -395,6 +397,8 @@ async function anaSayfa() {
   surumYaz();
   ana.innerHTML = `
     <section id="vitrin"></section>
+    ${denemeler.length ? `<div class="katlananlar kart-baglantisi"><a class="katlanan" href="#/kart"><span>Optik kartın
+      <span class="soluk kucuk">${denemeler.length} deneme</span></span>${simge('sag')}</a></div>` : ''}
     ${hatirlatma}
     ${denemeler.length ? `<h2 class="baslik">Denemelerin</h2>${liste}` : ''}
   `;
@@ -458,9 +462,10 @@ async function bugunSayfasi() {
 }
 
 // Optik formdaki gibi bir balon; biten iş kurşun kalemle karalanmış görünür
+const KARALAMA = 'M4 12 16 2 3 18 24 3 4 24 28 6 7 28 30 11 12 30 30 19 19 30 27 25';
 function balon(no, dolu, yeni) {
   return `<svg class="balon${yeni ? ' yeni' : ''}" viewBox="0 0 32 32"><circle cx="16" cy="16" r="14"/>${dolu
-    ? '<path clip-path="url(#balonKes)" pathLength="1" d="M4 12 16 2 3 18 24 3 4 24 28 6 7 28 30 11 12 30 30 19 19 30 27 25"/>'
+    ? `<path clip-path="url(#balonKes)" pathLength="1" d="${KARALAMA}"/>`
     : `<text x="16" y="20.6">${no}</text>`}</svg>`;
 }
 
@@ -1363,7 +1368,7 @@ function denemeFormu(mevcut, soruSayisi = 0, takvimden = null) {
         if (girilen) await db.takvimdenSil(girilen.id);
       } catch (err) { console.error(err); } // deneme kaydedildi; takvimde kalan elle kaldırılır
     }
-    location.hash = `#/deneme/${kayit.id}`;
+    location.hash = mevcut ? `#/deneme/${kayit.id}` : `#/kart/${kayit.id}`;
   });
 
   bolumleriCiz();
@@ -1447,16 +1452,63 @@ async function denemeDetay(id) {
   });
   document.getElementById('siralamaDegistir').addEventListener('click', () =>
     siralamaFormuAc(document.getElementById('detaySiralama'), d, () => denemeDetay(d.id)));
-  document.getElementById('netPaylas').addEventListener('click', async (e) => {
-    const dugme = e.currentTarget;
-    const hata = document.getElementById('paylasHata');
+  paylasDugmesi(document.getElementById('netPaylas'), ({ netKarti }) => netKarti(d, sinavAdi(d.tur), tarihYaz(d.tarih)), {
+    ad: `optik-kaydi-${d.tarih}.png`, baslik: 'Netlerini paylaş', alt: 'Toplam netin ve derslerinin netleri',
+    ipucu: 'Kartta yalnızca netlerin var, konuların yazmaz.',
+  });
+
+  await soruBolumu(d, t);
+}
+
+// Optik kartın: girilen her deneme bir balon karalar. yeniId: az önce kaydedilen deneme; son balon o anda karalanır.
+async function optikKartSayfasi(yeniId) {
+  const denemeler = await db.hepsi('denemeler');
+  if (!denemeler.length) return location.replace('#/');
+  const k = optikKart(denemeler, await db.hepsi('sorular'));
+  const yeni = denemeler.some((d) => d.id === yeniId);
+  // Özel denemelerde güzel bir şey söylenir; net düştüyse ondan söz edilmez. Resme de yazıldığı için hitapsızdır
+  let satir = '';
+  if (k.durak) {
+    if (k.artis) satir = `İlk ${sinavAdi(k.artis.tur)} denemesinden beri +${sayiYaz(k.artis.fark)} net`;
+    else if (k.cozulen) satir = `Sonradan çözülen ${k.cozulen} soru`;
+    else if (k.dogru) satir = `Toplam ${sayiYaz(k.dogru)} doğru`;
+  }
+
+  ustCubuk('Optik kartın', '#/');
+  ana.innerHTML = `
+    <section class="kutu optik-kart">
+      <h2>${k.durak ? `${k.sayi} deneme oldu` : yeni ? `${k.sayi}. denemen` : `${k.sayi} deneme girdin`}</h2>
+      ${satir ? `<p class="optik-kart-satir">${esc(satir)}</p>` : ''}
+      <div class="balonlar" role="img" aria-label="${k.balon} balonun ${k.sayi} tanesi dolu">${
+        Array.from({ length: k.balon }, (_, i) => balon(i + 1, i < k.sayi, yeni && i === k.sayi - 1)).join('')}</div>
+      <p class="soluk">Girdiğin her deneme bir balon karalar.<br>${k.sonraki}.&nbsp;denemene ${k.sonraki - k.sayi} deneme kaldı.</p>
+    </section>
+    ${yeni ? '<button class="buton birincil genis" type="button" id="kartDevam">Devam et</button>' : ''}
+    <button class="buton genis" type="button" id="kartPaylas">Kartını paylaş</button>
+    <p class="kucuk hata" role="status" hidden></p>`;
+  if (yeni) {
+    // Geri tuşu ya da yenileme aynı denemeyi yeniden kutlamasın; çizilirken başka sayfaya dokunulduysa adres değişmez
+    if (location.hash === `#/kart/${yeniId}`) history.replaceState(null, '', '#/kart');
+    ana.querySelector('.balon.yeni').scrollIntoView({ block: 'center' }); // çok denemede ekranın altında kalıyor
+  }
+  // replace: denemeden geri dönünce kart yeniden açılmasın
+  document.getElementById('kartDevam')?.addEventListener('click', () => location.replace(`#/deneme/${yeniId}`));
+  paylasDugmesi(document.getElementById('kartPaylas'), ({ optikKartResmi }) => optikKartResmi(k, satir, KARALAMA), {
+    ad: `optik-kartim-${k.sayi}.png`, baslik: 'Kartını paylaş', alt: `${k.sayi} deneme. ${satir}`,
+    ipucu: 'Kartta konuların ve yanlışların yazmaz.',
+  });
+}
+
+// ciz: kart.js'i alıp resmi veren işlev. Hata, düğmenin hemen altındaki satıra yazılır.
+function paylasDugmesi(dugme, ciz, bilgi) {
+  const hata = dugme.nextElementSibling;
+  dugme.addEventListener('click', async () => {
     dugme.disabled = true; // çift dokunuşta iki pencere açılmasın
     hata.hidden = true;
     try {
       // Yalnızca burada yüklenir: yarım kalan güncellemede dosya eksikse uygulamanın kalanı yine açılır
-      const { netKarti } = await import('./kart.js');
-      const kart = await netKarti(d, sinavAdi(d.tur), tarihYaz(d.tarih));
-      if (dugme.isConnected) kartPaylas(kart, `optik-kaydi-${d.tarih}.png`);
+      const kart = await ciz(await import('./kart.js'));
+      if (dugme.isConnected) kartPaylas(kart, bilgi);
     } catch (err) {
       console.error(err);
       hata.textContent = `Kart hazırlanamadı: ${err.message}`;
@@ -1465,22 +1517,20 @@ async function denemeDetay(id) {
       dugme.disabled = false;
     }
   });
-
-  await soruBolumu(d, t);
 }
 
 // Kartın önizlemesi. Resim önceden hazırdır: iPhone paylaşma penceresini yalnızca dokunuşun hemen ardından açar
-function kartPaylas(blob, ad) {
+function kartPaylas(blob, { ad, baslik, alt, ipucu }) {
   const dosya = new File([blob], ad, { type: blob.type });
   const paylasilir = !!navigator.canShare?.({ files: [dosya] });
   const adres = URL.createObjectURL(blob);
   const pencere = document.createElement('dialog');
   pencere.className = 'secim-ekrani kart-ekrani';
-  pencere.setAttribute('aria-label', 'Netlerini paylaş');
+  pencere.setAttribute('aria-label', baslik);
   pencere.innerHTML = `
     <div class="kes-ust"><button type="button" class="baglanti-dugme" data-kapat>Kapat</button></div>
-    <img src="${adres}" alt="Toplam netin ve derslerinin netleri">
-    <p class="kes-ipucu kucuk" role="status">Kartta yalnızca netlerin var, konuların yazmaz.${icTarayici && !paylasilir ? ' Resim inmezse ekran görüntüsü al.' : ''}</p>
+    <img src="${adres}" alt="${esc(alt)}">
+    <p class="kes-ipucu kucuk" role="status">${ipucu}${icTarayici && !paylasilir ? ' Resim inmezse ekran görüntüsü al.' : ''}</p>
     <div class="secim-alt">
       <a class="buton${paylasilir ? '' : ' birincil'}" href="${adres}" download="${esc(ad)}">Resmi indir</a>
       ${paylasilir ? '<button type="button" class="buton birincil" data-paylas>Paylaş</button>' : ''}
@@ -3754,7 +3804,7 @@ async function gizlilikSayfasi(nereden) {
       <h3>Kim görebilir?</h3>
       <p>Biz göremeyiz. Reklam ve seni izleyen bir araç yok. Bu cihazı kullanan başka biri uygulamayı açarsa kayıtlarını görebilir.</p>
       <h3>Cihazından ne çıkar?</h3>
-      <p>Netlerini ya da yedek dosyanı paylaşırsan o çıkar. Sorun bildirirsen Instagram'dan yazdığın mesaj bize gelir.</p>
+      <p>Netlerini, optik kartını ya da yedek dosyanı paylaşırsan o çıkar. Sorun bildirirsen Instagram'dan yazdığın mesaj bize gelir.</p>
       <p>Site GitHub'da duruyor. Uygulama açılırken IP adresin gibi bağlantı bilgileri, her sitede olduğu gibi, barındıran şirkete
         (<a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub'ın gizlilik metni</a>) ulaşır.</p>
       ${ek}
