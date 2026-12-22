@@ -1,6 +1,6 @@
 // İşaretleri telefon kendisi okur, AI'a sorulmaz: mor kontrol kalemi ve kurşunla çizilmiş daire.
 // Neden: AI duran mor izi görmüyor, olmayanı görüyor ve her soruda farklı söylüyordu (v1.76'ya kadar).
-// Ölçüler kullanıcının 47 gerçek soru fotoğrafında denendi (.claude/test/isaret.mjs).
+// Ölçüler kullanıcının 70 gerçek soru fotoğrafında denendi (.claude/test/isaret.mjs).
 import { resmiAc, kirpAlani } from './foto.js';
 
 const G = 600; // her soru bu genişliğe getirilir; aşağıdaki piksel ölçüleri buna göre
@@ -85,11 +85,12 @@ function morlar({ parlak, ton }, Y) {
 }
 
 // Kurşun daire: içi boş kalan kapalı halka. Eleme çizgisi, harf ve fosforlu iz değildir.
-const HALKA_EN_AZ = 42; const HALKA_EN_COK = 170;
+const HALKA_EN_AZ = 34; const HALKA_EN_COK = 170;
 const HALKA_ICI = 0.1; // gerçek dairelerde en az 0,12, dairesiz yerde en çok 0,08 ölçüldü
 // [parlaklık sınırı, renklilik sınırı, açıklık kapatma]. Tek ayar hepsine yetmiyor: soluk halka ilkinde,
-// yanındaki çizgiye değen ya da sarı ışıkta çekilen ikincisinde, ucu açık kalan üçüncüsünde yakalanır
-const HALKA_ESIKLERI = [[0.9, 55, 1], [0.8, 70, 2], [0.85, 55, 4]];
+// yanındaki çizgiye değen ya da sarı ışıkta çekilen ikincisinde, ucu açık kalan üçüncüsünde,
+// renkli şekle değen dördüncüsünde yakalanır
+const HALKA_ESIKLERI = [[0.9, 55, 1], [0.8, 70, 2], [0.85, 55, 4], [0.85, 40, 3]];
 function halkalar({ parlak, renk }, Y) {
   const R = 20;
   const top = new Float64Array((G + 1) * (Y + 1));
