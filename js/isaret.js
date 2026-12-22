@@ -1,6 +1,6 @@
 // İşaretleri telefon kendisi okur, AI'a sorulmaz: mor kontrol kalemi ve kurşunla çizilmiş daire.
 // Neden: AI duran mor izi görmüyor, olmayanı görüyor ve her soruda farklı söylüyordu (v1.76'ya kadar).
-// Ölçüler kullanıcının 70 gerçek soru fotoğrafında denendi (.claude/test/isaret.mjs).
+// Ölçüler kullanıcının 72 gerçek soru fotoğrafında denendi (.claude/test/isaret.mjs).
 import { resmiAc, kirpAlani } from './foto.js';
 
 const G = 600; // her soru bu genişliğe getirilir; aşağıdaki piksel ölçüleri buna göre
@@ -107,10 +107,29 @@ function halkalar({ parlak, renk }, Y) {
   return HALKA_ESIKLERI.flatMap(([esik, enCok, K]) => kapaliOlanlar(oran.map((o, n) => (o < esik && renk[n] < enCok ? 1 : 0)), Y, K));
 }
 
+// Çevrili boşluklardan daire boyunda ve yuvarlağa yakın olanlar (elips kutusunun 0,79'unu doldurur, dikdörtgen hepsini)
+function bosluklar(duvar, w, b) {
+  const cikti = [];
+  for (let bas = 0; bas < duvar.length; bas++) {
+    if (duvar[bas]) continue;
+    const alan = [bas]; duvar[bas] = 3;
+    const k = [w, b, 0, 0];
+    for (let n = 0; n < alan.length; n++) {
+      const q = alan[n]; const x = q % w; const y = (q - x) / w;
+      k[0] = Math.min(k[0], x); k[1] = Math.min(k[1], y); k[2] = Math.max(k[2], x); k[3] = Math.max(k[3], y);
+      for (const t of [q - 1, q + 1, q - w, q + w]) if (duvar[t] === 0) { duvar[t] = 3; alan.push(t); }
+    }
+    const g = k[2] - k[0] + 1; const h = k[3] - k[1] + 1; const doluluk = alan.length / (g * h);
+    if (Math.min(g, h) >= HALKA_EN_AZ - 6 && Math.max(g, h) <= HALKA_EN_COK && doluluk > 0.6 && doluluk < 0.88) cikti.push(k);
+  }
+  return cikti;
+}
+
 function kapaliOlanlar(koyu, Y, K) {
-  return parcalar(koyu, Y, 1).filter(({ parca, kutu: [x1, y1, x2, y2] }) => {
+  return parcalar(koyu, Y, 1).flatMap(({ parca, kutu }) => {
+    const [x1, y1, x2, y2] = kutu;
     const g = x2 - x1; const h = y2 - y1;
-    if (Math.min(g, h) < HALKA_EN_AZ || Math.max(g, h) > HALKA_EN_COK) return false;
+    if (Math.min(g, h) < HALKA_EN_AZ) return [];
     // Dışarıdan ulaşılamayan alan; halkanın küçük açıklıkları kalınlaştırılarak kapatılır
     const w = g + 2 * K + 3; const b = h + 2 * K + 3;
     const duvar = new Uint8Array(w * b);
@@ -125,8 +144,10 @@ function kapaliOlanlar(koyu, Y, K) {
         if (t >= 0 && t < w * b && !duvar[t]) { duvar[t] = 2; disari.push(t); }
       }
     }
-    return duvar.reduce((t, x) => t + (x === 0), 0) >= HALKA_ICI * g * h;
-  }).map((x) => x.kutu);
+    if (Math.max(g, h) <= HALKA_EN_COK) return duvar.reduce((t, x) => t + (x === 0), 0) >= HALKA_ICI * g * h ? [kutu] : [];
+    // Çerçeveye ya da sayfa çizgisine değen daire onunla tek parça olur: parçanın içindeki yuvarlak boşluk aranır
+    return bosluklar(duvar, w, b).map(([a, c, d, e]) => [a + x1 - K - 1, c + y1 - K - 1, d + x1 - K - 1, e + y1 - K - 1]);
+  });
 }
 
 const orta = ([x1, y1, x2, y2]) => [(x1 + x2) / 2, (y1 + y2) / 2];

@@ -1,7 +1,7 @@
 // Gemini ile soru analizi. İstek doğrudan telefondan Google'a gider; arada sunucu yok.
 import { dersler, dersBul, konununDersi } from './konular.js';
 import { SINAVLAR } from './sinavlar.js';
-import { egimiDuzelt, kirp, kirpAlani, KIRP_PAYI, renkOlcer, sayfaBosluklari } from './foto.js';
+import { dondur, egimiDuzelt, kirp, kirpAlani, KIRP_PAYI, renkOlcer, sayfaBosluklari } from './foto.js';
 import { isaretleriOlc } from './isaret.js';
 
 const TEMEL = 'https://generativelanguage.googleapis.com/v1beta';
@@ -243,12 +243,17 @@ Soru numarası görünüyorsa "numara" alanına yalnızca rakamı yaz, görünm�
 Fotoğraf tek bir sayfayı çekiyor; yanda komşu sayfanın kenarı ya da kıvrımı görünebilir.
 "tamGorunuyor": soru numarası, metni ve A–E şıklarının hepsi fotoğrafta görünüyorsa true. Fotoğrafın kenarında
 kesik kalmış, yarısı görünmeyen ya da komşu sayfanın kenarından/kıvrımından görünen sorular için false.
-Fotoğrafta hiç soru yoksa boş liste ver.`;
+Fotoğrafta hiç soru yoksa boş liste ver.
+"yaziUstu": yazılar düz okunuyorsa "ust". Sayfa yan ya da ters çekilmişse, harflerin tepesinin fotoğrafta baktığı kenar:
+"sag", "sol" ya da "alt".`;
 
+// Yazının tepesi bu kenardaysa sayfa saat yönünde kaç çeyrek çevrilince düzelir
+const CEYREK = { sol: 1, alt: 2, sag: 3 };
 const KUTU = { type: 'ARRAY', items: { type: 'INTEGER' } };
 const AYIRMA_SEMASI = {
   type: 'OBJECT',
   properties: {
+    yaziUstu: { type: 'STRING', enum: ['ust', 'sag', 'sol', 'alt'] },
     sorular: {
       type: 'ARRAY',
       items: {
@@ -259,7 +264,8 @@ const AYIRMA_SEMASI = {
       },
     },
   },
-  required: ['sorular'],
+  required: ['yaziUstu', 'sorular'],
+  propertyOrdering: ['yaziUstu', 'sorular'],
 };
 
 const isaretIstemi = (adet) => `Yukarıda bir YKS deneme kitapçığı sayfasından kırpılmış ${adet} soru var; her fotoğraftan
@@ -595,19 +601,29 @@ export async function sayfayiAyir(sayfa, { anahtar, model, isaretModeli }, durum
   const ayar = (sema) => ({ responseMimeType: 'application/json', responseSchema: sema, temperature: 0 });
 
   // 1. adım: sorular. Eğik çekilen sayfa önce düzeltilir: kutular düz dikdörtgen, eğik soruya oturmaz
-  sayfa = await egimiDuzelt(sayfa);
+  const asil = sayfa;
+  sayfa = await egimiDuzelt(asil);
   const gorselAdi = (isaretModeli || ISARET_VARSAYILAN).replace(/^models\//, '');
-  const govde = {
+  const govde = async (s) => ({
     contents: [{
       role: 'user',
       parts: [
-        { inlineData: { mimeType: await resimTuru(sayfa), data: await base64(sayfa) } },
+        { inlineData: { mimeType: await resimTuru(s), data: await base64(s) } },
         { text: AYIRMA_ISTEMI },
       ],
     }],
     generationConfig: ayar(AYIRMA_SEMASI),
-  };
-  const { cevap, uyari } = await sorulariAyir(gorselAdi, modelAdi, anahtar, govde, durumBildir);
+  });
+  let { cevap, uyari } = await sorulariAyir(gorselAdi, modelAdi, anahtar, await govde(sayfa), durumBildir);
+  // Yan ya da ters çekilmiş sayfa çevrilip bir kez daha sorulur; çevrilen de düz çıkmazsa ilk cevap kalır
+  if (CEYREK[cevap.yaziUstu]) {
+    durumBildir('Sayfa yan çekilmiş, çevriliyor…');
+    try {
+      const duz = await egimiDuzelt(await dondur(asil, CEYREK[cevap.yaziUstu]));
+      const yeni = await sorulariAyir(gorselAdi, modelAdi, anahtar, await govde(duz), durumBildir);
+      if (!CEYREK[yeni.cevap.yaziUstu]) { sayfa = duz; ({ cevap, uyari } = yeni); }
+    } catch (e) { console.error(e); }
+  }
   let kutular = kutulariDuzelt(cevap.sorular);
   const bosluklar = kutular.length ? await sayfaBosluklari(sayfa) : null;
   if (bosluklar) {
