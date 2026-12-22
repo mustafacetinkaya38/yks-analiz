@@ -233,7 +233,10 @@ Kutu sorunun tamamını kapsasın: soru numarası, soru metni, şekil/tablo/graf
 Kutunun alt kenarı en alttaki şıkların altında olsun. Şıkların çevresinde el yazısı, karalama ya da işaret olsa bile
 şıkları kesme; şıkların üstünde biten kutu yanlıştır.
 Birden çok soru ortak bir metne, şekle ya da tabloya bağlıysa (örn. "1. ve 2. soruları aşağıdaki metne göre cevaplayınız"),
-o ortak bölümü her sorunun kutusuna dahil et; kutular üst üste binebilir.
+o ortak bölümü sorunun kutusuna KATMA: her sorunun kutusu kendi numarasından başlar, kendi E şıkkında biter ve başka
+sorunun şıklarını içermez. Ortak bölümün kutusunu, ona bağlı soruların hepsinde ayrıca "ortak" alanına yaz (yalnızca
+ortak bölüm, içinde soru olmasın). Yalnızca bir soruya ait paragraf ya da şekil ortak değildir, sorunun kutusuna girer.
+Ortak bölüm yoksa "ortak" boş liste olsun.
 Sayfa iki sütunluysa sütunlara dikkat et; kutu başka sütundaki soruyu içine almasın.
 Soru numarası görünüyorsa "numara" alanına yalnızca rakamı yaz, görünmüyorsa boş bırak.
 Fotoğraf tek bir sayfayı çekiyor; yanda komşu sayfanın kenarı ya da kıvrımı görünebilir.
@@ -249,9 +252,9 @@ const AYIRMA_SEMASI = {
       type: 'ARRAY',
       items: {
         type: 'OBJECT',
-        properties: { numara: { type: 'STRING' }, kutu: KUTU, tamGorunuyor: { type: 'BOOLEAN' } },
-        required: ['numara', 'kutu', 'tamGorunuyor'],
-        propertyOrdering: ['numara', 'kutu', 'tamGorunuyor'],
+        properties: { numara: { type: 'STRING' }, kutu: KUTU, ortak: KUTU, tamGorunuyor: { type: 'BOOLEAN' } },
+        required: ['numara', 'kutu', 'ortak', 'tamGorunuyor'],
+        propertyOrdering: ['numara', 'kutu', 'ortak', 'tamGorunuyor'],
       },
     },
   },
@@ -390,20 +393,45 @@ function sutunaHizala(kutu, hepsi) {
   return [ust, sol, alt, sag];
 }
 
+// Ortak metne bağlı sorular: kutu yalnızca sorunun kendisi olur, ortak metin ayrı durur. Yoksa 30. sorunun kutusuna
+// 29 da giriyor ve 29'un kontrol izi 30'a sayılıyordu (v1.74). AI yine birleşik verirse kutu burada ayrılır.
+const BINME = 30; // bundan az üst üste binme kutu kaymasıdır
+function ortagiAyir(okunan) {
+  const ayniSutun = (a, b) => Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 0.5 * Math.min(a[3] - a[1], b[3] - b[1]);
+  const ayrik = okunan.map((x) => {
+    const [ilkUst, sol, alt, sag] = x.kutu;
+    // Üstünde başlayıp içinde biten ortak metin ve öteki sorular dışarıda kalır
+    const sinirlar = [x.ortak, ...okunan.filter((o) => o !== x).map((o) => o.kutu)].filter((o) => o && ayniSutun(o, x.kutu)
+      && o[2] > ilkUst + BINME && o[2] < alt - BINME);
+    const oncekiler = sinirlar.filter((o) => o === x.ortak ? o[0] <= ilkUst + BINME : o[0] >= ilkUst - BINME);
+    const ust = Math.max(ilkUst, ...oncekiler.map((o) => o[2]));
+    // Ortak metnin yeri söylenmediyse kesilen parça fotoğrafta yine görünsün
+    return { ...x, kutu: ust > ilkUst ? [ust, sol, alt, sag] : x.kutu, ortak: x.ortak ?? (ust > ilkUst ? [ilkUst, sol, ust, sag] : null) };
+  });
+  return ayrik.map((x, i) => {
+    if (!x.ortak || !okunan[i].ortak) return x;
+    // Ortak metnin kutusu soruların içine girmesin
+    const [ust, sol, alt, sag] = x.ortak;
+    const son = Math.min(alt, ...ayrik.map((o) => o.kutu).filter((k) => ayniSutun(k, x.ortak) && k[2] > ust + BINME).map((k) => k[0]));
+    return { ...x, ortak: son - ust >= BINME ? [ust, sol, son, sag] : null };
+  });
+}
+
 // Geçerli kutuları süzer (tamamı görünmeyen, kesik sorular atılır), sıralar: numara varsa numaraya göre, yoksa sütun sütun yukarıdan aşağı.
 export function kutulariDuzelt(liste) {
-  const okunan = (Array.isArray(liste) ? liste : [])
+  const okunan = ortagiAyir((Array.isArray(liste) ? liste : [])
     // Çok küçük ya da ters kutular atılır
-    .map((s) => ({ s, kutu: kutuOku(s?.kutu, 30) }))
-    .filter((x) => x.kutu);
-  // Uzatma sınırı için kesik sorular da sayılır: kutu onların içine girmesin
-  const hepsi = okunan.map((x) => x.kutu);
+    .map((s) => ({ s, kutu: kutuOku(s?.kutu, 30), ortak: kutuOku(s?.ortak, 30) }))
+    .filter((x) => x.kutu));
+  // Uzatma sınırı için kesik sorular ve ortak metinler de sayılır: kutu onların içine girmesin
+  const hepsi = okunan.flatMap((x) => [x.kutu, x.ortak]).filter(Boolean);
   const tamlar = okunan.filter((x) => x.s.tamGorunuyor !== false);
   const tamKutular = tamlar.map((x) => x.kutu);
-  const temiz = tamlar.map(({ s, kutu }) => ({
+  const temiz = tamlar.map(({ s, kutu, ortak }) => ({
     numara: String(s.numara ?? '').replace(/\D/g, '').slice(0, 3),
     kutu: sutunaHizala(ustuUzat(altiUzat(kutu, hepsi), hepsi), tamKutular),
     ham: kutu,
+    ortak,
   }));
   const hepsiNumarali = temiz.length && temiz.every((s) => s.numara);
   return temiz.sort((a, b) => hepsiNumarali
@@ -562,9 +590,18 @@ export async function sayfayiAyir(sayfa, { anahtar, model, isaretModeli }, durum
   }
   let kutular = kutulariDuzelt(cevap.sorular);
   const bosluklar = kutular.length ? await sayfaBosluklari(sayfa) : null;
-  if (bosluklar) kutular = kutular.map((k) => ({ ...k, kutu: kenaraOturt(k, bosluklar) }));
+  if (bosluklar) {
+    kutular = kutular.map((k) => ({
+      ...k, kutu: kenaraOturt(k, bosluklar), ortak: k.ortak && kenaraOturt({ kutu: k.ortak, ham: k.ortak }, bosluklar),
+    }));
+  }
+  // İşaretler yalnızca sorunun kendisinde okunur; kaydedilen fotoğrafta ortak metin de olur
+  const yalin = [];
   const fotolar = [];
-  for (const k of kutular) fotolar.push(await kirp(sayfa, k.kutu));
+  for (const k of kutular) {
+    yalin.push(await kirp(sayfa, k.kutu));
+    fotolar.push(k.ortak ? await kirp(sayfa, k.kutu, KIRP_PAYI, k.ortak) : yalin.at(-1));
+  }
   const sonuc = (isaretler = [], okunan = []) => kutular.map((k, i) => ({
     ...k, foto: fotolar[i], isaret: isaretler[i] ?? '', okuma: okunan[i]?.okuma ?? '',
   }));
@@ -574,7 +611,7 @@ export async function sayfayiAyir(sayfa, { anahtar, model, isaretModeli }, durum
   durumBildir('AI işaretli soruları kontrol ediyor…');
   try {
     const veriler = [];
-    for (const f of fotolar) veriler.push(await base64(f));
+    for (const f of yalin) veriler.push(await base64(f));
     const istek = (hangi, yakin) => {
       const parcalar = [];
       veriler.forEach((data, i) => parcalar.push(

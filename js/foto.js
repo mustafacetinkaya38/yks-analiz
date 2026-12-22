@@ -43,14 +43,19 @@ export async function fotoKucult(dosya, uzunKenar = UZUN_KENAR, kalite = KALITE)
 // Sayfa daha büyük saklanır (uzun kenar 2400) ki kırpılan soru okunur kalsın.
 const SAYFA_UZUN_KENAR = 2400;
 
-async function tuvaleCiz(resim, sx, sy, sg, sy2, hedefG, hedefY) {
+// parcalar: resmin [x, y, genişlik, yükseklik] bölgeleri; aynı ölçekte alt alta çizilir
+async function tuvaleCiz(resim, parcalar, oran) {
   const canvas = document.createElement('canvas');
-  canvas.width = hedefG;
-  canvas.height = hedefY;
+  canvas.width = Math.round(Math.max(...parcalar.map((p) => p[2])) * oran);
+  canvas.height = Math.round(parcalar.reduce((t, p) => t + p[3], 0) * oran);
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, hedefG, hedefY);
-  ctx.drawImage(resim, sx, sy, sg, sy2, 0, 0, hedefG, hedefY);
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  let y = 0;
+  for (const [sx, sy, sg, sy2] of parcalar) {
+    ctx.drawImage(resim, sx, sy, sg, sy2, 0, y, sg * oran, sy2 * oran);
+    y += sy2 * oran;
+  }
   return new Promise((coz) => canvas.toBlob(coz, 'image/jpeg', KALITE));
 }
 
@@ -63,9 +68,7 @@ export async function sayfaHazirla(dosya) {
     return null;
   }
   const oran = Math.min(1, SAYFA_UZUN_KENAR / Math.max(resim.width, resim.height));
-  const g = Math.round(resim.width * oran);
-  const y = Math.round(resim.height * oran);
-  const blob = await tuvaleCiz(resim, 0, 0, resim.width, resim.height, g, y);
+  const blob = await tuvaleCiz(resim, [[0, 0, resim.width, resim.height]], oran);
   resim.close?.();
   return blob;
 }
@@ -96,19 +99,15 @@ export function kirpAlani(kutu, pay = KIRP_PAYI) {
   return [Math.max(0, ust - p), Math.max(0, sol - p), Math.min(1000, alt + p), Math.min(1000, sag + p)];
 }
 
-export async function kirp(sayfa, kutu, pay = KIRP_PAYI) {
+// ortak: sorunun bağlı olduğu ortak metnin kutusu; verilirse sorunun üstüne eklenir
+export async function kirp(sayfa, kutu, pay = KIRP_PAYI, ortak = null) {
   const resim = await resmiAc(sayfa);
-  const G = resim.width;
-  const Y = resim.height;
-  const [ust, sol, alt, sag] = kirpAlani(kutu, pay);
-  const x1 = sol / 1000 * G;
-  const y1 = ust / 1000 * Y;
-  const x2 = sag / 1000 * G;
-  const y2 = alt / 1000 * Y;
-  const kg = x2 - x1;
-  const ky = y2 - y1;
-  const oran = Math.min(1, UZUN_KENAR / Math.max(kg, ky));
-  const blob = await tuvaleCiz(resim, x1, y1, kg, ky, Math.round(kg * oran), Math.round(ky * oran));
+  const parcalar = [ortak, kutu].filter(Boolean).map((k) => {
+    const [ust, sol, alt, sag] = kirpAlani(k, pay);
+    return [sol / 1000 * resim.width, ust / 1000 * resim.height, (sag - sol) / 1000 * resim.width, (alt - ust) / 1000 * resim.height];
+  });
+  const oran = Math.min(1, UZUN_KENAR / Math.max(...parcalar.map((p) => p[2]), parcalar.reduce((t, p) => t + p[3], 0)));
+  const blob = await tuvaleCiz(resim, parcalar, oran);
   resim.close?.();
   return blob;
 }
