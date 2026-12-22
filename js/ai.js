@@ -396,8 +396,15 @@ function sutunaHizala(kutu, hepsi) {
 // Ortak metne bağlı sorular: kutu yalnızca sorunun kendisi olur, ortak metin ayrı durur. Yoksa 30. sorunun kutusuna
 // 29 da giriyor ve 29'un kontrol izi 30'a sayılıyordu (v1.74). AI yine birleşik verirse kutu burada ayrılır.
 const BINME = 30; // bundan az üst üste binme kutu kaymasıdır
+const ayniSutun = (a, b) => Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 0.5 * Math.min(a[3] - a[1], b[3] - b[1]);
+// AI ortak metnin kutusunu erken bitirebiliyor (v1.75'te 29. soruda son altı satır eksikti). Metin, altındaki ilk
+// sorunun başladığı yere kadar sürer (en fazla ALT_UZATMA uzar). kutular: soruların son hali
+export function ortagiTamamla(ortak, kutular) {
+  const [ust, sol, alt, sag] = ortak;
+  const ilk = Math.min(...kutular.filter((k) => k[0] > ust + BINME && ayniSutun(k, ortak)).map((k) => k[0])) - 2 * KIRP_PAYI * 1000;
+  return ilk > alt && ilk <= alt + ALT_UZATMA ? [ust, sol, ilk, sag] : ortak;
+}
 function ortagiAyir(okunan) {
-  const ayniSutun = (a, b) => Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 0.5 * Math.min(a[3] - a[1], b[3] - b[1]);
   const ayrik = okunan.map((x) => {
     const [ilkUst, sol, alt, sag] = x.kutu;
     // Üstünde başlayıp içinde biten ortak metin ve öteki sorular dışarıda kalır
@@ -595,6 +602,8 @@ export async function sayfayiAyir(sayfa, { anahtar, model, isaretModeli }, durum
       ...k, kutu: kenaraOturt(k, bosluklar), ortak: k.ortak && kenaraOturt({ kutu: k.ortak, ham: k.ortak }, bosluklar),
     }));
   }
+  const soruKutulari = kutular.map((k) => k.kutu);
+  kutular = kutular.map((k) => (k.ortak ? { ...k, ortak: ortagiTamamla(k.ortak, soruKutulari) } : k));
   // İşaretler yalnızca sorunun kendisinde okunur; kaydedilen fotoğrafta ortak metin de olur
   const yalin = [];
   const fotolar = [];
