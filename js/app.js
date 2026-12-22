@@ -12,7 +12,7 @@ import { mesajGonder, say } from './sayac.js';
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.77';
+const SURUM = '1.78';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -4203,16 +4203,15 @@ async function ayarlarSayfasi() {
 
       <details class="gelismis">
         <summary>Modeller <span class="soluk">(değiştirmen gerekmez)</span></summary>
-        <label class="alan">Soruları ayırma ve konu analizi
+        <label class="alan">Konu analizi
           <select id="model" data-ayar="geminiModel"></select>
         </label>
-        <label class="alan">İşaret kontrolü (Yanlış / Boş)
+        <label class="alan">Görsel iş: sayfadan soruları ayırma
           <select id="isaretModeli" data-ayar="isaretModeli"></select>
         </label>
         <p class="soluk kucuk" id="modelAciklama">
-          Ücretsiz kotada Flash günde az istek verir, Flash Lite çok daha fazla. Bu yüzden çok istek harcayan
-          işler Lite ile, Yanlış/Boş kararını veren işaret kontrolü (sayfa başına 1 istek) daha tutarlı olan Flash
-          ile yapılır. Flash'ın günlük kotası biterse işaretler o gün kendiliğinden Lite ile okunur.
+          Görsel iş sayfa başına 1 istek harcar, güçlü model (Flash) ona ayrılır. Konu analizi soru başına 1 istek
+          harcar, onu kotası bol olan Flash Lite yapar. Güçlü modelin günlük kotası biterse o gün soruları da Lite ayırır.
         </p>
         <span class="basari kucuk" id="modelMesaj" hidden>Model kaydedildi</span>
       </details>
