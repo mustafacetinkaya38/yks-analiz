@@ -16,8 +16,8 @@ import { fotoKucult } from './foto.js';
 import { SUNUCU } from './sayac.js';
 import { fotoGerekli } from './tekrar.js';
 
-// Google Cloud'daki uygulama kaydının kimliği (gizli değil; gizli olanı sunucuda). Boşken hesap hiçbir yerde görünmez.
-export const GOOGLE_KIMLIK = '';
+// Google Cloud'daki "Optik Kaydi" projesinin kimliği (gizli değil; gizli olanı sunucuda). Boşken hesap hiçbir yerde görünmez.
+export const GOOGLE_KIMLIK = '826752457540-0ol65dob3akt360pbaog2infjrgrjecb.apps.googleusercontent.com';
 // false: hesap yalnızca Ayarlar'da AI bölümü açık cihazda görünür
 export const HERKESE_ACIK = false;
 
