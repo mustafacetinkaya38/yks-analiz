@@ -1,7 +1,7 @@
 // Cihazdaki veritabanı (IndexedDB). Asıl veri buradadır; bulut.js ve hesap.js kopyasını gönderir.
 //  denemeler: { id, tarih, tur, ad, bolumler: [{ ad, soru, d, y, b, sureYetmedi? }], olusturma,
 //               dikkat, sure (kaç soru; girilmediyse null), sureCozemedi?, eklemeBitti?, sureGecildi? }
-//  sorular:   { id, denemeId, foto: Blob, durum: 'yanlis' | 'bos', hataTuru, ders, konu, tekrar?, olusturma }
+//  sorular:   { id, denemeId, foto: Blob, durum: 'yanlis' | 'bos', hataTuru, ders, konu, tekrar?, evdeCozdu? (süre sorusu: true | false), olusturma }
 //             Deneme dışı test soruları: denemeId 'test', sınav türü sorunun kendi 'tur' alanında
 //  ayarlar:   anahtar → değer (Gemini anahtarı, model, bulut ve hesap bağlantısı; gorevler: biten işler,
 //             konuTekrarlari: kullanıcının yazdığı konu tekrarı işleri, denemeTakvimi: gelecek denemeler)

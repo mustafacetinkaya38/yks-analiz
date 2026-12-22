@@ -3,7 +3,9 @@
 // tekrar çözmek pek bir şey katmaz.
 // Konu eksiği sorusunun konusuna "Tekrar ekle" dendiyse soru, tekrar bittikten bir gün sonra sorulur (konu
 // bilinmeden sormak boşuna). Koçun planı varsa plandaki konu tekrarını bekler, bitince hemen sorulur.
-// Süre sorusu ilk denemede çözülürse sorun süreymiş: listeden çıkar. Çözülemezse diğerleri
+// Süre sorusunda "Sonradan çözebildin mi?" sorulur (evdeCozdu): çözdüyse listeye hiç girmez, çözemediyse diğerleri
+// gibi iki kez üst üste çözülene kadar gelir. Cevap verilmediyse bir kez sorulur.
+// Cevapsız süre sorusu ilk denemede çözülürse sorun süreymiş: listeden çıkar. Çözülemezse diğerleri
 // gibi iki kez üst üste çözülene kadar gelir.
 
 const GUN = 86400000;
@@ -18,13 +20,13 @@ export function sureMi(s) {
   return s.hataTuru === 'sure';
 }
 
-// Süre sorusu ve tekrarda henüz hiç çözülemedi: bir kez çözmek yeter
+// Süre sorusu ve sonradan henüz hiç çözülemedi: bir kez çözmek yeter
 export function tekCozumYeterMi(s) {
-  return sureMi(s) && !s.tekrar?.cozemedi;
+  return sureMi(s) && s.evdeCozdu !== false && !s.tekrar?.cozemedi;
 }
 
 export function tekrarlikMi(s) {
-  return s.hataTuru === 'bilgi' || s.hataTuru === 'anlamadim' || sureMi(s);
+  return s.hataTuru === 'bilgi' || s.hataTuru === 'anlamadim' || (sureMi(s) && s.evdeCozdu !== true);
 }
 
 // Sorunun fotoğrafına hâlâ ihtiyaç var mı: Tekrar'da işi bitmedi ya da nedeni henüz seçilmedi (hesap.js kota dolunca önce bunları tutar)

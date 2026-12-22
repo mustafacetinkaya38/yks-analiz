@@ -693,6 +693,11 @@ details ul { margin: 6px 0; padding-left: 20px; }
 .kaydir-secim select { min-width: 0; margin: 0; border: 0; border-radius: 99px; background-color: rgba(20, 21, 25, .72); color: #fff; }
 .kaydir-secim select:disabled { color: var(--soluk); }
 .kaydir-tekrar { min-height: 50px; }
+.evde { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; }
+.evde > span { flex: 1; }
+.kaydir-tekrar .evde { margin: 0; }
+.kaydir-tekrar .cip { border-color: transparent; background: rgba(255, 255, 255, .16); color: #fff; }
+.kaydir-tekrar .cip[aria-pressed="true"] { background: var(--sari); color: var(--grafit); }
 .kaydir-son { grid-template: none; align-content: center; justify-items: center; gap: 16px; text-align: center; }
 .kaydir-son h2 { margin: 0; font-size: 30px; }
 .kaydir-onay { display: grid; place-items: center; width: 92px; height: 92px; border-radius: 50%; background: var(--sari); color: var(--grafit); font-size: 46px; }

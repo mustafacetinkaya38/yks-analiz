@@ -12,7 +12,7 @@ import { mesajGonder, say } from './sayac.js';
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.69';
+const SURUM = '1.70';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -2741,6 +2741,7 @@ async function soruSayfasi(id) {
         ${nedenler(soru.hataTuru).map((h) => `
           <button type="button" class="cip" data-hata="${h.kod}" aria-pressed="${soru.hataTuru === h.kod}">${h.ad}</button>`).join('')}
       </div>
+      <div id="evdeYer"></div>
       <p class="kucuk soluk tekrar-not" id="tekrarNot" hidden></p>
     </section>
 
@@ -2933,6 +2934,7 @@ async function soruSayfasi(id) {
 
   // Bu soru Tekrar listesinde mi, ne zaman gelecek?
   async function tekrarNotuYaz() {
+    document.getElementById('evdeYer').innerHTML = evdeSorulurMu(soru) ? evdeHtml(soru) : '';
     const not = document.getElementById('tekrarNot');
     const d = tekrarDurumu(soru, await konulariOku());
     not.hidden = !d;
@@ -2954,6 +2956,15 @@ async function soruSayfasi(id) {
     tekrarNotuYaz();
     document.querySelectorAll('#durum [data-durum]').forEach((x) =>
       x.setAttribute('aria-pressed', String(x === b)));
+    kaydedildi();
+  });
+
+  document.getElementById('evdeYer').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-evde]');
+    if (!b) return;
+    await evdeKaydet(soru, b);
+    if (!b.isConnected) return;
+    tekrarNotuYaz();
     kaydedildi();
   });
 
@@ -2996,6 +3007,16 @@ async function soruSayfasi(id) {
 
   formuDoldur();
 }
+
+// Süre yetmeyen soru sonradan çözüldüyse Tekrar'da sorulmaz (tekrar.js evdeCozdu). Tekrar'da cevaplanmış soruda sorulmaz
+const evdeSorulurMu = (s) => sureMi(s) && !!s.foto && !s.tekrar;
+const evdeHtml = (s) => `<div class="evde"><span>Sonradan çözebildin mi?</span>${[[false, 'Çözemedim'], [true, 'Çözdüm']].map(([deger, ad]) =>
+  `<button type="button" class="cip" data-evde="${deger}" aria-pressed="${s.evdeCozdu === deger}">${ad}</button>`).join('')}</div>`;
+// Seçiliye yeniden dokununca cevap kalkar
+const evdeKaydet = (s, dugme) => {
+  const deger = dugme.dataset.evde === 'true';
+  return soruAlanlariniKaydet(s, { evdeCozdu: s.evdeCozdu === deger ? null : deger });
+};
 
 // ---- Kaydırmalı neden seçimi ----
 // Nedeni seçilmemiş sorular Reels gibi tam ekran, alt alta (iki temada da siyah); seçince sıradakine kayar. Konu eksiğinde önce "Tekrar ekle" çıkar.
@@ -3049,9 +3070,13 @@ async function nedenlerSayfasi(id) {
       : `<a href="#/soru/${esc(s.id)}">Konusunu seç</a>`;
   };
 
-  // Konu eksiği seçilince: "Tekrar ekle" ya da konunun zaten programda olduğu. Beklenecek bir şey yoksa false döner
+  // Süre seçilince: sonradan çözebildin mi. Konu eksiği seçilince: "Tekrar ekle" ya da konunun zaten programda olduğu. Beklenecek bir şey yoksa false döner
   async function tekrarYaz(bolum, s) {
     const yer = bolum.querySelector('.kaydir-tekrar');
+    if (evdeSorulurMu(s)) {
+      yer.innerHTML = evdeHtml(s);
+      return s.evdeCozdu == null;
+    }
     const konuBekle = !aiVar && s.hataTuru && !s.konu;
     if (s.hataTuru !== 'bilgi' && !konuBekle) { yer.innerHTML = ''; return false; }
     if (!s.konu) {
@@ -3124,6 +3149,13 @@ async function nedenlerSayfasi(id) {
       await tekrarYaz(bolum, soru);
       bugunRozeti();
       return birazdanKay(bolum, soru, 'bilgi');
+    }
+    const evde = e.target.closest('[data-evde]');
+    if (evde) {
+      await evdeKaydet(soru, evde);
+      if (!bolum.isConnected) return;
+      bugunRozeti();
+      return devam(bolum, soru);
     }
     const dugme = e.target.closest('[data-neden]');
     if (!dugme) return;
