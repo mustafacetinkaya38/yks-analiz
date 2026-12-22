@@ -38,7 +38,9 @@ function hataMesaji(kod, veri) {
     return hata;
   }
   if (kod >= 500) {
-    return new AiHatasi('Gemini şu an yanıt vermiyor. Biraz sonra tekrar dene.', { durdur: true });
+    const hata = new AiHatasi('Gemini şu an yanıt vermiyor. Biraz sonra tekrar dene.', { durdur: true });
+    hata.bekle = 4; // Google'da yoğunluk; çoğu zaman birkaç saniyede geçer
+    return hata;
   }
   const hata = new AiHatasi(`Gemini hatası (${kod}): ${m}`);
   hata.kod = kod;
@@ -184,17 +186,19 @@ async function resimTuru(blob) {
 const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
 const KOTA_TEKRAR = 2; // dakikalık kota sınırında en çok kaç kez bekleyip yeniden denensin
 
-// generateContent isteği; dakikalık kota dolarsa bekleyip yeniden dener. Cevabı JSON olarak döndürür.
-async function jsonUret(modelAdi, anahtar, govde, durumBildir) {
+// generateContent isteği; dakikalık kota dolarsa ya da Google o an yanıt vermezse bekleyip yeniden dener. Cevabı JSON olarak döndürür.
+// yedekVar: Google yanıt vermezse beklenmez, çağıran hemen öteki modele geçer.
+async function jsonUret(modelAdi, anahtar, govde, durumBildir, yedekVar = false) {
   let veri;
   for (let deneme = 0; ; deneme++) {
     try {
       veri = await istekAt(`models/${encodeURIComponent(modelAdi)}:generateContent`, anahtar, govde);
       break;
     } catch (e) {
-      if (!e.bekle || deneme >= KOTA_TEKRAR || e.bekle > 90) throw e;
+      if (!e.bekle || deneme >= KOTA_TEKRAR || e.bekle > 90 || (yedekVar && e.kod >= 500)) throw e;
       for (let kalan = e.bekle; kalan > 0; kalan--) {
-        durumBildir(`Gemini'nin dakikalık sınırı doldu; ${kalan} sn bekleyip devam edeceğim…`);
+        durumBildir(e.kod === 429 ? `Gemini'nin dakikalık sınırı doldu; ${kalan} sn bekleyip devam edeceğim…`
+          : `Gemini yanıt vermedi; ${kalan} sn sonra yeniden deneyeceğim…`);
         await bekle(1000);
       }
     }
@@ -264,6 +268,9 @@ Soruda iki tür el izi olabilir:
   kırmızı tükenmezdir; pembe, turuncu, yeşil, mavi ya da başka renk de olabilir. Fosforlu kalem izi geniş, yarı
   saydam bir renk şerididir; şıkkın, numaranın ya da yazının üstünü boyar. Tükenmez izi ince renkli bir çizgi,
   daire, tik ya da çarpıdır. Kontrol kalemi genelde doğru şıkkı işaretler.
+  Öğrenci yanlış yere koyduğu renkli izin üstünü sonradan kurşun kalemle KARALAYIP iptal edebilir: renkli izin
+  üstünde sık, koyu zikzak çizgiler olur. İptal edilmiş iz kontrol kalemi sayılmaz. Şıkkın üstünden geçen tek bir
+  eleme çizgisi ya da çarpı iptal DEĞİLDİR.
   Kitapçığın kendi baskısı (renkli başlık, şerit, logo, renkli şekil, tablo, para resmi) kontrol kalemi DEĞİLDİR.
 
 Her soru için:
@@ -273,8 +280,10 @@ Her soru için:
     alınmış. "eleme": şıkkın yanında ya da üstünde kurşun çarpı veya üstü çizilmiş. "baska": başka bir kurşun iz
     (tik, nokta, karalama). "yok": kurşun iz yok. Renkli kalem izi burada sayılmaz.
   - "kontrol": o şık kontrol kalemiyle (renkli) işaretlenmiş ya da boyanmışsa true.
-- "kontrolIzi": bu soruda kontrol kalemiyle yapılmış herhangi bir iz varsa (şıkta, numarada, metinde, kenarda) true.
-- "izKutusu": kontrol kalemi izini sıkıca saran [üst, sol, alt, sağ], O FOTOĞRAFIN boyutuna göre 0–1000 arası.
+  - "iptal": o şıktaki renkli izin üstü kurşunla karalanıp iptal edilmişse true. Renkli iz yoksa false.
+- "kontrolIzi": bu soruda iptal edilmemiş, kontrol kalemiyle yapılmış herhangi bir iz varsa (şıkta, numarada,
+  metinde, kenarda) true.
+- "izKutusu": iptal edilmemiş kontrol kalemi izini sıkıca saran [üst, sol, alt, sağ], O FOTOĞRAFIN boyutuna göre 0–1000 arası.
   Birden çok iz varsa hepsini kapsasın. İz yoksa boş liste.
 - "renk": kontrol kalemi izinin rengi (örn. "mor", "kırmızı"); iz yoksa boş.
 Emin değilsen kontrol false olsun. Listede her fotoğraf için tam bir kayıt olsun.`;
@@ -298,9 +307,10 @@ const ISARET_SEMASI = {
                 harf: { type: 'STRING', enum: HARFLER },
                 kursun: { type: 'STRING', enum: KURSUN },
                 kontrol: { type: 'BOOLEAN' },
+                iptal: { type: 'BOOLEAN' },
               },
-              required: ['harf', 'kursun', 'kontrol'],
-              propertyOrdering: ['harf', 'kursun', 'kontrol'],
+              required: ['harf', 'kursun', 'kontrol', 'iptal'],
+              propertyOrdering: ['harf', 'kursun', 'kontrol', 'iptal'],
             },
           },
           kontrolIzi: { type: 'BOOLEAN' },
@@ -410,16 +420,19 @@ export function isaretleriOku(liste, adet) {
     if (!c) return { kontrolIzi: false, izKutusu: null, kursunCevap: false, okuma: 'AI bu soruyu okumadı' };
     const siklar = (Array.isArray(c.siklar) ? c.siklar : []).filter((s) => HARFLER.includes(s?.harf));
     const harfler = (kosul) => [...new Set(siklar.filter(kosul).map((s) => s.harf))].sort();
-    const kontrol = harfler((s) => s.kontrol === true);
+    // Üstü karalanan renkli iz geçersizdir: yanlış yere konmuş, sonra vazgeçilmiş
+    const iptal = harfler((s) => s.iptal === true);
+    const kontrol = harfler((s) => s.kontrol === true && s.iptal !== true);
     const daire = harfler((s) => s.kursun === 'daire');
     const eleme = harfler((s) => s.kursun === 'eleme');
     const okuma = [
       `Daire: ${daire.join(', ') || 'yok'}`,
       eleme.length ? `Eleme: ${eleme.join(', ')}` : '',
-      `Kontrol: ${kontrol.join(', ') || (c.kontrolIzi ? 'şıkta değil' : 'yok')}`,
+      `Kontrol: ${kontrol.join(', ') || (c.kontrolIzi && !iptal.length ? 'şıkta değil' : 'yok')}`,
+      iptal.length ? `Karalanmış: ${iptal.join(', ')}` : '',
     ].filter(Boolean).join(' · ');
     return {
-      kontrolIzi: c.kontrolIzi === true || kontrol.length > 0,
+      kontrolIzi: kontrol.length > 0 || (c.kontrolIzi === true && !iptal.length),
       izKutusu: kutuOku(c.izKutusu, 1),
       kursunCevap: daire.length > 0,
       okuma,
@@ -494,7 +507,8 @@ export async function sayfayiAyir(sayfa, { anahtar, model, isaretModeli }, durum
   const ayar = (sema) => ({ responseMimeType: 'application/json', responseSchema: sema, temperature: 0 });
 
   // 1. adım: sorular
-  const cevap = await jsonUret(modelAdi, anahtar, {
+  const isaretAdi = (isaretModeli || ISARET_VARSAYILAN).replace(/^models\//, '');
+  const govde = {
     contents: [{
       role: 'user',
       parts: [
@@ -503,7 +517,16 @@ export async function sayfayiAyir(sayfa, { anahtar, model, isaretModeli }, durum
       ],
     }],
     generationConfig: ayar(AYIRMA_SEMASI),
-  }, durumBildir);
+  };
+  let cevap;
+  try {
+    cevap = await jsonUret(modelAdi, anahtar, govde, durumBildir);
+  } catch (e) {
+    // Bu model hâlâ yanıt vermiyorsa öteki model denenir
+    if (!(e.kod >= 500) || isaretAdi === modelAdi || kotaBittiMi(isaretAdi)) throw e;
+    durumBildir('AI soruları ayırıyor (öteki model)…');
+    cevap = await jsonUret(isaretAdi, anahtar, govde, durumBildir);
+  }
   const kutular = kutulariDuzelt(cevap.sorular);
   const fotolar = [];
   for (const k of kutular) fotolar.push(await kirp(sayfa, k.kutu));
@@ -527,7 +550,7 @@ export async function sayfayiAyir(sayfa, { anahtar, model, isaretModeli }, durum
       return jsonUret(hangi, anahtar, {
         contents: [{ role: 'user', parts: parcalar }],
         generationConfig: ayar(ISARET_SEMASI),
-      }, durumBildir);
+      }, durumBildir, hangi !== modelAdi);
     };
     // En yüksek çözünürlüğü desteklemeyen model 400 verirse ayarsız tekrar
     const iste = async (hangi) => {
@@ -538,7 +561,6 @@ export async function sayfayiAyir(sayfa, { anahtar, model, isaretModeli }, durum
         return istek(hangi, false);
       }
     };
-    const isaretAdi = (isaretModeli || ISARET_VARSAYILAN).replace(/^models\//, '');
     let kullanilan = isaretAdi !== modelAdi && kotaBittiMi(isaretAdi) ? modelAdi : isaretAdi;
     let uyari = kullanilan !== isaretAdi ? kotaUyarisi(isaretAdi, modelAdi, false) : '';
     let cevap2;

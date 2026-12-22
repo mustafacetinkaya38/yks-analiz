@@ -72,6 +72,51 @@ export function grafikBolumleri(tur) {
   return SINAVLAR[tur].bolumler.flatMap((b) => (b.ad === SOSYAL_DERSLER[0] ? [SOSYAL, b] : [b]));
 }
 
+// Dershanenin deneme listesi (yapıştırılan yazı) → { denemeler: [{ tarih, tur, ad }], okunamayan: [satır] }.
+// Tarih ile ad aynı satırda olabilir; fotoğraftan kopyalanan tabloda ayrı satırlara düşerse sırayla eşleşir.
+// aytTuru: "AYT" yazan denemenin türü (AYT, AYT-EA, AYT-SOZ). MSÜ'nün bölümleri TYT ile aynı.
+const AYLAR = ['ocak', 'şubat', 'mart', 'nisan', 'mayıs', 'haziran', 'temmuz', 'ağustos', 'eylül', 'ekim', 'kasım', 'aralık'];
+const TARIH = new RegExp(`(\\d{1,2})(?:\\s*[./-]\\s*(\\d{1,2})\\s*[./-]\\s*|\\s+(${AYLAR.join('|')})\\s+)(\\d{4})(?!\\d)`);
+const GUN_ADI = /(^|[\s(|,])(pazartesi|salı|çarşamba|perşembe|cuma|cumartesi|pazar)(?=[\s)|,.]|$)/;
+const kucult = (x) => x.toLocaleLowerCase('tr');
+export function takvimOku(metin, aytTuru = 'AYT') {
+  const satirlar = [];
+  const tarihler = []; // yanında adı olmayanlar
+  const adlar = [];    // yanında tarihi olmayanlar
+  const belirsiz = [];
+  for (const satir of metin.split(/\r?\n/).map((x) => x.trim()).filter(Boolean)) {
+    const t = kucult(satir).match(TARIH);
+    if (!t) {
+      if (/TYT|AYT|YDT|MSÜ/i.test(satir)) adlar.push(satir); // başlıklarda bunlar geçmez
+      continue;
+    }
+    const tarih = [t[4], t[2] ?? AYLAR.indexOf(t[3]) + 1, t[1]].map((x) => String(x).padStart(2, '0')).join('-');
+    const gun = new Date(tarih + 'T00:00:00Z');
+    const once = satir.slice(0, t.index);
+    let ad = `${once} ${satir.slice(t.index + t[0].length)}`;
+    // "25-26.12.2026" ya da satırda ikinci tarih: hangisinin doğru olduğu bilinmez
+    if (/\d\s*[-–/]\s*$/.test(once) || TARIH.test(kucult(ad))) {
+      belirsiz.push(satir);
+      continue;
+    }
+    for (let g; (g = kucult(ad).match(GUN_ADI));) ad = `${ad.slice(0, g.index)}${g[1]} ${ad.slice(g.index + g[0].length)}`;
+    ad = ad.replace(/\(\s*\)/g, ' ').replace(/\s+/g, ' ').replace(/^[\s|:,;–-]+|[\s|:,;–-]+$/g, '');
+    // 31 Şubat gibi olmayan gün
+    const kayit = { satir, ad, tarih: !Number.isNaN(gun.getTime()) && gun.toISOString().startsWith(tarih) ? tarih : '' };
+    (ad ? satirlar : tarihler).push(kayit);
+  }
+  const eslesir = tarihler.length === adlar.length;
+  if (eslesir) tarihler.forEach((t, i) => satirlar.push({ ...t, satir: `${t.satir} ${adlar[i]}`, ad: adlar[i] }));
+  const okunamayan = eslesir ? belirsiz : [...belirsiz, ...tarihler.map((t) => t.satir), ...adlar];
+  const denemeler = [];
+  for (const { satir, tarih, ad } of satirlar) {
+    const turler = [/TYT|MSÜ/i.test(ad) && 'TYT', /AYT/i.test(ad) && aytTuru, /YDT/i.test(ad) && 'YDT'].filter(Boolean);
+    if (!tarih || !turler.length) okunamayan.push(satir);
+    else turler.forEach((tur) => denemeler.push({ tarih, tur, ad: ad.slice(0, 60) }));
+  }
+  return { denemeler: denemeler.sort((a, b) => a.tarih.localeCompare(b.tarih)), okunamayan };
+}
+
 // Denemenin adı verilen bölümü; o ad denemede yoksa (eski denemede Tarih gibi) undefined
 export function bolumBul(bolumler, ad) {
   return (ad === SOSYAL.ad ? sosyaliTopla(bolumler) : bolumler).find((b) => b.ad === ad);

@@ -1,8 +1,8 @@
-import { SINAVLAR, SOSYAL, HATA_TURLERI, bolumBul, grafikBolumleri, hataTuruAdi, netHesapla, sayiYaz, sosyaliTopla, toplamlar } from './sinavlar.js';
+import { SINAVLAR, SOSYAL, HATA_TURLERI, bolumBul, grafikBolumleri, hataTuruAdi, netHesapla, sayiYaz, sosyaliTopla, takvimOku, toplamlar } from './sinavlar.js';
 import * as db from './db.js';
 import * as bulut from './bulut.js';
 import * as hesap from './hesap.js';
-import { fotoKucult, kirp, sayfaHazirla } from './foto.js';
+import { dondur, kirp, sayfaHazirla } from './foto.js';
 import { dersler, dersBul, konununDersi } from './konular.js';
 import { AiHatasi, VARSAYILAN_MODEL, ISARET_VARSAYILAN, ILGILI_SINIRI, ilgiliKonulariDuzelt, soruyuAnalizEt, sayfayiAyir, modelleriGetir } from './ai.js';
 import { cozulmemis, denemeOncesi, denemeRaporu, duzeltilenler, eklemeDurumu, eksikDenemeler, gecmisRaporu, gidisat, kacanDagilimi, nedenDokumu, optikKart, sureBekleyenler, takvimDurumu, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
@@ -12,7 +12,7 @@ import { mesajGonder, say } from './sayac.js';
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.70';
+const SURUM = '1.71';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -664,6 +664,7 @@ function siradakiDeneme({ siradaki, kalan }, denemeler, sorular) {
 
 async function takvimSayfasi(sonTur = 'TYT') {
   const takvim = (await db.denemeTakvimi()).sort((a, b) => a.tarih.localeCompare(b.tarih));
+  const sonAyt = (await db.hepsi('denemeler')).filter((d) => d.tur.startsWith('AYT')).sort((a, b) => b.tarih.localeCompare(a.tarih))[0]?.tur ?? 'AYT';
   if (!location.hash.startsWith('#/takvim')) return; // bu arada başka sayfaya geçildi
   ustCubuk('Deneme takvimi', '#/bugun');
   ana.innerHTML = `
@@ -683,6 +684,18 @@ async function takvimSayfasi(sonTur = 'TYT') {
       <p class="hata kucuk" id="takvimHata" role="alert" hidden></p>
       <button class="buton birincil genis">Ekle</button>
     </form>
+    <details class="kutu" id="topluEkle">
+      <summary>Dershanenin listesini toplu ekle</summary>
+      <p class="soluk kucuk">Listeyi buraya yapıştır; her satırda tarih ve deneme adı olsun. Elinde yalnızca fotoğrafı varsa, telefonunun galerisinde fotoğraftaki yazıyı kopyalayabilirsin.</p>
+      <label class="alan">Liste
+        <textarea class="uzayan" name="liste" rows="6" placeholder="25.12.2026 Özdebir 3 TYT&#10;26.12.2026 Özdebir 3 AYT"></textarea>
+      </label>
+      <label class="alan">AYT alanın
+        <select name="ayt">${Object.entries(SINAVLAR).filter(([k]) => k.startsWith('AYT')).map(([k, s]) => `<option value="${k}" ${k === sonAyt ? 'selected' : ''}>${s.ad}</option>`).join('')}</select>
+      </label>
+      <button type="button" class="buton genis" data-oku>Listeyi oku</button>
+      <div id="topluSonuc" role="status"></div>
+    </details>
     ${takvim.length ? `<section class="kutu eksikler"><ul class="gorevler">${takvim.map((x) => `<li class="gorev">
       <div class="gorev-yazi"><span class="gorev-ad">${esc(denemeAdi(x))}</span>
         <span class="soluk kucuk">${new Date(x.tarih + 'T00:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' })}${x.ad ? ` · ${esc(sinavAdi(x.tur))}` : ''}</span></div>
@@ -710,6 +723,44 @@ async function takvimSayfasi(sonTur = 'TYT') {
       return;
     }
     await takvimSayfasi(tur);
+  });
+  // Toplu ekleme: önce okunanlar gösterilir, kullanıcı onaylayınca hepsi birden eklenir
+  const toplu = document.getElementById('topluEkle');
+  let okunan = [];
+  const listeOku = () => {
+    const { denemeler, okunamayan } = takvimOku(toplu.querySelector('textarea').value, toplu.querySelector('select').value);
+    const anahtar = (x) => [x.tarih, x.tur, x.ad].join('|');
+    const varOlan = new Set(takvim.map(anahtar));
+    const gelecek = denemeler.filter((x) => x.tarih >= bugun());
+    okunan = gelecek.filter((x) => !varOlan.has(anahtar(x)) && varOlan.add(anahtar(x)));
+    const notlar = [denemeler.length > gelecek.length && `${denemeler.length - gelecek.length} denemenin günü geçmiş, eklenmeyecek.`,
+      gelecek.length > okunan.length && `${gelecek.length - okunan.length} deneme zaten var ya da listede iki kez yazılmış.`].filter(Boolean);
+    document.getElementById('topluSonuc').innerHTML = `
+      ${notlar.map((x) => `<p class="soluk kucuk">${x}</p>`).join('')}
+      ${okunamayan.length ? `<p class="hata kucuk">Bu satırlar okunamadı; tarihi ve TYT ya da AYT yazdığını kontrol et:</p>
+        <ul class="kucuk">${okunamayan.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${okunan.length ? `<p><b>${okunan.length} deneme bulundu.</b> Tarihlere göz at, doğruysa ekle.</p>
+        <ul class="kucuk">${okunan.map((x) => `<li><b>${tarihYaz(x.tarih)}</b> · ${esc(sinavAdi(x.tur))} · ${esc(x.ad)}</li>`).join('')}</ul>
+        <button type="button" class="buton birincil genis" data-hepsini-ekle>${okunan.length} denemeyi ekle</button>`
+        : notlar.length || okunamayan.length ? '' : '<p class="hata kucuk">Listede deneme bulunamadı. Her satırda 25.12.2026 gibi bir tarih ve deneme adı olmalı.</p>'}`;
+  };
+  toplu.querySelector('select').addEventListener('change', () => { if (document.getElementById('topluSonuc').innerHTML) listeOku(); });
+  // Yazı değişince eski önizleme eklenmesin
+  toplu.querySelector('textarea').addEventListener('input', () => { okunan = []; document.getElementById('topluSonuc').innerHTML = ''; });
+  toplu.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-oku]')) return listeOku();
+    const dugme = e.target.closest('[data-hepsini-ekle]');
+    if (!dugme || dugme.disabled) return;
+    dugme.disabled = true;
+    try {
+      await db.takvimeEkle(...okunan);
+    } catch (err) {
+      dugme.disabled = false;
+      dugme.insertAdjacentHTML('beforebegin', `<p class="hata kucuk">Kaydedilemedi: ${esc(err.message)}</p>`);
+      return;
+    }
+    await takvimSayfasi(form.elements.tur.value);
+    bugunRozeti();
   });
   ana.querySelectorAll('[data-takvimden-sil]').forEach((dugme) => dugme.addEventListener('click', async () => {
     dugme.disabled = true;
@@ -2002,10 +2053,14 @@ async function soruAlanlariniKaydet(soru, alanlar) {
 }
 
 // ---- Seçim ekranı (AI'lı kullanım): ayrılan sorulardan yapamadıklarını seç ----
-// sayfalar: [{ adaylar: [{foto, numara, isaret, okuma}], tum, bolundu }]. Sonuç: [{ aday, secim: 'yanlis'|'bos' }]
+// sayfalar: [{ adaylar: [{foto, numara, isaret, okuma}], bolundu }]. Sonuç: [{ aday, secim: 'yanlis'|'bos' }], vazgeçilirse null.
+// Yanlış bölünen sayfa "kendim keseyim" ile ayrılır (bolundu: false); o sayfa sonra soruKesme'ye gider
 const SECIMLER = [['yanlis', 'Yanlış'], ['bos', 'Boş']];
 
-function soruSecimi(sayfalar, uyarilar) {
+// sirada: bundan sonra kesilecek başka sayfa da var
+function soruSecimi(sayfalar, uyarilar, sirada = false) {
+  const hepsi = sayfalar.map((s) => s.adaylar);
+  const birakilan = new Map(); // "kendim keseyim" denen sayfanın seçimleri; geri alınca döner
   return new Promise((coz) => {
     const pencere = document.createElement('dialog');
     pencere.className = 'secim-ekrani';
@@ -2022,7 +2077,7 @@ function soruSecimi(sayfalar, uyarilar) {
     function ciz() {
       urller.splice(0).forEach((u) => URL.revokeObjectURL(u));
       const url = (b) => { const u = URL.createObjectURL(b); urller.push(u); return u; };
-      const toplam = sayfalar.reduce((t, s) => t + s.adaylar.length, 0);
+      const kesilecek = sirada || sayfalar.some((s) => !s.bolundu);
       pencere.innerHTML = `
         <div class="secim-ic">
           <div class="secim-ust">
@@ -2034,11 +2089,10 @@ function soruSecimi(sayfalar, uyarilar) {
           </div>
           ${sayfalar.map((s, si) => `
             <section class="secim-sayfa">
-              ${sayfalar.length > 1 || s.bolundu ? `
               <div class="secim-sayfa-ust">
-                <span class="soluk kucuk">${sayfalar.length > 1 ? `Fotoğraf ${si + 1} · ` : ''}${s.bolundu ? `${s.adaylar.length} soru bulundu` : 'Bölünmedi'}</span>
-                ${s.bolundu ? `<button type="button" class="baglanti-dugme kucuk" data-bolme="${si}">Yanlış bölündü, tek soru ekle</button>` : ''}
-              </div>` : ''}
+                <span class="soluk kucuk">${sayfalar.length > 1 ? `Fotoğraf ${si + 1} · ` : ''}${s.bolundu ? `${s.adaylar.length} soru bulundu` : 'Bunu birazdan kendin keseceksin'}</span>
+                <button type="button" class="baglanti-dugme kucuk" data-bolme="${si}">${s.bolundu ? 'Yanlış ayrıldı, kendim keseyim' : 'Geri al'}</button>
+              </div>
               <div class="secim-izgara">
                 ${s.adaylar.map((a, ai) => {
                   const anahtar = `${si}-${ai}`;
@@ -2059,11 +2113,10 @@ function soruSecimi(sayfalar, uyarilar) {
                 }).join('')}
               </div>
             </section>`).join('')}
-          ${toplam === 0 ? '<p class="bos">Fotoğrafta soru bulunamadı.</p>' : ''}
         </div>
         <div class="secim-alt">
           <button type="button" class="buton" data-vazgec>Vazgeç</button>
-          <button type="button" class="buton birincil" data-ekle ${secim.size ? '' : 'disabled'}>${secim.size ? `${secim.size} soruyu ekle` : 'Soru seç'}</button>
+          <button type="button" class="buton birincil" data-ekle ${secim.size || kesilecek ? '' : 'disabled'}>${kesilecek ? 'Kesmeye geç' : secim.size ? `${secim.size} soruyu ekle` : 'Soru seç'}</button>
         </div>`;
     }
 
@@ -2083,12 +2136,16 @@ function soruSecimi(sayfalar, uyarilar) {
         secim.set(d.dataset.durumSec, d.dataset.deger);
       } else if (d.dataset.bolme !== undefined) {
         const si = Number(d.dataset.bolme);
-        sayfalar[si].adaylar = [sayfalar[si].tum];
-        sayfalar[si].bolundu = false;
-        [...secim.keys()].filter((k) => k.startsWith(`${si}-`)).forEach((k) => secim.delete(k));
-        secim.set(`${si}-0`, 'yanlis');
+        const s = sayfalar[si];
+        s.bolundu = !s.bolundu;
+        s.adaylar = s.bolundu ? hepsi[si] : [];
+        if (s.bolundu) birakilan.get(si).forEach(([k, v]) => secim.set(k, v));
+        else {
+          birakilan.set(si, [...secim].filter(([k]) => k.startsWith(`${si}-`)));
+          birakilan.get(si).forEach(([k]) => secim.delete(k));
+        }
       } else if (d.hasAttribute('data-vazgec')) {
-        return bitir([]);
+        return bitir(null);
       } else if (d.hasAttribute('data-ekle')) {
         const sonuc = [];
         sayfalar.forEach((s, si) => s.adaylar.forEach((a, ai) => {
@@ -2101,7 +2158,7 @@ function soruSecimi(sayfalar, uyarilar) {
       ciz();
       pencere.querySelector('.secim-ic').scrollTop = kaydirma;
     });
-    pencere.addEventListener('cancel', (e) => { e.preventDefault(); bitir([]); });
+    pencere.addEventListener('cancel', (e) => { e.preventDefault(); bitir(null); });
 
     ciz();
     document.body.append(pencere);
@@ -2109,12 +2166,13 @@ function soruSecimi(sayfalar, uyarilar) {
   });
 }
 
-// ---- Soru kesme (AI'sız kullanım): sayfa fotoğrafında sorunun üstüne parmakla kutu çizilir ----
-// sayfalar: [Blob]. Sonuç: [{ aday: { sayfa, kutu }, secim: 'yanlis'|'bos' }]; kutu: [üst, sol, alt, sağ], 0–1000
+// ---- Soru kesme (AI'sız kullanım ve AI'ın ayıramadığı sayfalar): sayfa fotoğrafında sorunun üstüne parmakla kutu çizilir ----
+// sayfalar: [Blob], not: neden burada olduğu (AI ayıramadıysa). Sonuç: [{ aday: { sayfa, kutu }, secim: 'yanlis'|'bos' }]; kutu: [üst, sol, alt, sağ], 0–1000
 const KOSE_ALANI = 30;     // köşeyi tutmak için parmağın en çok bu kadar uzağı (piksel)
 const EN_KUCUK_KUTU = 24;  // bundan ince kutu yanlışlıkla çizilmiştir (piksel)
 
-function soruKesme(sayfalar) {
+// secilen: önceki ekranda seçilmiş soru sayısı; buradan vazgeçilse de eklenirler
+function soruKesme(sayfalar, not = '', secilen = 0) {
   return new Promise((coz) => {
     const bitenler = []; // önceki fotoğraflardan kesilenler
     let no = 0;
@@ -2124,12 +2182,14 @@ function soruKesme(sayfalar) {
     let mesgul = true;   // fotoğraf açılıyor
     let kilit = 0;       // düğmeler değişince kısa süre basılmaz: çift dokunuş yerine gelen düğmeye gitmesin
     let adres = '';
+    let donus = 0;       // bu fotoğraf kaç çeyrek çevrildi; hep aslından çevrilir ki yazı bozulmasın
+    let asil = null;
 
     const pencere = document.createElement('dialog');
     pencere.className = 'secim-ekrani kes-ekrani';
     pencere.setAttribute('aria-label', 'Yapamadığın soruları işaretle');
     pencere.innerHTML = `
-      <div class="kes-ust"><button type="button" class="baglanti-dugme" data-vazgec>Vazgeç</button><span class="kucuk soluk" data-no></span></div>
+      <div class="kes-ust"><button type="button" class="baglanti-dugme" data-vazgec>Vazgeç</button><span class="kucuk soluk" data-no></span><button type="button" class="baglanti-dugme" data-dondur>Döndür</button></div>
       <div class="kes-alan"><div class="kes-sayfa"><img alt="Sayfa fotoğrafı" draggable="false"><div data-kutular></div></div></div>
       <p class="kes-ipucu kucuk" role="status"></p>
       <div class="secim-alt"></div>`;
@@ -2155,7 +2215,7 @@ function soruKesme(sayfalar) {
       bul('[data-no]').textContent = sayfalar.length > 1 ? `Fotoğraf ${no + 1} / ${sayfalar.length}` : '';
       bul('.kes-ipucu').textContent = secili ? 'Yanlış mıydı, boş mu? Kutuyu köşelerinden düzeltebilirsin.'
         : kutular.length ? 'Sıradaki soruya kutu çiz. Değiştirmek için kutuya dokun.'
-        : 'Yapamadığın sorunun üstüne parmağınla kutu çiz.';
+        : `${not && !bitenler.length ? `${not} ` : ''}Yapamadığın sorunun üstüne parmağınla kutu çiz.`;
       bul('.secim-alt').innerHTML = secili
         ? `${SECIMLER.map(([k, ad]) =>
           `<button type="button" class="buton" data-deger="${k}" aria-pressed="${secili.secim === k}">${ad}</button>`).join('')}
@@ -2166,9 +2226,31 @@ function soruKesme(sayfalar) {
     }
 
     async function sayfaAc() {
-      mesgul = true;
       kutular = [];
       secili = null;
+      donus = 0;
+      asil = sayfalar[no];
+      await sayfaGoster();
+    }
+    // Fotoğraf yan çekildiyse; çizilmiş kutular da birlikte döner
+    async function sayfaDondur() {
+      if (cizim) return;
+      mesgul = true;
+      try {
+        const yeni = await dondur(asil, (donus + 1) % 4);
+        if (!pencere.open) return;
+        donus = (donus + 1) % 4;
+        sayfalar[no] = yeni;
+        kutular.forEach((k) => { const [ust, sol, alt, sag] = k.kutu; k.kutu = [sol, 1000 - alt, sag, 1000 - ust]; });
+        await sayfaGoster();
+      } catch (e) {
+        console.error(e);
+        bul('.kes-ipucu').textContent = 'Fotoğraf döndürülemedi.';
+      }
+      mesgul = false;
+    }
+    async function sayfaGoster() {
+      mesgul = true;
       URL.revokeObjectURL(adres);
       img.src = adres = URL.createObjectURL(sayfalar[no]);
       ciz();
@@ -2188,7 +2270,8 @@ function soruKesme(sayfalar) {
     }
     // Geri hareketi yanlışlıkla da yapılabilir (kutu ekranın kenarından çizilirken); fotoğraf saklanmadığı için hep sorulur
     function vazgec(geri) {
-      if ((!geri && !kutular.length && !bitenler.length) || confirm('İşaretlediklerin eklenmeden çıkılsın mı?')) kapat([]);
+      if ((!geri && !kutular.length && !bitenler.length) || confirm(secilen
+        ? `Burada çizdiklerin eklenmeden çıkılsın mı? Önceki ekranda seçtiğin ${secilen} soru yine eklenecek.` : 'İşaretlediklerin eklenmeden çıkılsın mı?')) kapat([]);
     }
 
     // Parmağın sayfadaki yeri (0–1000, sayfanın dışına taşmaz) ve bir pikselin o ölçekteki karşılığı
@@ -2264,6 +2347,8 @@ function soruKesme(sayfalar) {
         kutular = [secili];
       } else if (d.hasAttribute('data-ileri')) {
         return sayfaBitti();
+      } else if (d.hasAttribute('data-dondur')) {
+        return sayfaDondur();
       } else return vazgec(false);
       ciz();
     });
@@ -2423,15 +2508,16 @@ async function soruBolumu(deneme, t) {
   }
 
   // Fotoğraflar (sayfa ya da tek soru) → AI sorulara ayırır → kullanıcı yapamadıklarını seçer → eklenir.
-  // Ayırma başarısız olursa fotoğraf tek soru olarak seçime gelir. Anahtar yoksa kullanıcı soruları kendisi keser.
+  // Anahtar yoksa, ayırma başarısızsa ya da yanlışsa kullanıcı soruları kendisi keser.
   async function fotoEkle(dosyalar) {
     const resimler = [...dosyalar].filter((f) => f.type.startsWith('image/') || f.type === '');
     if (!resimler.length) return;
     const ayarlar = await ayarlariOku();
     const { tur } = deneme; // fotoğraf işlenirken seçim değişebilir
-    const sayfalar = []; // her fotoğraf: { adaylar: [...], tum: bölünmemiş hali, bolundu }
+    const sayfalar = []; // her fotoğraf: { sayfa, adaylar, bolundu: AI sorulara ayırdı mı }
     const uyarilar = new Set();
     let ayirmaKapali = false;
+    let kesmeNotu = '';
     let acilamayan = 0;
     try {
       for (let i = 0; i < resimler.length; i++) {
@@ -2442,14 +2528,9 @@ async function soruBolumu(deneme, t) {
           acilamayan++;
           continue;
         }
-        if (!ayarlar.anahtar) {
-          sayfalar.push(sayfa);
-          continue;
-        }
-        const tum = { foto: await fotoKucult(sayfa), numara: '' };
-        const kayit = { adaylar: [tum], tum, bolundu: false };
+        const kayit = { sayfa, adaylar: [], bolundu: false };
         sayfalar.push(kayit);
-        if (ayirmaKapali) continue;
+        if (!ayarlar.anahtar || ayirmaKapali) continue;
         durumGoster(`AI soruları ayırıyor${etiket}…`);
         let kutular = [];
         try {
@@ -2458,10 +2539,13 @@ async function soruBolumu(deneme, t) {
           if (ayrilan.uyari) uyarilar.add(ayrilan.uyari);
         } catch (e) {
           if (!(e instanceof AiHatasi)) console.error(e);
-          uyarilar.add(`Ayırma yapılamadı: ${e.message}`);
+          kesmeNotu = `AI ayıramadı: ${e.message}`;
           if (e instanceof AiHatasi && e.durdur) ayirmaKapali = true;
         }
-        if (!kutular.length) continue;
+        if (!kutular.length) {
+          kesmeNotu ||= 'AI bu fotoğrafta soru bulamadı.';
+          continue;
+        }
         kayit.adaylar = kutular.map((k) => ({ foto: k.foto, numara: k.numara, isaret: k.isaret, okuma: k.okuma }));
         kayit.bolundu = true;
       }
@@ -2478,8 +2562,14 @@ async function soruBolumu(deneme, t) {
       uyarilar.add(metin);
     }
 
-    const secilenler = await (ayarlar.anahtar ? soruSecimi(sayfalar, [...uyarilar]) : soruKesme(sayfalar));
-    if (!ayarlar.anahtar) durumGoster(secilenler.length ? 'Sorular ekleniyor…' : metin, secilenler.length ? 'soluk' : 'hata');
+    const ayrilanlar = sayfalar.filter((s) => s.bolundu);
+    const sirada = ayrilanlar.length < sayfalar.length;
+    if (sirada && kesmeNotu) uyarilar.add(`${kesmeNotu} Ayrılamayan fotoğrafı birazdan kendin keseceksin.`);
+    const secilenler = ayrilanlar.length ? await soruSecimi(ayrilanlar, [...uyarilar], sirada) : [];
+    if (!secilenler) return;
+    const kesilecek = sayfalar.filter((s) => !s.bolundu).map((s) => s.sayfa);
+    if (kesilecek.length) secilenler.push(...await soruKesme(kesilecek, kesmeNotu, secilenler.length));
+    if (kesilecek.length) durumGoster(secilenler.length ? 'Sorular ekleniyor…' : metin, secilenler.length ? 'soluk' : 'hata');
     if (!secilenler.length) return;
     const baslangic = Date.now();
     let eklenen = 0;
@@ -2509,7 +2599,7 @@ async function soruBolumu(deneme, t) {
         eklenen++;
       }
       if (kesilemeyen) metin = `${kesilemeyen} soru fotoğraftan kesilemedi, ${eklenen} soru eklendi. Eksik olanın sayfasını yeniden ekle. ${metin}`;
-      if (!ayarlar.anahtar) durumGoster(metin, 'hata');
+      if (kesilecek.length || metin) durumGoster(metin, 'hata');
     } catch (e) {
       console.error(e);
       durumGoster(`${eklenen ? `${eklenen} soru eklendi, kalanı kaydedilemedi` : 'Sorular kaydedilemedi'}: ${e.message}`, 'hata');
@@ -3152,7 +3242,8 @@ async function nedenlerSayfasi(id) {
     }
     const evde = e.target.closest('[data-evde]');
     if (evde) {
-      await evdeKaydet(soru, evde);
+      // Çift dokunuşta cevap silinmesin; kaldırmak soru sayfasında
+      if (String(soru.evdeCozdu) !== evde.dataset.evde) await evdeKaydet(soru, evde);
       if (!bolum.isConnected) return;
       bugunRozeti();
       return devam(bolum, soru);

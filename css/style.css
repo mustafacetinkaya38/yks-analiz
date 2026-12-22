@@ -242,7 +242,8 @@ main > :is(.vitrin, .bugun-alan) { margin-top: -16px; }
 .duzelttin li + li { margin-top: 12px; }
 .duzelttin .simge { flex: none; color: var(--basari); margin-top: 2px; }
 .duzelttin span { display: block; }
-#geriBildirim textarea { width: 100%; field-sizing: content; overflow: auto; }
+#geriBildirim textarea, #topluEkle textarea { width: 100%; field-sizing: content; overflow: auto; }
+#topluEkle textarea { max-height: 40vh; }
 #geriBildirim.gonderildi { display: grid; place-content: center; justify-items: center; }
 #geriBildirim.gonderildi > :not([role=status], .kisayol) { display: none; }
 .gonderildi [role=status] { display: grid; justify-items: center; gap: 12px; margin: 0; font-size: 17px; color: var(--yazi); }
@@ -600,7 +601,11 @@ details ul { margin: 6px 0; padding-left: 20px; }
 /* ---------- Soru kesme ---------- */
 .kes-ekrani { overflow: hidden; }
 .kes-ust { display: flex; justify-content: space-between; align-items: center; padding: calc(env(safe-area-inset-top) + 4px) 16px 4px; }
+.kes-ust > * { flex: 1; }
 .kes-ust .baglanti-dugme { min-height: 44px; }
+.kes-ust [data-vazgec] { text-align: left; }
+.kes-ust [data-no] { text-align: center; }
+.kes-ust [data-dondur] { text-align: right; }
 .kes-alan {
   flex: 1; min-height: 0; margin: 0 24px; container-type: size; display: grid; place-items: center; touch-action: none;
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;

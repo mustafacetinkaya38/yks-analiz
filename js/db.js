@@ -166,7 +166,7 @@ export async function denemeTakvimi() {
   return (await ayarGetir('denemeTakvimi')) ?? [];
 }
 
-export const takvimeEkle = ({ tarih, tur, ad }) => ayarDegistir('denemeTakvimi', (l = []) => [...l, { id: yeniId(), tarih, tur, ad }]);
+export const takvimeEkle = (...yeni) => ayarDegistir('denemeTakvimi', (l = []) => [...l, ...yeni.map(({ tarih, tur, ad }) => ({ id: yeniId(), tarih, tur, ad }))]);
 export const takvimdenSil = (id) => ayarDegistir('denemeTakvimi', (l = []) => l.filter((x) => x.id !== id));
 
 // v1.41'de "İşlem hatası", v1.51'de "Bir detayı kaçırdım" kaldırıldı; ikisi de "Dikkat" ile birleşti. Eski kayıtlar çevrilir.

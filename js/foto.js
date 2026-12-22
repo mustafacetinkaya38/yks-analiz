@@ -70,6 +70,21 @@ export async function sayfaHazirla(dosya) {
   return blob;
 }
 
+// Yan çekilmiş sayfayı saat yönünde çevirir. ceyrek: kaç kez 90 derece
+export async function dondur(sayfa, ceyrek) {
+  const resim = await resmiAc(sayfa);
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = ceyrek % 2 ? [resim.height, resim.width] : [resim.width, resim.height];
+  const ctx = canvas.getContext('2d');
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate(ceyrek * Math.PI / 2);
+  ctx.drawImage(resim, -resim.width / 2, -resim.height / 2);
+  resim.close?.();
+  const blob = await new Promise((coz) => canvas.toBlob(coz, 'image/jpeg', 0.92));
+  if (!blob) throw new Error('Fotoğraf döndürülemedi');
+  return blob;
+}
+
 // kutu: [üst, sol, alt, sağ], 0–1000 arası (Gemini'nin verdiği biçim). pay: kenarlara eklenen boşluk (oran).
 // Kırpılan soru en fazla 1600 piksel olur.
 const KIRP_PAYI = 0.015;
