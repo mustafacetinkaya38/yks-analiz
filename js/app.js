@@ -1,6 +1,7 @@
 import { SINAVLAR, SOSYAL, HATA_TURLERI, bolumBul, grafikBolumleri, hataTuruAdi, netHesapla, sayiYaz, sosyaliTopla, toplamlar } from './sinavlar.js';
 import * as db from './db.js';
 import * as bulut from './bulut.js';
+import * as hesap from './hesap.js';
 import { fotoKucult, kirp, sayfaHazirla } from './foto.js';
 import { dersler, dersBul, konununDersi } from './konular.js';
 import { AiHatasi, VARSAYILAN_MODEL, ISARET_VARSAYILAN, ILGILI_SINIRI, ilgiliKonulariDuzelt, soruyuAnalizEt, sayfayiAyir, modelleriGetir } from './ai.js';
@@ -11,7 +12,7 @@ import { mesajGonder, say } from './sayac.js';
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.65';
+const SURUM = '1.66';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -236,7 +237,7 @@ const TANITIM = 'tanitimGoruldu'; // localStorage: ilk açılış ekranı bir ke
 
 // Hiç verisi olmayan cihazda uygulama tanıtımla açılır
 async function ilkAcilisMi() {
-  if (localStorage.getItem(TANITIM) || taslakOku() || (await db.ayarGetir('bulut'))) return false;
+  if (localStorage.getItem(TANITIM) || taslakOku() || (await db.ayarGetir('bulut')) || (await hesap.durum())) return false;
   return !(await db.hepsi('denemeler')).length && !(await db.hepsi('sorular')).length;
 }
 
@@ -327,7 +328,8 @@ function hosgeldinSayfasi() {
     ${kurulumAlani()}
     <button class="buton ${kurulumGerek() ? '' : 'birincil'} genis" type="button" data-basla="#/yeni">${kurulumGerek() ? 'Eklemeden ilk denemeni gir' : 'İlk denemeni gir'}</button>
     <p class="hosgeldin-gec"><button class="baglanti-dugme" type="button" data-basla="#/">Önce uygulamaya bak</button></p>
-    <p class="soluk kucuk hosgeldin-gec">Üyelik yok. Denemelerin ve fotoğrafların bu cihazda durur. <a href="#/gizlilik/tanitim">Gizlilik</a></p>`;
+    ${hesap.GOOGLE_KIMLIK && hesap.HERKESE_ACIK ? '<p class="hosgeldin-gec"><button class="baglanti-dugme" type="button" data-basla="#/ayarlar">Hesabım var, giriş yap</button></p>' : ''}
+    <p class="soluk kucuk hosgeldin-gec">Üyelik gerekmez. Denemelerin ve fotoğrafların bu cihazda durur. <a href="#/gizlilik/tanitim">Gizlilik</a></p>`;
   kurulumCiz();
   ana.querySelectorAll('[data-basla]').forEach((d) => d.addEventListener('click', () => {
     localStorage.setItem(TANITIM, '1');
@@ -384,12 +386,18 @@ async function anaSayfa() {
   const sonYedek = await db.ayarGetir('sonYedek');
   // Otomatik kayıt çalışıyorsa gerek yok; kullanıcının düzeltmesi gereken bir sorun varsa o yazılır
   const b = await db.ayarGetir('bulut');
-  const bulutTamam = b?.son && (!b.hata || gunFarki(b.son) < YEDEK_HATIRLATMA_GUN);
+  const h = await hesap.durum();
+  const calisiyor = (x) => x?.son && (!x.hata || gunFarki(x.son) < YEDEK_HATIRLATMA_GUN);
+  const bulutTamam = calisiyor(b) || (h?.oturum && calisiyor(h));
   let hatirlatma = '';
   if (b?.cakisma || b?.hata?.kalici) {
     hatirlatma = `<a class="kart yedek-hatirlatma" href="#/ayarlar">
       <b>Otomatik kayıt durdu.</b>
       ${b.cakisma ? 'Bulutta başka bir cihazın verisi var.' : esc(b.hata.mesaj)} Ayarlar'dan düzelt.</a>`;
+  } else if ((h?.oturum && h.soru) || h?.hata?.kalici) {
+    hatirlatma = `<a class="kart yedek-hatirlatma" href="#/ayarlar">
+      <b>Hesabına kayıt durdu.</b>
+      ${h.soru ? 'Bu cihazdaki denemelerin ne olacağını seçmen gerekiyor.' : esc(h.hata.mesaj)} Ayarlar'dan bak.</a>`;
   } else if (!bulutTamam && denemeler.length >= 3 && (!sonYedek || gunFarki(sonYedek) >= YEDEK_HATIRLATMA_GUN)) {
     hatirlatma = `<a class="kart yedek-hatirlatma" href="#/ayarlar">
       <b>${sonYedek ? `Son yedeğin ${gunFarki(sonYedek)} gün önce.` : 'Henüz yedek almadın.'}</b>
@@ -3747,7 +3755,8 @@ async function sonYedegiYaz() {
   const yer = document.getElementById('sonYedek');
   if (!yer) return;
   const son = await db.ayarGetir('sonYedek');
-  const bulutVar = !!(await db.ayarGetir('bulut'))?.son; // otomatik kayıt açıksa uyarı rengi gerekmez
+  const h = await hesap.durum();
+  const bulutVar = !!(await db.ayarGetir('bulut'))?.son || !!(h?.oturum && h.son); // otomatik kayıt açıksa uyarı rengi gerekmez
   if (!son) {
     yer.textContent = 'Bu cihazda henüz yedek alınmadı.';
     yer.className = 'kucuk ' + (bulutVar ? 'soluk' : 'uyari');
@@ -3762,18 +3771,20 @@ async function sonYedegiYaz() {
 const GITHUB_DEPO = `https://github.com/new?name=${bulut.DEPO}&visibility=private`;
 const GITHUB_ANAHTAR = `https://github.com/settings/personal-access-tokens/new?name=${bulut.DEPO}&expires_in=366&contents=write`;
 
-async function bulutCiz() {
-  const b = await bulut.durum();
-  const kutu = document.getElementById('bulutKutu');
-  if (!kutu) return;
-  const tarihSaat = (iso) => new Date(iso).toLocaleString('tr-TR',
-    { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+const tarihSaat = (iso) => new Date(iso).toLocaleString('tr-TR',
+  { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
-  // Butona basınca: kilitle, çalıştır, hata olursa yaz
-  const bagla = (id, is) => document.getElementById(id)?.addEventListener('click', async () => {
+// Kutudaki butona basınca: kilitle, çalıştır, hata olursa yaz
+function kutuBagla(kutu, mesajId) {
+  return (id, is) => document.getElementById(id)?.addEventListener('click', async () => {
     const dugmeler = kutu.querySelectorAll('button');
-    const mesaj = document.getElementById('bulutMesaj');
-    const yaz = (metin, tur) => { mesaj.textContent = metin; mesaj.className = 'kucuk ' + tur; mesaj.hidden = false; };
+    const yaz = (metin, tur) => {
+      const mesaj = document.getElementById(mesajId); // kutu bu arada yeniden çizilmiş olabilir
+      if (!mesaj) return;
+      mesaj.textContent = metin;
+      mesaj.className = 'kucuk ' + tur;
+      mesaj.hidden = false;
+    };
     dugmeler.forEach((d) => (d.disabled = true));
     try {
       await is(yaz);
@@ -3783,6 +3794,13 @@ async function bulutCiz() {
       dugmeler.forEach((d) => (d.disabled = false));
     }
   });
+}
+
+async function bulutCiz() {
+  const b = await bulut.durum();
+  const kutu = document.getElementById('bulutKutu');
+  if (!kutu) return;
+  const bagla = kutuBagla(kutu, 'bulutMesaj');
 
   if (!b) {
     // Anahtar yazılırken yeniden çizilip silinmesin
@@ -3829,7 +3847,8 @@ async function bulutCiz() {
     bagla('bulutGetir', async (yaz) => {
       if (!confirm(`Bu cihazdaki denemelerin yerine buluttaki ${n} deneme gelecek. Devam edilsin mi?`)) return;
       yaz('Getiriliyor…', 'soluk');
-      await bulut.buluttanGetir((i, toplam) => yaz(`Fotoğraflar getiriliyor: ${i} / ${toplam}`, 'soluk'));
+      await hesap.kayitDegisirken(() => bulut.buluttanGetir((i, toplam) => yaz(`Fotoğraflar getiriliyor: ${i} / ${toplam}`, 'soluk')));
+      hesap.esitle();
     });
     bagla('bulutBuCihaz', async (yaz) => {
       if (!confirm(`Buluttaki ${n} denemenin yerine bu cihazdakiler yazılacak. Devam edilsin mi?`)) return;
@@ -3859,6 +3878,87 @@ async function bulutCiz() {
 }
 window.addEventListener('bulut', bulutCiz);
 
+// Hesap kutusu: girilmemişse giriş düğmesi, girilmişse durum
+async function hesapCiz() {
+  const h = await hesap.durum();
+  const kutu = document.getElementById('hesapKutu');
+  if (!kutu) return;
+  const bagla = kutuBagla(kutu, 'hesapMesaj');
+  const mesaj = (metin, tur) => `<p class="kucuk ${tur}" style="margin-left:0" id="hesapMesaj" role="status"${metin ? '' : ' hidden'}>${esc(metin)}</p>`;
+
+  if (!h?.oturum) {
+    kutu.innerHTML = `
+      <h3>Hesap</h3>
+      <p>Giriş yaparsan denemelerin kendiliğinden yedeklenir. Telefonun değişince giriş yapman yeter.</p>
+      ${icTarayici ? `<p class="kucuk uyari">Google girişi bu uygulamanın içinde çalışmaz. Önce ${iosMu ? "Safari'de" : "Chrome'da"} aç.</p>`
+        : `<button class="buton birincil genis" type="button" id="hesapGir"${hesap.suren ? ' disabled' : ''}>Google ile giriş yap</button>`}
+      ${mesaj(hesap.suren || hesap.girisHatasi || h?.hata?.mesaj || '', hesap.suren ? 'soluk' : 'hata')}
+      ${h?.hata ? '<button class="baglanti-dugme" type="button" id="hesapsiz">Hesapsız devam et</button>' : ''}
+      <p class="soluk kucuk">İsteğe bağlı. Adını ve e-postanı almayız. <a href="#/gizlilik">Neler kaydedilir?</a></p>`;
+    bagla('hesapGir', () => hesap.girisBaslat());
+    bagla('hesapsiz', () => hesap.uyariyiKapat());
+    return;
+  }
+
+  if (h.soru) {
+    const { hesapta } = h.soru;
+    const buradaki = async () => `${(await db.hepsi('denemeler')).length} deneme ve ${(await db.hepsi('sorular')).length} soru`;
+    const burada = await buradaki();
+    kutu.innerHTML = `
+      <h3>Bu cihazdaki denemeler ne olsun?</h3>
+      <p>Bu cihazda ${burada}, hesabında ${hesapta} deneme var.${h.yabanci ? ' Bu cihaz daha önce başka bir hesaba bağlıydı.' : ''}</p>
+      <div class="satir">
+        <button class="buton birincil" type="button" id="hesapBirlestir">İkisini birleştir</button>
+        <button class="buton" type="button" id="hesapGetir">Yalnızca hesabımdakiler kalsın</button>
+        <button class="buton" type="button" id="hesapCik">Çıkış yap</button>
+      </div>
+      ${mesaj('', '')}
+      <p class="soluk kucuk">Denemeler senin değilse, örneğin telefonu kardeşin de kullandıysa, birleştirme.</p>`;
+    bagla('hesapBirlestir', () => hesap.sec('birlestir'));
+    bagla('hesapGetir', async () => {
+      if (!confirm(`Bu cihazdaki ${await buradaki()} silinecek, yerine hesabındaki ${hesapta} deneme gelecek. Devam edilsin mi?`)) return;
+      await hesap.sec('hesaptaki');
+    });
+  } else {
+    const [metin, tur] = hesap.suren ? [hesap.suren, 'soluk']
+      : h.hata ? [h.hata.mesaj, 'hata']
+      : h.son ? ['Denemelerin hesabında kayıtlı.', 'basari'] : ['Giriş yapıldı.', 'soluk'];
+    kutu.innerHTML = `
+      <h3>Hesap</h3>
+      ${mesaj(metin, tur)}
+      ${h.son ? `<p class="soluk kucuk">Son kayıt: ${tarihSaat(h.son)}</p>` : ''}
+      ${h.yerYok ? '<p class="kucuk uyari">Fotoğraflara ayrılan yer doldu. Denemelerin kaydediliyor, yeni fotoğraflar yalnızca bu cihazda duruyor.</p>' : ''}
+      <div class="satir">
+        <button class="buton" type="button" id="hesapGonder"${hesap.suren ? ' disabled' : ''}>Şimdi kaydet</button>
+        <button class="buton" type="button" id="hesapCik">Çıkış yap</button>
+        <button class="buton tehlike" type="button" id="hesapSil">Hesabımı sil</button>
+      </div>
+      <p class="soluk kucuk">Soru fotoğrafları, Tekrar'da işin bitene kadar hesabında durur; sonra yalnızca bu cihazda kalır.
+        Bütün fotoğrafları saklamak için aşağıdan dosyaya yedek al.</p>`;
+    bagla('hesapGonder', () => hesap.esitle());
+    bagla('hesapSil', async () => {
+      if (!confirm('Hesabın ve sunucudaki kopya silinsin mi? Bu cihazdaki denemelerin durur, ama artık yedeklenmez.')) return;
+      await hesap.hesabiSil();
+    });
+  }
+  bagla('hesapCik', async () => {
+    if (!confirm('Çıkış yapılsın mı? Denemelerin bu cihazda ve hesabında durur, yeni girdiklerin hesabına gitmez.')) return;
+    await hesap.esitle(); // son girdikleri de hesabına gitsin
+    if ((await hesap.durum())?.hata && !confirm('Son değişiklikler hesabına gönderilemedi, yalnızca bu cihazda duruyor. Yine de çıkılsın mı?')) return;
+    await hesap.cikis();
+  });
+}
+window.addEventListener('hesap', hesapCiz);
+
+// Öteki cihazda yazılanlar yalnızca bu sayfalar açıkken ve bir şey yazılmıyorken alınır
+const LISTE_SAYFALARI = ['', 'bugun', 'gecmis', 'ayarlar'];
+const acikSayfa = () => location.hash.replace(/^#\/?/, '').split('/')[0];
+const bosta = () => LISTE_SAYFALARI.includes(acikSayfa()) && !document.querySelector('.gorev-sonuc, .siralama-mini')
+  && !document.activeElement?.matches('input, textarea, select');
+window.addEventListener('hesap-veri', () => {
+  if (acikSayfa() !== 'ayarlar' && bosta()) yonlendir();
+});
+
 // Tema seçimi bu cihazda kalır (index.html'deki temaUygula okur)
 function temaSecimi() {
   const dugmeler = [...document.querySelectorAll('[data-tema-sec]')];
@@ -3878,10 +3978,21 @@ function temaSecimi() {
 
 // ---- Gizlilik ----
 // Uygulamanın gerçekte yaptığını yazar; dışarıya veri gönderen bir özellik eklenirse burası da değişmeli.
+const hesapGorunur = async () => !!(await hesap.durum()) || (!!hesap.GOOGLE_KIMLIK
+  && (hesap.HERKESE_ACIK || localStorage.getItem(AI_AYARI) === '1' || !!(await db.ayarGetir('geminiAnahtar'))));
+
 async function gizlilikSayfasi(nereden) {
   // Yeni kullanıcı AI'ı ve otomatik kaydı görmez, burada da yazmaz. Bağlantısı kesilmiş depoda kopya durabileceği için
   // yalnızca şu an açık olana bakılmaz
   const gelismis = !!(await db.ayarGetir('geminiAnahtar')) || !!(await db.ayarGetir('bulut')) || localStorage.getItem(AI_AYARI) === '1';
+  const hesapVar = await hesapGorunur();
+  const hesapYazisi = !hesapVar ? '' : `
+      <h3>Giriş yaparsan</h3>
+      <p>Giriş isteğe bağlı, uygulama hesapsız da aynı çalışır. Google'dan yalnızca hesabının numarasını alırız; adını, e-postanı ve şifreni almayız.</p>
+      <p>Girince denemelerin, netlerin, eklediğin soruların konuları ve nedenleri, bitirdiğin işler, konu tekrarların ve deneme takvimin Cloudflare'daki
+        sunucumuza kopyalanır. Tekrar'da işi bitmemiş ya da nedenini seçmediğin soruların fotoğrafları da kopyalanır; işi bitince sunucudan silinir.</p>
+      <p>Bu kopyayı kimseyle paylaşmayız, reklam için kullanmayız. Sunucuyu biz yönettiğimiz için kopyaya erişebiliriz.</p>
+      <p>Ayarlar'daki <b>Hesabımı sil</b> düğmesi sunucudaki her şeyi siler. Cloudflare'ın kendi yedeğinde birkaç gün daha kalabilir. Çıkış yapmak kopyayı silmez.</p>`;
   const ek = !gelismis ? '' : `
       <h3>Açtıysan: AI analizi</h3>
       <p>Pro halinde çektiğin soru ve sayfa fotoğrafları, sınavın türü ve sorunun yanlış mı boş mu olduğu Google'ın Gemini servisine
@@ -3891,11 +4002,11 @@ async function gizlilikSayfasi(nereden) {
         oradaki kopyayı silmez; onun için depoyu GitHub'dan da sil.</p>`;
   ustCubuk('Gizlilik', nereden === 'tanitim' ? '#/hosgeldin' : '#/ayarlar');
   ana.innerHTML = `<section class="kutu gizlilik">
-      <p><b>Kısaca: üyelik yok. Denemelerin, netlerin ve fotoğrafların bu cihazda durur, bize gelmez.${gelismis ? ' Sonradan açılan iki özellik aşağıda ayrıca yazıyor.' : ''}</b></p>
+      <p><b>Kısaca: ${hesapVar ? 'Denemelerin, netlerin ve fotoğrafların bu cihazda durur. Giriş yapmadıkça bize gelmez.' : 'üyelik yok. Denemelerin, netlerin ve fotoğrafların bu cihazda durur, bize gelmez.'}${gelismis ? ' Sonradan açılan iki özellik aşağıda ayrıca yazıyor.' : ''}</b></p>
       <h3>Neler kaydedilir?</h3>
       <p>Girdiğin denemeler, eklediğin soru fotoğrafları, seçtiğin konular ve ayarların. Hepsi bu cihazdaki tarayıcının içinde saklanır.</p>
       <h3>Kim görebilir?</h3>
-      <p>Denemelerini, netlerini, konularını ve fotoğraflarını biz göremeyiz. Reklam ve seni izleyen bir araç yok. Bu cihazı kullanan başka biri uygulamayı açarsa kayıtlarını görebilir.</p>
+      <p>${hesapVar ? 'Giriş yapmadıysan denemelerini' : 'Denemelerini'}, netlerini, konularını ve fotoğraflarını biz göremeyiz. Reklam ve seni izleyen bir araç yok. Bu cihazı kullanan başka biri uygulamayı açarsa kayıtlarını görebilir.</p>
       <h3>Cihazından ne çıkar?</h3>
       <p>Netlerini, optik kartını ya da yedek dosyanı paylaşırsan o çıkar.</p>
       <p>Kaç kişinin kullandığını bilmek için uygulama bize şunları sayı olarak bildirir: ilk kez açıldı, bu ay açıldı, ilk deneme girildi,
@@ -3906,7 +4017,7 @@ async function gizlilikSayfasi(nereden) {
         (<a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">gizlilik metni</a>); biz onu kaydetmeyiz.</p>
       <p>Site GitHub'da duruyor. Uygulama açılırken IP adresin gibi bağlantı bilgileri, her sitede olduğu gibi, barındıran şirkete
         (<a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub'ın gizlilik metni</a>) ulaşır.</p>
-      ${ek}
+      ${hesapYazisi}${ek}
       <h3>Nasıl silerim?</h3>
       <p>Bir denemeyi Düzenle ekranının altından silersin. Hepsini silmek için tarayıcının ayarlarından bu sitenin verilerini sil.
         iPhone'da ana ekrana eklediysen oradaki uygulamayı da sil. Yedeğin yoksa geri gelmez.</p>
@@ -3927,6 +4038,7 @@ async function ayarlarSayfasi() {
   const aiAyari = !!anahtar || localStorage.getItem(AI_AYARI) === '1';
   // GitHub'a otomatik kayıt yeni kullanıcıya görünmez; kurmuş olan ya da sürüm yazısına 7 kez dokunan görür
   const bulutGoster = aiAyari || !!(await db.ayarGetir('bulut'));
+  const hesapGoster = await hesapGorunur();
   const deneme = !aiAyari ? '' : `
     <section class="kutu">
       <h3 id="halBaslik">Hangi hali denensin?</h3>
@@ -3976,8 +4088,8 @@ async function ayarlarSayfasi() {
     <section class="kutu">
       <h3>Dosyaya yedek</h3>
       <p class="soluk kucuk">
-        ${bulutGoster ? 'Otomatik kayıt kapalıysa verilerin' : 'Verilerin'} yalnızca bu cihazda, bu tarayıcıda durur; tarayıcı verisini
-        silersen ya da telefon değiştirirsen kaybolur. ${bulutGoster ? 'O zaman ara' : 'Ara'} sıra yedek al.
+        ${hesapGoster ? 'Giriş yapmadıysan verilerin' : bulutGoster ? 'Otomatik kayıt kapalıysa verilerin' : 'Verilerin'} yalnızca bu cihazda, bu tarayıcıda durur; tarayıcı verisini
+        silersen ya da telefon değiştirirsen kaybolur. ${bulutGoster || hesapGoster ? 'O zaman ara' : 'Ara'} sıra yedek al.
       </p>
       <div class="satir">
         <button class="buton" type="button" id="yedekAl">Yedek al</button>
@@ -3989,6 +4101,7 @@ async function ayarlarSayfasi() {
       <p class="kucuk" id="yedekMesaj" role="status" hidden></p>
     </section>
   `;
+  const hesapKutu = hesapGoster ? '<section class="kutu" id="hesapKutu"></section>' : '';
   const bulutKutu = bulutGoster ? '<section class="kutu" id="bulutKutu"></section>' : '';
   const gorunum = `
     <section class="kutu">
@@ -3999,7 +4112,7 @@ async function ayarlarSayfasi() {
       </div>
       <p class="soluk kucuk" id="temaNot"></p>
     </section>`;
-  ana.innerHTML = deneme + gorunum + kurulumAlani() + bulutKutu + yedek + geriBildirimKutusu(true) + gemini;
+  ana.innerHTML = deneme + hesapKutu + gorunum + kurulumAlani() + bulutKutu + yedek + geriBildirimKutusu(true) + gemini;
   geriBildirimBagla(denemeSayisi);
   document.getElementById('hal')?.addEventListener('click', (e) => {
     const b = e.target.closest('[data-hal]');
@@ -4011,6 +4124,7 @@ async function ayarlarSayfasi() {
   kurulumCiz();
   temaSecimi();
   sonYedegiYaz();
+  hesapCiz();
   bulutCiz();
   yedekDugmeleri();
   if (aiAyari) aiAyarlari(anahtar, model, isaretModeli);
@@ -4125,8 +4239,14 @@ function yedekDugmeleri() {
     if (!dosya) return;
     try {
       const veri = JSON.parse(await dosya.text());
-      if (!confirm(`Bu cihazdaki denemelerin yerine yedekteki ${veri.denemeler?.length ?? 0} deneme gelecek. Devam edilsin mi?`)) return;
-      await db.yedektenYukle(veri);
+      const n = veri.denemeler?.length ?? 0;
+      const girili = !!(await hesap.durum())?.oturum;
+      if (girili) await hesap.esitle(); // yerine yenisi gelmeden son değişiklikler hesaba gitsin
+      const gitmeyen = girili && (await hesap.durum())?.hata ? ' Bu cihazda olup hesabına henüz gitmeyen değişiklikler silinecek.' : '';
+      if (!confirm(girili ? `Yedekteki ${n} deneme hesabındakilerle birleşecek.${gitmeyen} Devam edilsin mi?`
+        : `Bu cihazdaki denemelerin yerine yedekteki ${n} deneme gelecek. Devam edilsin mi?`)) return;
+      await hesap.kayitDegisirken(() => db.yedektenYukle(veri));
+      hesap.esitle();
       mesaj('Yedek geri yüklendi.');
     } catch (err) {
       mesaj(err instanceof SyntaxError ? 'Dosya okunamadı.' : err.message, true);
@@ -4139,13 +4259,17 @@ function yedekDugmeleri() {
 const kullanimiSay = () => db.hepsi('denemeler').then((d) => say(bugun(), d.length)).catch(() => {});
 
 window.addEventListener('hashchange', yonlendir);
+const giris = hesap.donusuOku(); // Google'dan dönüldüyse Ayarlar açılır
 // Planı olan kullanıcı uygulamayı açınca önce bugünün işlerini görür; olmayan denemelerini
 if (!location.hash && (await planOku().catch(() => null))?.yapilacak.length) history.replaceState(null, '', '#/bugun');
 // Adres uygulamanın içinden kopyalanmış olabilir (#/bugun gibi); verisi olmayan cihazda yine tanıtım açılır
-else if (!location.hash.startsWith('#/gizlilik') && await ilkAcilisMi().catch(() => false)) history.replaceState(null, '', '#/hosgeldin');
+else if (!giris && !location.hash.startsWith('#/gizlilik') && await ilkAcilisMi().catch(() => false)) history.replaceState(null, '', '#/hosgeldin');
 await db.eskiHatalariCevir().catch(() => {});
 yonlendir();
 bulut.baslat();
+hesap.baslat(bosta);
+if (giris) hesap.girisBitir(giris);
+else hesap.esitle();
 kullanimiSay();
 
 // Tarayıcıdan verileri kalıcı saklamasını iste: yer azalınca IndexedDB kendiliğinden silinmesin.

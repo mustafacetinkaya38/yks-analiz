@@ -8,5 +8,7 @@
   // İstek kaydı tutulmaz (IP adresi hiçbir yerde birikmesin)
   "observability": { "enabled": false },
   "d1_databases": [{ "binding": "DB", "database_name": "optik-kaydi", "database_id": "990cf10d-94cf-4fd4-a09a-a32d8b55f289" }],
-  "ratelimits": [{ "name": "SINIR", "namespace_id": "3801", "simple": { "limit": 30, "period": 60 } }]
+  "ratelimits": [{ "name": "SINIR", "namespace_id": "3801", "simple": { "limit": 30, "period": 60 } },
+    // Hesap işleri: ilk kayıtta fotoğraflar art arda gider, dershanede herkes aynı IP'den çıkabilir
+    { "name": "HESAP_SINIR", "namespace_id": "3802", "simple": { "limit": 400, "period": 60 } }]
 }

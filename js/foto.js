@@ -21,11 +21,11 @@ async function resmiAc(dosya) {
   }
 }
 
-export async function fotoKucult(dosya) {
+export async function fotoKucult(dosya, uzunKenar = UZUN_KENAR, kalite = KALITE) {
   const resim = await resmiAc(dosya);
   const g = resim.width;
   const y = resim.height;
-  const oran = Math.min(1, UZUN_KENAR / Math.max(g, y));
+  const oran = Math.min(1, uzunKenar / Math.max(g, y));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(g * oran);
   canvas.height = Math.round(y * oran);
@@ -34,7 +34,7 @@ export async function fotoKucult(dosya) {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(resim, 0, 0, canvas.width, canvas.height);
   resim.close?.();
-  const blob = await new Promise((coz) => canvas.toBlob(coz, 'image/jpeg', KALITE));
+  const blob = await new Promise((coz) => canvas.toBlob(coz, 'image/jpeg', kalite));
   // Küçültmek dosyayı büyüttüyse (zaten küçük JPEG) orijinali tut.
   return blob && blob.size < dosya.size ? blob : dosya;
 }

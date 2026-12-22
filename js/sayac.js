@@ -1,6 +1,6 @@
-// Kendi küçük sunucumuzla konuşan tek yer (kodu sunucu/ klasöründe): kullanan sayacı ve geri bildirim.
+// Kendi küçük sunucumuza (kodu sunucu/ klasöründe) giden kullanan sayacı ve geri bildirim. Hesap ayrı: hesap.js.
 // Kimlik, net ya da konu gitmez. Gönderilenler değişirse app.js gizlilikSayfasi de değişmeli.
-const SUNUCU = 'https://optik-kaydi.pages.dev';
+export const SUNUCU = 'https://optik-kaydi.pages.dev';
 const SAYAC = 'sayac'; // localStorage: { ay, olaylar } bu cihazdan daha önce sayılanlar
 
 async function yolla(yol, veri) {

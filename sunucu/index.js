@@ -1,10 +1,16 @@
-// Optik Kaydı'nın küçük sunucusu (Cloudflare Worker + D1): kaç kişinin kullandığını sayar, geri bildirim yazılarını alır.
-// Kimin gönderdiği yazılmaz. IP adresi yalnızca art arda istek sınırı için o an kullanılır, saklanmaz.
+// Optik Kaydı'nın küçük sunucusu (Cloudflare Worker + D1): kaç kişinin kullandığını sayar, geri bildirim yazılarını alır,
+// giriş yapanların kaydını saklar. Sayaç ve yazılarda kimin gönderdiği yazılmaz. IP adresi yalnızca art arda istek sınırı için o an kullanılır, saklanmaz.
 // Uygulamanın gönderdikleri değişirse js/app.js gizlilikSayfasi de değişmeli.
 const SITE = 'https://mustafacetinkaya38.github.io';
 const OLAYLAR = ['acilis', 'ay', 'deneme1', 'deneme3'];
 const YAZI_SINIRI = 800; // uygulamadaki kutuyla aynı
 const GUNLUK_MESAJ = 300; // biri kutuyu doldurmaya kalkarsa veritabanı şişmesin
+
+// Hesap: kayıt düz metin olarak saklanır, içi burada okunmaz. D1'de bir satır en çok 2 MB olabilir.
+const KAYIT_SINIRI = 1900000;
+const FOTO_SINIRI = 1000000;
+const HESAP_FOTO = 400; // bir hesabın sunucudaki en çok fotoğrafı
+const DOLU = 430e6; // ücretsiz veritabanı 500 MB; fotoğraf bundan sonra alınmaz ki kayıtlar yazılabilsin
 
 const bugun = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10); // Türkiye günü
 
@@ -12,17 +18,28 @@ export default {
   async fetch(istek, env) {
     const yol = new URL(istek.url).pathname;
     const panelMi = istek.method === 'GET' && yol === '/';
-    const cevap = (status) => new Response(null, { status, headers: { 'Access-Control-Allow-Origin': SITE } });
-    if (!panelMi && (istek.method !== 'POST' || istek.headers.get('Origin') !== SITE)) return cevap(403);
-    const { success } = await env.SINIR.limit({ key: istek.headers.get('CF-Connecting-IP') ?? '' });
+    const cevap = (status, govde = null) => new Response(govde, { status, headers: { 'Access-Control-Allow-Origin': SITE, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+    if (!panelMi && istek.headers.get('Origin') !== SITE) return cevap(403);
+    if (istek.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': SITE, 'Access-Control-Allow-Headers': 'Authorization',
+        'Access-Control-Allow-Methods': 'GET, POST, DELETE', 'Access-Control-Max-Age': '7200' } });
+    }
+    const hesapIsi = HESAP_ISLERI[`${istek.method} ${yol}`];
+    if (!panelMi && !hesapIsi && istek.method !== 'POST') return cevap(403);
+    const { success } = await (hesapIsi || yol === '/giris' ? env.HESAP_SINIR : env.SINIR).limit({ key: istek.headers.get('CF-Connecting-IP') ?? '' });
     if (!success) return cevap(429);
     if (panelMi) return panel(istek, env);
+    if (hesapIsi) {
+      const oturum = await oturumBul(istek, env);
+      return oturum ? cevap(...(await hesapIsi(istek, env, oturum))) : cevap(401);
+    }
 
     if (Number(istek.headers.get('Content-Length')) > 8000) return cevap(413);
     let veri;
     try { veri = JSON.parse(await istek.text()); } catch { return cevap(400); }
     if (yol === '/say') return cevap(await say(veri, env));
     if (yol === '/mesaj') return cevap(await mesaj(veri, env));
+    if (yol === '/giris') return cevap(...(await giris(veri, env)));
     return cevap(404);
   },
 };
@@ -44,6 +61,103 @@ async function mesaj(veri, env) {
     .bind(bugun(), surum, yazi, GUNLUK_MESAJ).run();
   return meta.changes ? 204 : 429;
 }
+
+// ---- Hesap: Google ile giriş, kaydın kopyası ve Tekrar'da işi bitmemiş soruların fotoğrafları ----
+
+const onalti = (dizi) => [...dizi].map((x) => x.toString(16).padStart(2, '0')).join('');
+
+async function oturumBul(istek, env) {
+  const anahtar = /^Bearer ([0-9a-f]{64})$/.exec(istek.headers.get('Authorization') ?? '')?.[1];
+  return anahtar ? env.DB.prepare('SELECT hesap, ozet FROM oturum WHERE ozet = ?').bind(onalti(await ozet(anahtar))).first() : null;
+}
+
+// Uygulama Google'dan dönen kodu yollar; kod burada, gizli anahtarla kimliğe çevrilir. Google'dan yalnızca hesap numarası (sub) alınır.
+async function giris(veri, env) {
+  if (!env.GOOGLE_KIMLIK || !env.GOOGLE_SIR) return [503];
+  if (![veri?.kod, veri?.dogrula].every((x) => typeof x === 'string' && x && x.length < 2000)) return [400];
+  const yanit = await fetch(env.GOOGLE_ADRES ?? 'https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    body: new URLSearchParams({ grant_type: 'authorization_code', code: veri.kod, code_verifier: veri.dogrula,
+      client_id: env.GOOGLE_KIMLIK, client_secret: env.GOOGLE_SIR, redirect_uri: SITE + '/yks-analiz/' }),
+  });
+  if (!yanit.ok) return [yanit.status < 500 ? 400 : 502];
+  // Kimlik doğrudan Google'dan, şifreli bağlantıyla geldi; imzasına ayrıca bakmak gerekmez
+  let k;
+  try { k = JSON.parse(atob((await yanit.json()).id_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch { return [502]; }
+  if (!/^(https:\/\/)?accounts\.google\.com$/.test(k.iss) || k.aud !== env.GOOGLE_KIMLIK || !(k.exp * 1000 > Date.now()) || typeof k.sub !== 'string' || !k.sub) return [400];
+
+  await env.DB.prepare('INSERT INTO hesap (google, gun) VALUES (?, ?) ON CONFLICT DO NOTHING').bind(k.sub, bugun()).run();
+  const { id } = await env.DB.prepare('SELECT id FROM hesap WHERE google = ?').bind(k.sub).first();
+  const oturum = onalti(crypto.getRandomValues(new Uint8Array(32)));
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO oturum (ozet, hesap, zaman) VALUES (?, ?, ?)').bind(onalti(await ozet(oturum)), id, Date.now()),
+    // En çok 10 cihaz; en eski giriş düşer
+    env.DB.prepare('DELETE FROM oturum WHERE hesap = ?1 AND ozet NOT IN (SELECT ozet FROM oturum WHERE hesap = ?1 ORDER BY zaman DESC LIMIT 10)').bind(id),
+  ]);
+  return [200, JSON.stringify({ oturum, kim: id })];
+}
+
+const sorgu = (istek, ad) => new URL(istek.url).searchParams.get(ad) ?? '';
+const surumOku = (istek) => (/^\d{1,9}$/.test(sorgu(istek, 'surum')) ? Number(sorgu(istek, 'surum')) : null);
+const fotoIdOku = (istek) => (/^[\w-]{1,64}$/.test(sorgu(istek, 'id')) ? sorgu(istek, 'id') : null);
+
+async function govdeOku(istek, sinir) {
+  if (Number(istek.headers.get('Content-Length')) > sinir) return null;
+  const metin = await istek.text();
+  return metin.length <= sinir && new TextEncoder().encode(metin).length <= sinir ? metin : null;
+}
+
+// Yavaş bir yükleme sürerken hesap silinirse arkada sahipsiz kayıt kalmasın
+const HESAP_DURUYOR = 'WHERE EXISTS (SELECT 1 FROM hesap WHERE id = ?1)';
+
+const HESAP_ISLERI = {
+  // Cihaz elindeki sürümü söyler; aynıysa boş cevap (204)
+  'GET /kayit': async (istek, env, { hesap }) => {
+    const surum = surumOku(istek);
+    if (surum === null) return [400];
+    const k = await env.DB.prepare('SELECT surum, CASE WHEN surum = ?2 THEN NULL ELSE veri END AS veri FROM kayit WHERE hesap = ?1').bind(hesap, surum).first();
+    return (k?.surum ?? 0) === surum ? [204] : [200, `{"surum":${k?.surum ?? 0},"veri":${k?.veri ?? null}}`];
+  },
+  // Yalnızca son sürümü bilen yazar; arada başka cihaz yazdıysa 409, uygulama önce onu alıp birleştirir
+  'POST /kayit': async (istek, env, { hesap }) => {
+    const surum = surumOku(istek);
+    if (surum === null) return [400];
+    const veri = await govdeOku(istek, KAYIT_SINIRI);
+    if (veri === null) return [413];
+    if (!veri.startsWith('{')) return [400];
+    const { meta } = await (surum
+      ? env.DB.prepare('UPDATE kayit SET veri = ?2, surum = surum + 1 WHERE hesap = ?1 AND surum = ?3').bind(hesap, veri, surum)
+      : env.DB.prepare(`INSERT INTO kayit (hesap, veri, surum) SELECT ?1, ?2, 1 ${HESAP_DURUYOR} ON CONFLICT DO NOTHING`).bind(hesap, veri)).run();
+    return meta.changes ? [200, JSON.stringify({ surum: surum + 1 })] : [409];
+  },
+  'GET /foto': async (istek, env, { hesap }) => {
+    const f = await env.DB.prepare('SELECT veri FROM foto WHERE hesap = ? AND id = ?').bind(hesap, fotoIdOku(istek)).first();
+    return f ? [200, f.veri] : [404];
+  },
+  'POST /foto': async (istek, env, { hesap }) => {
+    const id = fotoIdOku(istek);
+    const veri = await govdeOku(istek, FOTO_SINIRI);
+    if (veri === null) return [413];
+    if (!id || !/^data:image\/[\w.+-]+;base64,/.test(veri.slice(0, 60))) return [400];
+    const { results, meta } = await env.DB.prepare('SELECT COUNT(*) AS n FROM foto WHERE hesap = ?').bind(hesap).run();
+    if (results[0].n >= HESAP_FOTO || meta.size_after > DOLU) return [507];
+    await env.DB.prepare(`INSERT INTO foto (hesap, id, veri) SELECT ?1, ?2, ?3 ${HESAP_DURUYOR} ON CONFLICT DO UPDATE SET veri = excluded.veri`).bind(hesap, id, veri).run();
+    return [204];
+  },
+  'DELETE /foto': async (istek, env, { hesap }) => {
+    await env.DB.prepare('DELETE FROM foto WHERE hesap = ? AND id = ?').bind(hesap, fotoIdOku(istek)).run();
+    return [204];
+  },
+  'POST /cikis': async (istek, env, { ozet: o }) => {
+    await env.DB.prepare('DELETE FROM oturum WHERE ozet = ?').bind(o).run();
+    return [204];
+  },
+  'POST /hesap-sil': async (istek, env, { hesap }) => {
+    await env.DB.batch([...['foto', 'kayit', 'oturum'].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE hesap = ?`).bind(hesap)),
+      env.DB.prepare('DELETE FROM hesap WHERE id = ?').bind(hesap)]);
+    return [204];
+  },
+};
 
 // ---- Yalnızca bizim gördüğümüz sayfa: sayılar ve gelen yazılar ----
 

@@ -1,7 +1,7 @@
 // Uygulamayı internet yokken de açılabilir yapar.
 // Önce internetten en yeni sürümü dener, olmazsa kayıtlı kopyayı verir.
 // Sürüm: js/app.js'teki SURUM ile birlikte artırılır (1.19 → v19)
-const ONBELLEK = 'yks-analiz-v65';
+const ONBELLEK = 'yks-analiz-v66';
 const DOSYALAR = [
   './',
   'index.html',
@@ -9,6 +9,7 @@ const DOSYALAR = [
   'js/app.js',
   'js/db.js',
   'js/bulut.js',
+  'js/hesap.js',
   'js/sinavlar.js',
   'js/foto.js',
   'js/kart.js',
@@ -48,7 +49,8 @@ let yavasAg = false; // son sayfa açılışı önbellekten mi yapıldı
 
 function agdanGetir(istek) {
   return fetch(istek, { cache: 'no-cache' }).then(async (yanit) => {
-    if (yanit.ok) {
+    // Google girişinden dönen adreste tek kullanımlık kod var; önbellekte birikmesin
+    if (yanit.ok && !new URL(istek.url).searchParams.has('code')) {
       const c = await caches.open(ONBELLEK);
       await c.put(istek, yanit.clone());
     }

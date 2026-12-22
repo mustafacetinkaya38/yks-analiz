@@ -1,4 +1,10 @@
--- Yalnızca toplam sayılar; kişi, cihaz ya da IP yazılmaz
+-- Sayaç ve yazılar: yalnızca toplam sayılar; kişi, cihaz ya da IP yazılmaz
 CREATE TABLE IF NOT EXISTS sayac (gun TEXT, olay TEXT, adet INTEGER NOT NULL, PRIMARY KEY (gun, olay)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS mesaj (id INTEGER PRIMARY KEY, gun TEXT NOT NULL, surum TEXT NOT NULL, yazi TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS mesaj_gun ON mesaj (gun);
+-- Giriş yapanlar. google: Google'ın verdiği hesap numarası; ad ve e-posta alınmaz. Silinen hesabın id'si yeniden kullanılmaz.
+CREATE TABLE IF NOT EXISTS hesap (id INTEGER PRIMARY KEY AUTOINCREMENT, google TEXT NOT NULL UNIQUE, gun TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS oturum (ozet TEXT PRIMARY KEY, hesap INTEGER NOT NULL, zaman INTEGER NOT NULL) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS oturum_hesap ON oturum (hesap);
+CREATE TABLE IF NOT EXISTS kayit (hesap INTEGER PRIMARY KEY, surum INTEGER NOT NULL, veri TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS foto (hesap INTEGER NOT NULL, id TEXT NOT NULL, veri TEXT NOT NULL, PRIMARY KEY (hesap, id));

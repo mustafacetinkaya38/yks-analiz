@@ -27,6 +27,11 @@ export function tekrarlikMi(s) {
   return s.hataTuru === 'bilgi' || s.hataTuru === 'anlamadim' || sureMi(s);
 }
 
+// Sorunun fotoğrafına hâlâ ihtiyaç var mı: Tekrar'da işi bitmedi ya da nedeni henüz seçilmedi (hesap.js sunucuya bunları koyar)
+export function fotoGerekli(s) {
+  return !!s.foto && (!s.hataTuru || tekrarlikMi(s)) && !s.tekrar?.ogrenildi;
+}
+
 export const konuAnahtari = (x) => `${x.ders}|${x.konu}`;
 
 // Konu tekrarı işlerinin durumu. koc: plandakiler (konu adıyla; plan yoksa null),
