@@ -12,7 +12,7 @@ import { mesajGonder, say } from './sayac.js';
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.73';
+const SURUM = '1.74';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.

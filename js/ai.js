@@ -1,7 +1,7 @@
 // Gemini ile soru analizi. İstek doğrudan telefondan Google'a gider; arada sunucu yok.
 import { dersler, dersBul, konununDersi } from './konular.js';
 import { SINAVLAR } from './sinavlar.js';
-import { KIRP_PAYI, renkOlcer, kirp, kirpAlani, sayfaBosluklari } from './foto.js';
+import { KIRP_PAYI, daireAra, renkOlcer, kirp, kirpAlani, sayfaBosluklari } from './foto.js';
 
 const TEMEL = 'https://generativelanguage.googleapis.com/v1beta';
 // Ücretsiz kotada Flash günde çok az istek veriyor, Lite çok daha fazla. Bu yüzden işler bölünür:
@@ -281,7 +281,8 @@ Her soru için:
 - "siklar": A, B, C, D, E şıklarının HER BİRİNE tek tek bak ve beşini de yaz:
   - "kursun": o şıktaki kurşun kalem izi. "daire": şık (harfi ya da şıkkın kendisi) kurşunla daire içine
     alınmış. "eleme": şıkkın yanında ya da üstünde kurşun çarpı veya üstü çizilmiş. "baska": başka bir kurşun iz
-    (tik, nokta, karalama). "yok": kurşun iz yok. Renkli kalem izi burada sayılmaz.
+    (tik, nokta, karalama). "yok": kurşun iz yok. Renkli kalem izi burada sayılmaz: yalnızca mor ya da başka
+    renkle boyanmış şık için "daire" yazma, çevresinde kurşunla çizilmiş bir halka görmelisin.
   - "kontrol": o şık kontrol kalemiyle (renkli) işaretlenmiş ya da boyanmışsa true.
   - "iptal": o şıktaki renkli izin üstü kurşunla karalanıp iptal edilmişse true. Renkli iz yoksa false.
 - "kontrolIzi": bu soruda iptal edilmemiş, kontrol kalemiyle yapılmış herhangi bir iz varsa (şıkta, numarada,
@@ -457,6 +458,8 @@ export function isaretleriOku(liste, adet) {
       kontrolIzi: kontrol.length > 0 || (c.kontrolIzi === true && !iptal.length),
       izKutusu: kutuOku(c.izKutusu, 1),
       kursunCevap: daire.length > 0,
+      // Cevabı kontrol izinin olduğu şık olsaydı soru doğru olurdu: AI ya moru daire sandı ya izi yan şıkka yazdı
+      celiski: daire.length > 0 && daire.every((h) => kontrol.includes(h)),
       okuma,
     };
   });
@@ -622,7 +625,13 @@ export async function sayfayiAyir(sayfa, { anahtar, model, isaretModeli }, durum
     }
     const okunan = isaretleriOku(cevap2.sorular, kutular.length);
     const olc = await renkOlcer(sayfa);
-    return { sorular: sonuc(isaretleriBelirle(kutular, okunan, olc), okunan), uyari };
+    const isaretler = isaretleriBelirle(kutular, okunan, olc);
+    for (let i = 0; i < kutular.length; i++) {
+      if (isaretler[i] !== 'yanlis' || !okunan[i].celiski || await daireAra(sayfa, kutular[i].kutu) !== false) continue;
+      isaretler[i] = 'bos';
+      okunan[i].okuma += ' · Kurşun daire bulunamadı, boş sayıldı';
+    }
+    return { sorular: sonuc(isaretler, okunan), uyari };
   } catch (e) {
     if (!(e instanceof AiHatasi)) console.error(e);
     return { sorular: sonuc(), uyari: `İşaretler okunamadı (${e.message}); yapamadığın soruları kendin seç.` };
