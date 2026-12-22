@@ -242,6 +242,13 @@ main > :is(.vitrin, .bugun-alan) { margin-top: -16px; }
 .duzelttin .simge { flex: none; color: var(--basari); margin-top: 2px; }
 .duzelttin span { display: block; }
 #geriBildirim textarea { width: 100%; field-sizing: content; overflow: auto; }
+#geriBildirim.gonderildi { display: grid; place-content: center; justify-items: center; }
+#geriBildirim.gonderildi > :not([role=status], .kisayol) { display: none; }
+.gonderildi [role=status] { display: grid; justify-items: center; gap: 12px; margin: 0; font-size: 17px; color: var(--yazi); }
+.gonderildi .simge { width: 64px; height: 64px; padding: 14px; border-radius: 50%; background: var(--sari); color: var(--grafit); stroke-dasharray: 21; animation: tik-gelis .35s cubic-bezier(.2, .8, .2, 1.3) both, tik-ciz .35s .25s ease-out both; }
+@keyframes tik-gelis { from { transform: scale(0); } }
+@keyframes tik-ciz { from { stroke-dashoffset: 21; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .gonderildi .simge { animation: none; } }
 
 /* Optik kartın: iki temada da koyu kart, sarı baskı; sol kenarda optik formun okuyucu çizgileri */
 .optik-kart {

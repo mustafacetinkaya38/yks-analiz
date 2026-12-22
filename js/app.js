@@ -11,7 +11,7 @@ import { mesajGonder, say } from './sayac.js';
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.64';
+const SURUM = '1.65';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -464,13 +464,18 @@ function geriBildirimBagla(sayi) {
     try {
       await mesajGonder(metin, SURUM);
       soruldu();
-      // Beklerken yazılan yeni bir şey varsa silinmez; sayfa yeniden çizildiyse oradaki kutu boşalır
-      if (geriBildirimYazisi.trim() === metin) {
+      const simdiki = document.getElementById('geriBildirim');
+      if (geriBildirimYazisi.trim() !== metin) durum('Bize ulaştı, teşekkürler.'); // beklerken yazılan yeni şey silinmez
+      else {
         geriBildirimYazisi = '';
-        const simdiki = document.getElementById('geriBildirimYazi');
-        if (simdiki) simdiki.value = '';
+        // Yazı alanının yerini tik alır; kutu aynı boyda kalır ki sayfa zıplamasın. Sayfa yeniden açılınca alan geri gelir
+        if (simdiki) {
+          simdiki.style.minHeight = `${simdiki.offsetHeight}px`;
+          simdiki.querySelector('textarea').value = '';
+          simdiki.classList.add('gonderildi');
+          durum(`${simge('onay')}<b>Bize ulaştı, teşekkürler!</b>`);
+        }
       }
-      durum('Bize ulaştı, teşekkürler.');
     } catch {
       durum(`Gönderilemedi, yazın duruyor. İnternetine bakıp yeniden dene ya da <a href="${GERI_BILDIRIM}" target="_blank" rel="noopener">Instagram'dan yaz</a>.`);
     } finally {
