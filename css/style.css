@@ -330,7 +330,7 @@ main > :is(.vitrin, .bugun-alan) { margin-top: -16px; }
 .gizli-dosya { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip-path: inset(50%); }
 label.buton { position: relative; }
 label.buton:focus-within { outline: 2px solid var(--ana-renk); outline-offset: 2px; }
-#soruBolumu { scroll-margin-top: 72px; }
+#soruBolumu, #kacanOzet { scroll-margin-top: 72px; }
 .satir { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
 .satir.arasi { justify-content: space-between; }
 .alan .satir { margin-top: 6px; flex-wrap: nowrap; }
@@ -430,9 +430,11 @@ nav.segment { margin-bottom: 16px; }
 /* ---------- Deneme detayı ---------- */
 .detay-siralama { margin: -8px 0 16px; }
 .detay-siralama .siralama-mini { max-width: 320px; padding: 14px; background: var(--kart); border-radius: var(--yaricap); }
+#soruyaIn { margin-bottom: 24px; }
 .buyuk-net { margin: 0 0 20px; line-height: 1; color: var(--soluk); font-size: 18px; }
 .buyuk-net strong { font-family: var(--baslik-font); font-size: 84px; font-weight: 800; line-height: .95; letter-spacing: -.035em; color: var(--yazi); }
 .tablo { width: 100%; border-collapse: separate; border-spacing: 0; border-radius: var(--yaricap); background: var(--kart); overflow: hidden; }
+.tablo + .buton { margin-top: 12px; }
 .tablo th, .tablo td { padding: 11px 8px; text-align: center; border-bottom: 1px solid var(--cizgi); }
 .tablo th:first-child, .tablo td:first-child { text-align: left; padding-left: 14px; }
 .tablo th { font-size: 13px; color: var(--soluk); font-weight: 600; white-space: nowrap; }
@@ -707,7 +709,13 @@ details ul { margin: 6px 0; padding-left: 20px; }
 .kaydir-son h2 { margin: 0; font-size: 30px; }
 .kaydir-onay { display: grid; place-items: center; width: 92px; height: 92px; border-radius: 50%; background: var(--sari); color: var(--grafit); font-size: 46px; }
 #kaydirOzet { display: grid; gap: 8px; width: min(100%, 300px); }
-#kaydirOzet:empty { display: none; }
+#kaydirOzet:empty, #kaydirKonular:empty { display: none; }
+#kaydirKonular { --cizgi: rgba(255, 255, 255, .14); width: min(100%, 360px); padding: 14px 16px; border-radius: 16px; background: #1c1d22; text-align: left; }
+#kaydirKonular h3 { margin: 0 0 4px; font-size: 17px; }
+#kaydirKonular .kayip { color: #ff8f7c; }
+/* Konular da varken nedenler tek satıra sığsın, düğme küçük telefonda ekranda kalsın */
+#kaydirKonular:not(:empty) + #kaydirOzet { display: flex; flex-wrap: wrap; justify-content: center; width: auto; }
+#kaydirKonular:not(:empty) + #kaydirOzet span { padding: 7px 12px; font-size: 14px; }
 #kaydirOzet span { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: 16px; background: #1c1d22; font-weight: 600; }
 #kaydirOzet b { margin-left: auto; color: var(--sari); }
 @keyframes kaydir-zipla { 40% { transform: scale(1.22); } }
