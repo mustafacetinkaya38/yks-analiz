@@ -11,8 +11,8 @@ import { mesajGonder, say } from './sayac.js';
 
 const ana = document.getElementById('ana');
 
-// Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.67';
+// Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
+const SURUM = '1.68';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -407,7 +407,7 @@ async function anaSayfa() {
   const kart = optikKart(denemeler, sorular);
 
   ustCubuk('Denemeler');
-  surumYaz();
+  await girisDugmesi();
   ana.innerHTML = `
     <section id="vitrin"></section>
     ${denemeler.length ? optikKartHtml(kart) : ''}
@@ -496,14 +496,10 @@ function geriBildirimBagla(sayi) {
   });
 }
 
-function surumYaz() {
-  document.getElementById('ustSag').innerHTML = `<span class="surum" title="Uygulama sürümü">v${SURUM}</span>`;
-  let dokunma = 0;
-  document.querySelector('#ustSag .surum').addEventListener('click', () => {
-    if (++dokunma < 7) return;
-    localStorage.setItem(AI_AYARI, '1');
-    location.hash = '#/ayarlar';
-  });
+// Bugün ve Denemeler'in sağ üstü: giriş yapılmamışsa Ayarlar'daki hesap kutusuna götürür (neyin kaydedildiği orada yazıyor)
+async function girisDugmesi() {
+  if (!(await hesapGorunur()) || (await hesap.durum())?.oturum) return;
+  document.getElementById('ustSag').innerHTML = '<a class="buton birincil ust-giris" href="#/ayarlar">Giriş yap</a>';
 }
 
 // ---- Bugün: koçun planı (gizli depodaki plan.json) ve tekrar soruları ----
@@ -546,7 +542,7 @@ function sureYaz(dk) {
 
 async function bugunSayfasi() {
   ustCubuk('Bugün');
-  surumYaz();
+  await girisDugmesi();
   ana.innerHTML = '<div id="bugunIcerik"></div>';
   await bugunCiz();
   bulut.planiYenile();
@@ -4112,7 +4108,14 @@ async function ayarlarSayfasi() {
       </div>
       <p class="soluk kucuk" id="temaNot"></p>
     </section>`;
-  ana.innerHTML = deneme + hesapKutu + gorunum + kurulumAlani() + bulutKutu + yedek + geriBildirimKutusu(true) + gemini;
+  ana.innerHTML = deneme + hesapKutu + gorunum + kurulumAlani() + bulutKutu + yedek + geriBildirimKutusu(true) + gemini
+    + `<p class="surum" title="Uygulama sürümü">v${SURUM}</p>`;
+  let dokunma = 0;
+  ana.querySelector('.surum').addEventListener('click', () => {
+    if (++dokunma < 7) return;
+    localStorage.setItem(AI_AYARI, '1');
+    yonlendir();
+  });
   geriBildirimBagla(denemeSayisi);
   document.getElementById('hal')?.addEventListener('click', (e) => {
     const b = e.target.closest('[data-hal]');

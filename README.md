@@ -1,7 +1,7 @@
 # Optik Kaydı
 
 Deneme sonuçlarını kaydedip yanlış/boş soruları analiz eden web uygulaması (PWA).
-Kurulum ve üyelik yok; veriler kullanılan cihazın tarayıcısında saklanır. Kendi gizli GitHub deposuna otomatik kayıt da var; sürüm yazısına 7 kez dokununca Ayarlar'da görünür.
+Kurulum ve üyelik yok; veriler kullanılan cihazın tarayıcısında saklanır. Kendi gizli GitHub deposuna otomatik kayıt da var; Ayarlar'ın altındaki sürüm yazısına 7 kez dokununca görünür.
 
 ## Bilgisayarda açmak
 

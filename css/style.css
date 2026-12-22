@@ -142,9 +142,10 @@ p.basari { margin-left: 0; }
 .ust:has(.ust-sag:not(:empty)) { grid-template-columns: 84px minmax(0, 1fr) 84px; }
 /* Ana sekmelerde büyük, sola yaslı başlık */
 .ust.buyuk { grid-template-columns: minmax(0, 1fr); padding: calc(env(safe-area-inset-top) + 20px) 16px 16px; }
-.ust.buyuk:has(.surum) { grid-template-columns: minmax(0, 1fr) auto; }
+.ust.buyuk:has(.ust-giris) { grid-template-columns: minmax(0, 1fr) auto; }
 .ust.buyuk .ust-sag { grid-column: 2; align-self: center; padding: 0; }
-.surum { padding: 10px 0 10px 16px; touch-action: manipulation; user-select: none; -webkit-user-select: none; font-size: 13px; font-weight: 600; color: var(--serit-soluk); }
+.ust .ust-sag a.ust-giris { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; text-decoration: none; }
+.surum { margin: 0; padding: 14px; text-align: center; touch-action: manipulation; user-select: none; -webkit-user-select: none; font-size: 13px; font-weight: 600; color: var(--soluk); }
 .ust.buyuk h1 { grid-column: 1; text-align: left; font-size: 38px; font-weight: 800; line-height: 1.05; letter-spacing: -.02em; }
 @media (min-width: 600px) { .ust.buyuk { padding-left: calc(50% - 264px); padding-right: calc(50% - 264px); } }
 
