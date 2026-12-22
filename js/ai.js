@@ -1,7 +1,8 @@
 // Gemini ile soru analizi. İstek doğrudan telefondan Google'a gider; arada sunucu yok.
 import { dersler, dersBul, konununDersi } from './konular.js';
 import { SINAVLAR } from './sinavlar.js';
-import { KIRP_PAYI, daireAra, renkOlcer, kirp, kirpAlani, sayfaBosluklari } from './foto.js';
+import { egimiDuzelt, kirp, kirpAlani, KIRP_PAYI, renkOlcer, sayfaBosluklari } from './foto.js';
+import { isaretleriOlc } from './isaret.js';
 
 const TEMEL = 'https://generativelanguage.googleapis.com/v1beta';
 // Ücretsiz kotada Flash günde çok az istek veriyor, Lite çok daha fazla. Bu yüzden işler bölünür:
@@ -475,7 +476,7 @@ export function isaretleriOku(liste, adet) {
   }
   return Array.from({ length: adet }, (_, i) => {
     const c = siradan.get(i + 1);
-    if (!c) return { kontrolIzi: false, izKutusu: null, kursunCevap: false, okuma: 'AI bu soruyu okumadı' };
+    if (!c) return { kontrolIzi: false, izKutusu: null, kursunCevap: false, okuma: 'AI bu soruyu okumadı', renk: '' };
     const siklar = (Array.isArray(c.siklar) ? c.siklar : []).filter((s) => HARFLER.includes(s?.harf));
     const harfler = (kosul) => [...new Set(siklar.filter(kosul).map((s) => s.harf))].sort();
     // Üstü karalanan renkli iz geçersizdir: yanlış yere konmuş, sonra vazgeçilmiş
@@ -495,7 +496,8 @@ export function isaretleriOku(liste, adet) {
       kursunCevap: daire.length > 0,
       // Cevabı kontrol izinin olduğu şık olsaydı soru doğru olurdu: AI ya moru daire sandı ya izi yan şıkka yazdı
       celiski: daire.length > 0 && daire.every((h) => kontrol.includes(h)),
-      okuma,
+      okuma: `AI: ${okuma}`,
+      renk: String(c.renk ?? ''),
     };
   });
 }
@@ -510,27 +512,29 @@ function sayfayaCevir(izKutusu, alan) {
 
 // AI'ın kutusu biraz kaymış olabilir: iz kutusu bu kadar genişletilip bakılır (0–1000 ölçeğinde)
 const IZ_PAYI = 25;
-// Sorunun kutusunda en az bu kadar renkli piksel (1000 piksellik ölçüm ölçeğinde) varsa renkli mürekkep var sayılır
+const GENIS_IZ_PAYI = 60; // orada yoksa bir kez de bu kadar geniş bakılır
+// AI izin yerini söylemediyse: sorunun kutusunda en az bu kadar renkli piksel (1000 piksellik ölçüm ölçeğinde) varsa renkli mürekkep var sayılır
 const SORUDA_EN_AZ = 150;
 
 // sorular: [{numara, kutu}], isaretler: isaretleriOku'nun sonucu (aynı sırada).
 // olc: renkOlcer'in döndürdüğü fonksiyon (ya da ölçülemediyse null: o zaman AI'a güvenilir).
+// telefon: isaretleriOlc'un sonucu ya da null. Moru telefon kaçırmaz: onun görmediği moru AI söylerse sayılmaz.
 // Kontrol kalemi izi olan soru seçili gelir: kurşunla şık işaretliyse yanlış, değilse boş.
-export function isaretleriBelirle(sorular, isaretler, olc) {
+const MOR_ADI = /mor|lila|eflatun|menekşe|purple|violet/i;
+export function isaretleriBelirle(sorular, isaretler, olc, telefon = null) {
   return sorular.map((s, i) => {
     const is = isaretler[i];
     const secim = is?.kursunCevap ? 'yanlis' : 'bos';
-    if (!is?.kontrolIzi) return '';
+    if (!is?.kontrolIzi || (telefon && MOR_ADI.test(is.renk))) return '';
     if (!olc) return secim;
     // Kurşun kalem izini renkli sanmasın: izin yerinde gerçekten renkli mürekkep var mı
     if (is.izKutusu) {
       const iz = sayfayaCevir(is.izKutusu, kirpAlani(s.kutu));
       // AI karalanıp iptal edilmiş izi kaçırabiliyor ve komşu şıkka yazabiliyor: izin hizasındaki bütün satıra bakılır
       if (olc.karalanmis?.([Math.max(s.kutu[0], iz[0] - IZ_PAYI), s.kutu[1], Math.min(s.kutu[2] + IZ_PAYI, iz[2] + IZ_PAYI), s.kutu[3]])) return '';
-      const { renkli, alan } = olc(iz, IZ_PAYI);
-      if (renkli >= Math.max(6, alan * 0.015)) return secim;
+      // Bütün soruya bakılmaz: renkli şekli olan soruda (biyoloji) olmayan iz de doğrulanmış olurdu
+      return [IZ_PAYI, GENIS_IZ_PAYI].some((pay) => { const { renkli, alan } = olc(iz, pay); return renkli >= Math.max(6, alan * 0.015); }) ? secim : '';
     }
-    // Yedek: izin yeri kaymış olabilir; sorunun kendisinde belirgin renkli mürekkep varsa yine seçilir
     return olc(s.kutu).renkli >= SORUDA_EN_AZ ? secim : '';
   });
 }
@@ -574,7 +578,8 @@ export async function sayfayiAyir(sayfa, { anahtar, model, isaretModeli }, durum
   const modelAdi = (model || VARSAYILAN_MODEL).replace(/^models\//, '');
   const ayar = (sema) => ({ responseMimeType: 'application/json', responseSchema: sema, temperature: 0 });
 
-  // 1. adım: sorular
+  // 1. adım: sorular. Eğik çekilen sayfa önce düzeltilir: kutular düz dikdörtgen, eğik soruya oturmaz
+  sayfa = await egimiDuzelt(sayfa);
   const isaretAdi = (isaretModeli || ISARET_VARSAYILAN).replace(/^models\//, '');
   const govde = {
     contents: [{
@@ -616,7 +621,17 @@ export async function sayfayiAyir(sayfa, { anahtar, model, isaretModeli }, durum
   }));
   if (!kutular.length) return { sorular: [], uyari: '' };
 
-  // 2. adım: her soruda işaretler, yakın plan
+  // 2. adım: işaretler. Mor kontrol kalemini ve kurşun daireyi telefon okur; mor görülen sayfada AI'a hiç sorulmaz.
+  const telefon = await isaretleriOlc(sayfa, soruKutulari);
+  if (telefon?.some((t) => t.mor)) {
+    return {
+      sorular: sonuc(telefon.map((t) => (!t.mor ? '' : t.daire ? 'yanlis' : 'bos')), telefon.map((t) => ({
+        okuma: t.mor ? `Kontrol kalemi var · Kurşun daire ${t.daire ? 'var' : 'yok'}` : t.karalanan ? 'Kontrol kalemi karalanmış' : 'Kontrol kalemi yok',
+      }))),
+      uyari: '',
+    };
+  }
+  // Mor yoksa başka renk kalem kullanılmış olabilir: AI her soruya yakından bakar
   durumBildir('AI işaretli soruları kontrol ediyor…');
   try {
     const veriler = [];
@@ -671,9 +686,9 @@ export async function sayfayiAyir(sayfa, { anahtar, model, isaretModeli }, durum
     }
     const okunan = isaretleriOku(cevap2.sorular, kutular.length);
     const olc = await renkOlcer(sayfa);
-    const isaretler = isaretleriBelirle(kutular, okunan, olc);
+    const isaretler = isaretleriBelirle(kutular, okunan, olc, telefon);
     for (let i = 0; i < kutular.length; i++) {
-      if (isaretler[i] !== 'yanlis' || !okunan[i].celiski || await daireAra(sayfa, kutular[i].kutu) !== false) continue;
+      if (isaretler[i] !== 'yanlis' || !okunan[i].celiski || telefon?.[i].daire !== false) continue;
       isaretler[i] = 'bos';
       okunan[i].okuma += ' · Kurşun daire bulunamadı, boş sayıldı';
     }

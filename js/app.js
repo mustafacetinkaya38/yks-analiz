@@ -12,7 +12,7 @@ import { mesajGonder, say } from './sayac.js';
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.76';
+const SURUM = '1.77';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -2083,8 +2083,8 @@ function soruSecimi(sayfalar, uyarilar, sirada = false) {
           <div class="secim-ust">
             <h2>Hangi soruları yapamadın?</h2>
             <p class="soluk kucuk">Yanlış yaptığın ya da boş bıraktığın sorulara dokun. Nedenini sonra seçersin.</p>
-            ${aiSecti ? `<p class="secim-ai kucuk">Yapay zeka kontrol kalemiyle işaretlenmiş soruları seçti.
-              Yanlış seçtiyse dokunarak düzelt.</p>` : ''}
+            ${aiSecti ? `<p class="secim-ai kucuk">Kontrol kalemiyle işaretlenmiş sorular seçildi.
+              Yanlışsa dokunarak düzelt.</p>` : ''}
             ${uyarilar.map((u) => `<p class="uyari kucuk">${esc(u)}</p>`).join('')}
           </div>
           ${sayfalar.map((s, si) => `
@@ -2108,7 +2108,7 @@ function soruSecimi(sayfalar, uyarilar, sirada = false) {
                     ${sec ? `<div class="mini-segment secim-durum">${SECIMLER.map(([k, ad]) => `
                       <button type="button" data-durum-sec="${anahtar}" data-deger="${k}" aria-pressed="${sec === k}">${ad}</button>`).join('')}
                     </div>` : ''}
-                    ${a.okuma ? `<p class="secim-okuma soluk kucuk">AI: ${esc(a.okuma)}</p>` : ''}
+                    ${a.okuma ? `<p class="secim-okuma soluk kucuk">${esc(a.okuma)}</p>` : ''}
                   </div>`;
                 }).join('')}
               </div>

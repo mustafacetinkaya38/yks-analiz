@@ -3,7 +3,7 @@
 const UZUN_KENAR = 1600;
 const KALITE = 0.82;
 
-async function resmiAc(dosya) {
+export async function resmiAc(dosya) {
   if ('createImageBitmap' in window) {
     try {
       // Telefonun döndürme bilgisini (EXIF) dikkate alır.
@@ -148,26 +148,96 @@ export function boslukBulucu(gri, G, Y) {
   };
 }
 
+// Resmin gri tonları, uzun kenarı en çok uzunKenar olacak biçimde küçültülmüş
+function griYap(resim, uzunKenar) {
+  const oran = Math.min(1, uzunKenar / Math.max(resim.width, resim.height));
+  const G = Math.max(1, Math.round(resim.width * oran));
+  const Y = Math.max(1, Math.round(resim.height * oran));
+  const canvas = document.createElement('canvas');
+  canvas.width = G;
+  canvas.height = Y;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(resim, 0, 0, G, Y);
+  const veri = ctx.getImageData(0, 0, G, Y).data;
+  const gri = new Float32Array(G * Y);
+  for (let i = 0; i < gri.length; i++) gri[i] = 0.3 * veri[i * 4] + 0.59 * veri[i * 4 + 1] + 0.11 * veri[i * 4 + 2];
+  return { gri, G, Y };
+}
+
 // Sayfanın boşluk bulucusu; sayfa açılamazsa null
 export async function sayfaBosluklari(sayfa) {
   try {
     const resim = await resmiAc(sayfa);
-    const oran = Math.min(1, 1300 / Math.max(resim.width, resim.height));
-    const G = Math.max(1, Math.round(resim.width * oran));
-    const Y = Math.max(1, Math.round(resim.height * oran));
-    const canvas = document.createElement('canvas');
-    canvas.width = G;
-    canvas.height = Y;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(resim, 0, 0, G, Y);
+    const { gri, G, Y } = griYap(resim, 1300);
     resim.close?.();
-    const veri = ctx.getImageData(0, 0, G, Y).data;
-    const gri = new Float32Array(G * Y);
-    for (let i = 0; i < gri.length; i++) gri[i] = 0.3 * veri[i * 4] + 0.59 * veri[i * 4 + 1] + 0.11 * veri[i * 4 + 2];
     return boslukBulucu(gri, G, Y);
   } catch (e) {
     console.error(e);
     return null;
+  }
+}
+
+// ---- Eğik çekilen sayfa ----
+// Satırlar yatay olunca satır araları bomboş kalır. Koyu noktalar her açıda satırlara toplanır; satır ile ara farkı en
+// keskin olan açı sayfanın eğimidir (derece, sağa doğru inen satır +). Belirgin bir açı yoksa 0.
+const EN_COK_EGIM = 12;
+export function egimBul(gri, G, Y) {
+  const R = Math.max(4, Math.round(Y / 80));
+  const noktalar = [];
+  for (let y = 1; y < Y - 1; y++) {
+    let t = 0;
+    for (let x = 0; x < Math.min(G, R); x++) t += gri[y * G + x];
+    for (let x = 0; x < G; x++) {
+      if (x + R < G) t += gri[y * G + x + R];
+      if (x - R - 1 >= 0) t -= gri[y * G + x - R - 1];
+      const n = Math.min(G - 1, x + R) - Math.max(0, x - R) + 1;
+      if (gri[y * G + x] < 0.8 * t / n) noktalar.push(x, y);
+    }
+  }
+  if (noktalar.length < 1000) return 0;
+  const puan = (derece) => {
+    const egim = Math.tan(derece * Math.PI / 180);
+    const satir = new Float64Array(Y + 2 * G);
+    for (let i = 0; i < noktalar.length; i += 2) satir[Math.round(noktalar[i + 1] - noktalar[i] * egim) + G]++;
+    let p = 0;
+    for (let i = 1; i < satir.length; i++) p += Math.abs(satir[i] - satir[i - 1]) ** 1.5; // karesi tek uzun çizgiyi (çerçeve) yazıdan üstün tutuyordu
+    return p;
+  };
+  const enIyi = (bas, son, adim) => {
+    let iyi = [0, -1];
+    for (let d = bas; d <= son + 1e-9; d += adim) { const p = puan(d); if (p > iyi[1]) iyi = [d, p]; }
+    return iyi;
+  };
+  const [kaba] = enIyi(-EN_COK_EGIM, EN_COK_EGIM, 0.5);
+  const [aci, p] = enIyi(kaba - 0.4, kaba + 0.4, 0.1);
+  return Math.abs(aci) >= 0.7 && Math.abs(aci) < EN_COK_EGIM && p > 1.15 * puan(0) ? aci : 0;
+}
+
+// Sayfayı satırlar yatay olacak biçimde çevirir; eğik değilse ya da ölçülemezse sayfanın kendisi döner
+export async function egimiDuzelt(sayfa) {
+  let resim;
+  try {
+    resim = await resmiAc(sayfa);
+    const { gri, G, Y } = griYap(resim, 1000);
+    const aci = egimBul(gri, G, Y);
+    if (!aci) return sayfa;
+    const r = -aci * Math.PI / 180;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(resim.width * Math.cos(r) + resim.height * Math.abs(Math.sin(r)));
+    canvas.height = Math.round(resim.height * Math.cos(r) + resim.width * Math.abs(Math.sin(r)));
+    const ctx = canvas.getContext('2d');
+    const ton = Math.round(gri.reduce((t, x) => t + x, 0) / gri.length); // boş kalan köşeler sayfayla aynı parlaklıkta
+    ctx.fillStyle = `rgb(${ton},${ton},${ton})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.rotate(r);
+    ctx.drawImage(resim, -resim.width / 2, -resim.height / 2);
+    return await new Promise((coz) => canvas.toBlob(coz, 'image/jpeg', 0.92)) ?? sayfa;
+  } catch (e) {
+    console.error(e);
+    return sayfa;
+  } finally {
+    resim?.close?.();
   }
 }
 
@@ -231,80 +301,6 @@ function izleriBul(veri, G, [x1, y1, x2, y2]) {
   }
   izler.sort((a, b) => b.adet - a.adet);
   return izler.filter((x) => x.adet >= Math.max(R * R * 12, izler[0].adet * 0.25));
-}
-
-// ---- Kurşunla çizilmiş daire var mı? ----
-// AI mor izi bazen "daire" sanıyor. Daire, içi boş kalan kapalı bir halkadır; eleme çizgisi, harf ve fosforlu iz değildir.
-// veri: RGBA, satır genişliği G piksel; sayfanın genişliği de G olmalı (ölçüler ona göre).
-const DAIRE_ICI = 0.1; // gerçek dairelerde en az 0,17, dairesiz yerlerde 0 ölçüldü
-export function daireVarMi(veri, G, [x1, y1, x2, y2]) {
-  const g = x2 - x1; const y = y2 - y1;
-  if (g < 20 || y < 20) return false;
-  const R = Math.max(5, Math.round(G / 60));
-  const top = new Float64Array((g + 1) * (y + 1));
-  const deger = (i, j) => { const p = ((y1 + j) * G + x1 + i) * 4; return [veri[p], veri[p + 1], veri[p + 2]]; };
-  const parlak = new Float32Array(g * y);
-  for (let j = 0; j < y; j++) for (let i = 0, s = 0; i < g; i++) {
-    const [r, ye, m] = deger(i, j);
-    parlak[j * g + i] = 0.3 * r + 0.59 * ye + 0.11 * m;
-    s += parlak[j * g + i];
-    top[(j + 1) * (g + 1) + i + 1] = top[j * (g + 1) + i + 1] + s;
-  }
-  const koyu = new Uint8Array(g * y);
-  for (let j = 0; j < y; j++) for (let i = 0; i < g; i++) {
-    const a = Math.max(0, i - R); const b = Math.min(g, i + R + 1); const c = Math.max(0, j - R); const d = Math.min(y, j + R + 1);
-    const ort = (top[d * (g + 1) + b] - top[c * (g + 1) + b] - top[d * (g + 1) + a] + top[c * (g + 1) + a]) / ((b - a) * (d - c));
-    const [r, ye, m] = deger(i, j);
-    // Renkli mürekkep sayılmaz
-    if (parlak[j * g + i] < 0.85 * ort && Math.max(r, ye, m) - Math.min(r, ye, m) < 48) koyu[j * g + i] = 1;
-  }
-  const gorulen = new Uint8Array(g * y);
-  const enAz = G / 45; const enCok = G / 7;
-  for (let bas = 0; bas < g * y; bas++) {
-    if (!koyu[bas] || gorulen[bas]) continue;
-    const parca = [bas]; gorulen[bas] = 1;
-    let [sol, ust, sag, alt] = [g, y, 0, 0];
-    for (let n = 0; n < parca.length; n++) {
-      const i = parca[n] % g; const j = (parca[n] - i) / g;
-      sol = Math.min(sol, i); sag = Math.max(sag, i); ust = Math.min(ust, j); alt = Math.max(alt, j);
-      for (let b = -1; b <= 1; b++) for (let c = -1; c <= 1; c++) {
-        const s = i + b; const t = j + c; const q = t * g + s;
-        if (s >= 0 && t >= 0 && s < g && t < y && koyu[q] && !gorulen[q]) { gorulen[q] = 1; parca.push(q); }
-      }
-    }
-    if (sag - sol < enAz || alt - ust < enAz || sag - sol > enCok || alt - ust > enCok) continue;
-    // Parçanın içinde dışarıdan ulaşılamayan alan: halkanın küçük açıklıkları kalınlaştırılarak kapatılır
-    const K = Math.max(1, Math.round(G / 500)); const w = sag - sol + 1 + 2 * K + 2; const h = alt - ust + 1 + 2 * K + 2;
-    const duvar = new Uint8Array(w * h);
-    for (const q of parca) { const i = q % g - sol + K + 1; const j = Math.floor(q / g) - ust + K + 1; for (let b = -K; b <= K; b++) for (let c = -K; c <= K; c++) duvar[(j + c) * w + i + b] = 1; }
-    const disari = [0]; duvar[0] = 2;
-    for (let n = 0; n < disari.length; n++) {
-      const q = disari[n]; const i = q % w;
-      for (const t of [i > 0 && q - 1, i < w - 1 && q + 1, q - w, q + w]) if (t !== false && t >= 0 && t < w * h && !duvar[t]) { duvar[t] = 2; disari.push(t); }
-    }
-    const ic = duvar.reduce((t, x) => t + (x === 0), 0);
-    if (ic >= DAIRE_ICI * (sag - sol) * (alt - ust)) return true;
-  }
-  return false;
-}
-
-// Sorunun içinde kurşun daire var mı; bakılamazsa null. Halka ince olduğu için sayfa renk ölçümünden büyük açılır.
-export async function daireAra(sayfa, kutu) {
-  try {
-    const resim = await resmiAc(sayfa);
-    const G = Math.min(1200, resim.width);
-    const Y = Math.round(resim.height * G / resim.width);
-    const canvas = document.createElement('canvas');
-    canvas.width = G;
-    canvas.height = Math.max(1, Math.round((kutu[2] - kutu[0]) / 1000 * Y));
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(resim, 0, -Math.round(kutu[0] / 1000 * Y), G, Y);
-    resim.close?.();
-    return daireVarMi(ctx.getImageData(0, 0, G, canvas.height).data, G, [Math.floor(kutu[1] / 1000 * G), 0, Math.ceil(kutu[3] / 1000 * G), canvas.height]);
-  } catch (e) {
-    console.error(e);
-    return null;
-  }
 }
 
 // ---- Kontrol kalemi izi gerçekten renkli mi? ----
