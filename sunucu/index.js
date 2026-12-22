@@ -9,7 +9,8 @@ const GUNLUK_MESAJ = 300; // biri kutuyu doldurmaya kalkarsa veritabanı şişme
 // Hesap: kayıt düz metin olarak saklanır, içi burada okunmaz. D1'de bir satır en çok 2 MB olabilir.
 const KAYIT_SINIRI = 1900000;
 const FOTO_SINIRI = 1000000;
-const HESAP_FOTO = 400; // bir hesabın sunucudaki en çok fotoğrafı
+const KOTA = 150; // bir hesabın sunucudaki fotoğraf hakkı; hangilerinin kalacağını uygulama seçer (hesap.js saklanacaklar)
+const KOTA_PAYI = 50; // uygulama önce yenileri koyar, sonra eskileri siler; arada kota biraz aşılır
 const DOLU = 430e6; // ücretsiz veritabanı 500 MB; fotoğraf bundan sonra alınmaz ki kayıtlar yazılabilsin
 
 const bugun = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10); // Türkiye günü
@@ -18,7 +19,7 @@ export default {
   async fetch(istek, env) {
     const yol = new URL(istek.url).pathname;
     const panelMi = istek.method === 'GET' && yol === '/';
-    const cevap = (status, govde = null) => new Response(govde, { status, headers: { 'Access-Control-Allow-Origin': SITE, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+    const cevap = (status, govde = null, ek = {}) => new Response(govde, { status, headers: { 'Access-Control-Allow-Origin': SITE, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...ek } });
     if (!panelMi && istek.headers.get('Origin') !== SITE) return cevap(403);
     if (istek.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': SITE, 'Access-Control-Allow-Headers': 'Authorization',
@@ -68,7 +69,8 @@ const onalti = (dizi) => [...dizi].map((x) => x.toString(16).padStart(2, '0')).j
 
 async function oturumBul(istek, env) {
   const anahtar = /^Bearer ([0-9a-f]{64})$/.exec(istek.headers.get('Authorization') ?? '')?.[1];
-  return anahtar ? env.DB.prepare('SELECT hesap, ozet FROM oturum WHERE ozet = ?').bind(onalti(await ozet(anahtar))).first() : null;
+  return anahtar ? env.DB.prepare('SELECT o.hesap, o.ozet, COALESCE(k.foto, ?2) AS kota FROM oturum o LEFT JOIN kota k ON k.hesap = o.hesap WHERE o.ozet = ?1')
+    .bind(onalti(await ozet(anahtar)), Number(env.KOTA ?? KOTA)).first() : null;
 }
 
 // Uygulama Google'dan dönen kodu yollar; kod burada, gizli anahtarla kimliğe çevrilir. Google'dan yalnızca hesap numarası (sub) alınır.
@@ -112,11 +114,12 @@ const HESAP_DURUYOR = 'WHERE EXISTS (SELECT 1 FROM hesap WHERE id = ?1)';
 
 const HESAP_ISLERI = {
   // Cihaz elindeki sürümü söyler; aynıysa boş cevap (204)
-  'GET /kayit': async (istek, env, { hesap }) => {
+  'GET /kayit': async (istek, env, { hesap, kota }) => {
     const surum = surumOku(istek);
     if (surum === null) return [400];
     const k = await env.DB.prepare('SELECT surum, CASE WHEN surum = ?2 THEN NULL ELSE veri END AS veri FROM kayit WHERE hesap = ?1').bind(hesap, surum).first();
-    return (k?.surum ?? 0) === surum ? [204] : [200, `{"surum":${k?.surum ?? 0},"veri":${k?.veri ?? null}}`];
+    const ek = { 'X-Kota': String(kota), 'Access-Control-Expose-Headers': 'X-Kota' };
+    return (k?.surum ?? 0) === surum ? [204, null, ek] : [200, `{"surum":${k?.surum ?? 0},"veri":${k?.veri ?? null}}`, ek];
   },
   // Yalnızca son sürümü bilen yazar; arada başka cihaz yazdıysa 409, uygulama önce onu alıp birleştirir
   'POST /kayit': async (istek, env, { hesap }) => {
@@ -134,13 +137,13 @@ const HESAP_ISLERI = {
     const f = await env.DB.prepare('SELECT veri FROM foto WHERE hesap = ? AND id = ?').bind(hesap, fotoIdOku(istek)).first();
     return f ? [200, f.veri] : [404];
   },
-  'POST /foto': async (istek, env, { hesap }) => {
+  'POST /foto': async (istek, env, { hesap, kota }) => {
     const id = fotoIdOku(istek);
     const veri = await govdeOku(istek, FOTO_SINIRI);
     if (veri === null) return [413];
     if (!id || !/^data:image\/[\w.+-]+;base64,/.test(veri.slice(0, 60))) return [400];
     const { results, meta } = await env.DB.prepare('SELECT COUNT(*) AS n FROM foto WHERE hesap = ?').bind(hesap).run();
-    if (results[0].n >= HESAP_FOTO || meta.size_after > DOLU) return [507];
+    if (results[0].n >= kota + KOTA_PAYI || meta.size_after > DOLU) return [507];
     await env.DB.prepare(`INSERT INTO foto (hesap, id, veri) SELECT ?1, ?2, ?3 ${HESAP_DURUYOR} ON CONFLICT DO UPDATE SET veri = excluded.veri`).bind(hesap, id, veri).run();
     return [204];
   },
@@ -153,7 +156,7 @@ const HESAP_ISLERI = {
     return [204];
   },
   'POST /hesap-sil': async (istek, env, { hesap }) => {
-    await env.DB.batch([...['foto', 'kayit', 'oturum'].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE hesap = ?`).bind(hesap)),
+    await env.DB.batch([...['foto', 'kayit', 'kota', 'oturum'].map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE hesap = ?`).bind(hesap)),
       env.DB.prepare('DELETE FROM hesap WHERE id = ?').bind(hesap)]);
     return [204];
   },

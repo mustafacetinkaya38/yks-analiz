@@ -1,11 +1,11 @@
 // Hesap: Google ile giriş ve kaydın kendi sunucumuzdaki kopyası (sunucu/index.js). İsteğe bağlıdır, asıl veri yine cihazdadır.
 //  Kayıt: denemeler, sorular, biten işler, konu tekrarları, deneme takvimi. Soru fotoğrafının yerinde foto: 'var' durur.
-//  Fotoğraflar: yalnızca Tekrar'da işi bitmemiş soruların (tekrar.js fotoGerekli), küçültülerek; işi bitince sunucudan silinir,
-//  cihazdaki kalır.
+//  Fotoğraflar: küçültülerek, hesabın kotası kadar (sunucu söyler). Kota dolunca Tekrar'da işi bitenlerin en eskisi
+//  sunucudan silinir, cihazdaki kalır.
 // Her cihaz sunucudan en son aldığı kaydı (gonderilen) saklar. İki cihazda ayrı ayrı değişiklik olduysa üçü karşılaştırılıp
 // birleştirilir; bu yüzden "hangisi kalsın" yalnızca ilk girişte sorulur.
 //
-// 'hesap' ayarı: { oturum, kim, surum, gonderilen, giden, fotolar, silinecek, son, hata: { mesaj, kalici }, yerYok, yabanci, soru: { hesapta }, secim }
+// 'hesap' ayarı: { oturum, kim, kota, surum, gonderilen, giden, fotolar, silinecek, son, hata: { mesaj, kalici }, yerYok, yabanci, soru: { hesapta }, secim }
 //  giden: gönderilen ama cevabı daha gelmeyen kayıt; cevap yolda kaybolursa kendi yazdığımızı tanıyalım
 //  fotolar: sunucuda olduğunu bildiğimiz fotoğraflar. silinecek: kayıtta adı kalmayan, sunucudan silinecekler
 //  oturum: çıkış yapılınca boşalır, gerisi durur ki aynı hesapla yeniden girince kaldığı yerden sürsün
@@ -165,7 +165,7 @@ export const hesabiSil = () => birakip(async (h) => {
 export async function sec(secim) {
   await kilitle(async () => {
     const h = await durum();
-    await durumYaz({ ...h, soru: null, secim, gonderilen: secim === 'hesaptaki' ? (await gidecek([])).metin : '' });
+    await durumYaz({ ...h, soru: null, secim, gonderilen: secim === 'hesaptaki' ? (await gidecek([], 0)).metin : '' });
   });
   return esitle();
 }
@@ -204,6 +204,16 @@ export function birlestir(taban, yerel, uzak) {
   return sonuc;
 }
 
+// Sunucuda duracak fotoğrafların soruları, önem sırasıyla: önce Tekrar'da işi bitmeyenler, sonra yeniden eskiye.
+// Bütün cihazlar aynı sıraya bakar ki biri silip öteki yeniden koymasın.
+const onem = (s) => (fotoGerekli({ ...s, foto: true }) ? 1 : 0);
+export function saklanacaklar(sorular, fotolar, kota) {
+  const giden = new Set(fotolar);
+  return sorular.filter((s) => s.foto || giden.has(s.id))
+    .sort((a, b) => onem(b) - onem(a) || (b.olusturma ?? 0) - (a.olusturma ?? 0) || (a.id < b.id ? -1 : 1))
+    .slice(0, kota);
+}
+
 const fotoluIdler = (veri) => (veri?.sorular ?? []).filter((s) => s.foto).map((s) => s.id);
 
 // Sunucudaki yeni kaydı bu cihazdakiyle birleştirir. Fotoğraflar sonra iner (fotolariGetir).
@@ -236,7 +246,7 @@ async function al(h, { surum, veri }) {
 // Yeni telefonda ya da öteki cihazda eklenen soruda: sunucuda duran, burada olmayan fotoğraflar tek tek iner.
 // Yarıda kalırsa kaldığı yerden sürer.
 async function fotolariGetir(h) {
-  const eksik = (await db.hepsi('sorular')).filter((s) => !s.foto && h.fotolar.includes(s.id) && fotoGerekli({ ...s, foto: true }));
+  const eksik = saklanacaklar(await db.hepsi('sorular'), h.fotolar, h.kota).filter((s) => !s.foto);
   if (!eksik.length) return;
   for (const [i, { id }] of eksik.entries()) {
     if (birak) return;
@@ -265,12 +275,10 @@ function planla(ms) {
   zamanlayici = setTimeout(esitle, ms);
 }
 
-async function gidecek(fotolar) {
-  const giden = new Set(fotolar);
-  const sorular = (await db.hepsi('sorular')).map((s) => {
-    const { foto, ...kalan } = s;
-    return giden.has(s.id) && fotoGerekli({ ...s, foto: true }) ? /* fotoğrafı daha inmemiş olabilir */ { ...kalan, foto: 'var' } : kalan;
-  });
+async function gidecek(fotolar, kota) {
+  const hepsi = await db.hepsi('sorular');
+  const kalacak = new Set(saklanacaklar(hepsi, fotolar, kota).map((s) => s.id));
+  const sorular = hepsi.map(({ foto, ...kalan }) => (fotolar.includes(kalan.id) && kalacak.has(kalan.id) ? { ...kalan, foto: 'var' } : kalan));
   const veri = {
     uygulama: 'yks-analiz', denemeler: await db.hepsi('denemeler'), sorular,
     gorevler: (await db.ayarGetir('gorevler')) ?? {}, konuTekrarlari: await db.kendiTekrarlari(), denemeTakvimi: await db.denemeTakvimi(),
@@ -279,7 +287,7 @@ async function gidecek(fotolar) {
 }
 
 async function fotolariGonder(h) {
-  const yeni = (await db.hepsi('sorular')).filter((s) => fotoGerekli(s) && !h.fotolar.includes(s.id));
+  const yeni = saklanacaklar(await db.hepsi('sorular'), h.fotolar, h.kota).filter((s) => !h.fotolar.includes(s.id));
   h.yerYok = false;
   for (const [i, s] of yeni.entries()) {
     if (birak) return;
@@ -309,6 +317,7 @@ async function esitleIs() {
       if (bekliyor && (!h.gonderilen || h.secim)) return; // ilk eşitleme sayfaya dönünce
       if (!bekliyor) {
         const y = await istek(h.oturum, `/kayit?surum=${h.surum}`);
+        h.kota = Number(y.headers.get('X-Kota')) || h.kota; // gelmediyse bilinen; hiç bilinmiyorsa hiçbir fotoğraf silinmez
         let uzak = y.status === 204 ? null : await y.json();
         if (uzak && h.giden && JSON.stringify(uzak.veri) === h.giden) { // kendi yazdığımız, cevabı kaybolmuş
           Object.assign(h, { surum: uzak.surum, gonderilen: h.giden, giden: '' });
@@ -334,7 +343,7 @@ async function esitleIs() {
       // Önce fotoğraflar: kayıtta adı geçen her fotoğraf sunucuda bulunsun
       await fotolariGonder(h);
       if (birak) return;
-      const { veri, metin } = await gidecek(h.fotolar);
+      const { veri, metin } = await gidecek(h.fotolar, h.kota);
       if (metin !== h.gonderilen) {
         surenYaz('Kaydediliyor…');
         h.giden = metin;
@@ -358,6 +367,7 @@ async function esitleIs() {
         h.fotolar = h.fotolar.filter((x) => x !== id);
         h.silinecek = h.silinecek.filter((x) => x !== id);
         await durumYaz(h);
+        if (h.yerYok) planla(BEKLEME); // yer açıldı, kalanlar da gitsin
       }
       await fotolariGetir(h);
       return;

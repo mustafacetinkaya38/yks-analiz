@@ -12,7 +12,7 @@ import { mesajGonder, say } from './sayac.js';
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.68';
+const SURUM = '1.69';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -3929,8 +3929,8 @@ async function hesapCiz() {
         <button class="buton" type="button" id="hesapCik">Çıkış yap</button>
         <button class="buton tehlike" type="button" id="hesapSil">Hesabımı sil</button>
       </div>
-      <p class="soluk kucuk">Soru fotoğrafları, Tekrar'da işin bitene kadar hesabında durur; sonra yalnızca bu cihazda kalır.
-        Bütün fotoğrafları saklamak için aşağıdan dosyaya yedek al.</p>`;
+      ${h.kota ? `<p class="soluk kucuk">Hesabındaki soru fotoğrafı: ${h.fotolar.length} / ${h.kota}. Yer dolunca, çözüp bitirdiğin en eski soruların
+        fotoğrafı hesabından silinir, bu cihazda kalır.</p>` : ''}`;
     bagla('hesapGonder', () => hesap.esitle());
     bagla('hesapSil', async () => {
       if (!confirm('Hesabın ve sunucudaki kopya silinsin mi? Bu cihazdaki denemelerin durur, ama artık yedeklenmez.')) return;
@@ -3986,7 +3986,7 @@ async function gizlilikSayfasi(nereden) {
       <h3>Giriş yaparsan</h3>
       <p>Giriş isteğe bağlı, uygulama hesapsız da aynı çalışır. Google'dan yalnızca hesabının numarasını alırız; adını, e-postanı ve şifreni almayız.</p>
       <p>Girince denemelerin, netlerin, eklediğin soruların konuları ve nedenleri, bitirdiğin işler, konu tekrarların ve deneme takvimin Cloudflare'daki
-        sunucumuza kopyalanır. Tekrar'da işi bitmemiş ya da nedenini seçmediğin soruların fotoğrafları da kopyalanır; işi bitince sunucudan silinir.</p>
+        sunucumuza kopyalanır. Soru fotoğrafların da belli bir sayıya kadar kopyalanır; dolunca en eskiler sunucudan silinir, cihazında kalır.</p>
       <p>Bu kopyayı kimseyle paylaşmayız, reklam için kullanmayız. Sunucuyu biz yönettiğimiz için kopyaya erişebiliriz.</p>
       <p>Ayarlar'daki <b>Hesabımı sil</b> düğmesi sunucudaki her şeyi siler. Cloudflare'ın kendi yedeğinde birkaç gün daha kalabilir. Çıkış yapmak kopyayı silmez.</p>`;
   const ek = !gelismis ? '' : `

@@ -27,7 +27,7 @@ export function tekrarlikMi(s) {
   return s.hataTuru === 'bilgi' || s.hataTuru === 'anlamadim' || sureMi(s);
 }
 
-// Sorunun fotoğrafına hâlâ ihtiyaç var mı: Tekrar'da işi bitmedi ya da nedeni henüz seçilmedi (hesap.js sunucuya bunları koyar)
+// Sorunun fotoğrafına hâlâ ihtiyaç var mı: Tekrar'da işi bitmedi ya da nedeni henüz seçilmedi (hesap.js kota dolunca önce bunları tutar)
 export function fotoGerekli(s) {
   return !!s.foto && (!s.hataTuru || tekrarlikMi(s)) && !s.tekrar?.ogrenildi;
 }
