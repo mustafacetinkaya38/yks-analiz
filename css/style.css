@@ -234,13 +234,31 @@ main > :is(.vitrin, .bugun-alan) { margin-top: -16px; }
 .balon text { fill: var(--serit-yazi); font: 600 13px 'Figtree', sans-serif; text-anchor: middle; }
 .balon path { fill: none; stroke: var(--serit-yazi); stroke-width: 3.7; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
 .balon.yeni path { animation: karala .7s cubic-bezier(.3, .1, .2, 1) both; }
-.optik-kart h2 { margin: 0; font-size: 34px; }
-.optik-kart-satir { margin: 6px 0 0; font-size: 18px; font-weight: 600; }
-.optik-kart .balonlar { grid-template-columns: repeat(10, minmax(0, 1fr)); margin: 18px 0; }
-.optik-kart .balon:is(:nth-child(5), :nth-child(10), :nth-child(20n)) circle { stroke-width: 3.6; } /* özel denemeler */
-.optik-kart .balon.yeni path { animation-delay: .4s; }
-.optik-kart ~ .buton { margin-top: 10px; }
-.kart-baglantisi { margin: 16px 0; }
+
+/* Optik kartın: iki temada da koyu kart, sarı baskı; sol kenarda optik formun okuyucu çizgileri */
+.optik-kart {
+  --serit-yazi: var(--sari); position: relative; overflow: hidden; margin: 16px 0; padding: 14px 18px 18px 30px; border-radius: 22px;
+  background: linear-gradient(140deg, #343842, #1e2026 60%); color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1), 0 10px 24px -12px rgba(30, 32, 38, .6);
+}
+.optik-kart::before { content: ''; position: absolute; left: 0; top: 22px; bottom: 22px; width: 10px; background: repeating-linear-gradient(var(--sari) 0 4px, transparent 4px 12px); }
+.optik-kart-ust { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.optik-kart-ust p { flex-basis: 100%; margin: 0; }
+.optik-kart h2 { margin: 0; font-size: 17px; color: var(--sari); }
+.optik-kart button { min-height: 44px; margin-right: -8px; padding: 0 8px; border: 0; background: none; color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.optik-kart-sayi { margin: 0; font: 700 22px/1 var(--baslik-font); }
+.optik-kart-sayi strong { margin-right: 4px; font-size: 68px; font-weight: 800; letter-spacing: -.02em; }
+.optik-kart-satir { margin: 8px 0 0; font-weight: 600; color: var(--sari); }
+.optik-kart .balonlar { grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; margin: 16px 0 14px; }
+.optik-kart .balonlar.sik { grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 4px 3px; }
+.optik-kart .sik text { display: none; } /* bu boyda okunmaz */
+.optik-kart .balon:not(:has(path)) { opacity: .55; }
+.optik-kart .balon:is(:nth-child(5), :nth-child(10), :nth-child(20n)) { opacity: 1; } /* özel denemeler */
+.optik-kart .balon:is(:nth-child(5), :nth-child(10), :nth-child(20n)) circle { stroke-width: 3.2; }
+.optik-kart .balon.yeni path { animation-delay: .5s; }
+.optik-kart-alt { margin: 0; font-size: 15px; color: #c9ccd4; }
+.optik-kart-alt b { color: #fff; }
+@media (prefers-reduced-motion: no-preference) { .optik-kart.yeni { animation: kart-gelis .5s cubic-bezier(.2, .8, .2, 1) both; } }
+@keyframes kart-gelis { from { opacity: 0; transform: perspective(900px) translateY(40px) rotateX(-18deg); } }
 @keyframes karala { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 
 /* Bir bölümün bütün soruları: doğru dolu, yanlış kırmızı, boş halka. Satır 40 sorudur; bölümler aynı ölçüde. */

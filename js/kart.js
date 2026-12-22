@@ -27,8 +27,8 @@ async function tuvalAc() {
   return { canvas, c, yaz };
 }
 
-function beyazKart(c, ust, boy) {
-  c.fillStyle = '#fff';
+function zemin(c, ust, boy, renk) {
+  c.fillStyle = renk;
   c.beginPath();
   if (c.roundRect) c.roundRect(60, ust, G - 120, boy, 48);
   else c.rect(60, ust, G - 120, boy); // iOS 15
@@ -63,7 +63,7 @@ export async function netKarti(deneme, sinav, tarih) {
   yaz('net', 72 + netEni + 24, ust + 330, `700 72px ${BASLIK}`);
 
   const kartUst = ust + 415;
-  beyazKart(c, kartUst, kartBoyu);
+  zemin(c, kartUst, kartBoyu, '#fff');
   dersler.forEach((b, i) => {
     const y = kartUst + 35 + i * satirBoyu;
     yaz(b.ad, 110, y + 62, `600 42px ${YAZI}`, { en: 620 });
@@ -87,32 +87,36 @@ export async function netKarti(deneme, sinav, tarih) {
   return bitir(tuval, kartUst + kartBoyu + 100);
 }
 
-// Girilen her deneme için karalanmış bir balon. satir: özel denemelerde altına yazılan cümle; karalama: balonun SVG yolu (32×32)
+// Uygulamadaki optik kartın resmi. satir: özel denemelerde yazılan cümle; karalama: balonun SVG yolu (32×32)
 export async function optikKartResmi({ sayi, balon }, satir, karalama) {
   const tuval = await tuvalAc();
   const { c, yaz } = tuval;
-  const satirSayisi = balon / 10;
-  const boy = Math.min(88, 900 / satirSayisi); // çok denemede balonlar küçülür, kart sığar
-  const kartBoyu = satirSayisi * boy + 80;
-  const ust = (Y - (470 + kartBoyu + 130)) / 2;
+  const sutun = balon > 40 ? 20 : 10; // uygulamadaki gibi: çok denemede balonlar küçülür
+  const boy = 820 / sutun;
+  const balonUst = satir ? 500 : 430;
+  const kartBoyu = balonUst + (balon / sutun) * boy + 70;
+  const ust = (Y - (kartBoyu + 130)) / 2;
 
-  yaz(String(sayi), 72, ust + 300, `800 340px ${BASLIK}`, { en: 640 });
-  const sayiEni = Math.min(640, c.measureText(String(sayi)).width);
-  yaz('deneme', 72 + sayiEni + 28, ust + 300, `700 84px ${BASLIK}`);
-  if (satir) yaz(satir, 80, ust + 400, `600 46px ${YAZI}`);
+  zemin(c, ust, kartBoyu, GRAFIT);
+  c.fillStyle = SARI;
+  for (let y = ust + 60; y < ust + kartBoyu - 60; y += 28) c.fillRect(60, y, 22, 9); // optik formun kenar çizgileri
+  yaz('Optik kartım', 130, ust + 110, `700 52px ${BASLIK}`, { renk: SARI });
+  yaz(String(sayi), 124, ust + 370, `800 300px ${BASLIK}`, { renk: '#fff', en: 560 });
+  const sayiEni = Math.min(560, c.measureText(String(sayi)).width);
+  yaz('deneme', 124 + sayiEni + 26, ust + 370, `700 76px ${BASLIK}`, { renk: '#fff' });
+  if (satir) yaz(satir, 130, ust + 455, `600 44px ${YAZI}`, { renk: SARI, en: 820 });
 
-  const kartUst = ust + 470;
-  beyazKart(c, kartUst, kartBoyu);
   const yol = new Path2D(karalama);
-  const olcek = (boy * 0.4) / 14;
+  const olcek = (boy * 0.42) / 14;
+  c.strokeStyle = SARI;
   for (let n = 0; n < balon; n++) {
     c.save();
-    c.translate(G / 2 + ((n % 10) - 4.5) * 88, kartUst + 40 + (Math.floor(n / 10) + 0.5) * boy);
+    c.translate(130 + ((n % sutun) + 0.5) * boy, ust + balonUst + (Math.floor(n / sutun) + 0.5) * boy);
     c.scale(olcek, olcek);
     c.translate(-16, -16);
     c.beginPath();
     c.arc(16, 16, 14, 0, Math.PI * 2);
-    c.strokeStyle = n < sayi ? GRAFIT : '#a9adb8';
+    c.globalAlpha = n < sayi ? 1 : 0.5;
     c.lineWidth = 1.8;
     c.stroke();
     if (n < sayi) {
@@ -124,5 +128,5 @@ export async function optikKartResmi({ sayi, balon }, satir, karalama) {
     }
     c.restore();
   }
-  return bitir(tuval, kartUst + kartBoyu + 100);
+  return bitir(tuval, ust + kartBoyu + 100);
 }

@@ -10,7 +10,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, konuAnahtari, konuTekrarlari, tekrarDu
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.61';
+const SURUM = '1.62';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -348,7 +348,8 @@ async function anaSayfa() {
   }
 
   const denemeSorulari = new Map();
-  for (const s of await db.hepsi('sorular')) {
+  const sorular = await db.hepsi('sorular');
+  for (const s of sorular) {
     if (!denemeSorulari.has(s.denemeId)) denemeSorulari.set(s.denemeId, []);
     denemeSorulari.get(s.denemeId).push(s);
   }
@@ -393,16 +394,18 @@ async function anaSayfa() {
       Verilerin yalnızca bu telefonda duruyor. Ayarlar'dan yedek al.</a>`;
   }
 
+  const kart = optikKart(denemeler, sorular);
+
   ustCubuk('Denemeler');
   surumYaz();
   ana.innerHTML = `
     <section id="vitrin"></section>
-    ${denemeler.length ? `<div class="katlananlar kart-baglantisi"><a class="katlanan" href="#/kart"><span>Optik kartın
-      <span class="soluk kucuk">${denemeler.length} deneme</span></span>${simge('sag')}</a></div>` : ''}
+    ${denemeler.length ? optikKartHtml(kart) : ''}
     ${hatirlatma}
     ${denemeler.length ? `<h2 class="baslik">Denemelerin</h2>${liste}` : ''}
   `;
   vitrinCiz(denemeler);
+  if (denemeler.length) kartPaylasBagla(kart);
 }
 
 function surumYaz() {
@@ -1460,43 +1463,52 @@ async function denemeDetay(id) {
   await soruBolumu(d, t);
 }
 
-// Optik kartın: girilen her deneme bir balon karalar. yeniId: az önce kaydedilen deneme; son balon o anda karalanır.
-async function optikKartSayfasi(yeniId) {
-  const denemeler = await db.hepsi('denemeler');
-  if (!denemeler.length) return location.replace('#/');
-  const k = optikKart(denemeler, await db.hepsi('sorular'));
-  const yeni = denemeler.some((d) => d.id === yeniId);
-  // Özel denemelerde güzel bir şey söylenir; net düştüyse ondan söz edilmez. Resme de yazıldığı için hitapsızdır
-  let satir = '';
-  if (k.durak) {
-    if (k.artis) satir = `İlk ${sinavAdi(k.artis.tur)} denemesinden beri +${sayiYaz(k.artis.fark)} net`;
-    else if (k.cozulen) satir = `Sonradan çözülen ${k.cozulen} soru`;
-    else if (k.dogru) satir = `Toplam ${sayiYaz(k.dogru)} doğru`;
-  }
+// Özel denemelerde güzel bir şey söylenir; net düştüyse ondan söz edilmez. Resme de yazıldığı için hitapsızdır
+function kartSatiri(k) {
+  if (!k.durak) return '';
+  if (k.artis) return `İlk ${sinavAdi(k.artis.tur)} denemesinden beri +${sayiYaz(k.artis.fark)} net`;
+  if (k.cozulen) return `Sonradan çözülen ${k.cozulen} soru`;
+  return k.dogru ? `Toplam ${sayiYaz(k.dogru)} doğru` : '';
+}
 
-  ustCubuk('Optik kartın', '#/');
-  ana.innerHTML = `
-    <section class="kutu optik-kart">
-      <h2>${k.durak ? `${k.sayi} deneme oldu` : yeni ? `${k.sayi}. denemen` : `${k.sayi} deneme girdin`}</h2>
+// Optik kartın: girilen her deneme bir balon karalar. Denemeler sayfasında durur, yeni deneme kaydedilince de çıkar.
+function optikKartHtml(k, yeni = false) {
+  const satir = kartSatiri(k);
+  return `<section class="optik-kart${yeni ? ' yeni' : ''}" aria-labelledby="optikKartAd">
+      <div class="optik-kart-ust">
+        <h2 id="optikKartAd">Optik kartın</h2>
+        <button type="button" id="kartPaylas" aria-label="Optik kartını paylaş">Paylaş</button>
+        <p class="kucuk" role="status" hidden></p>
+      </div>
+      <p class="optik-kart-sayi"><strong>${k.sayi}</strong> deneme</p>
       ${satir ? `<p class="optik-kart-satir">${esc(satir)}</p>` : ''}
-      <div class="balonlar" role="img" aria-label="${k.balon} balonun ${k.sayi} tanesi dolu">${
+      <div class="balonlar${k.balon > 40 ? ' sik' : ''}" role="img" aria-label="${k.balon} balonun ${k.sayi} tanesi dolu">${
         Array.from({ length: k.balon }, (_, i) => balon(i + 1, i < k.sayi, yeni && i === k.sayi - 1)).join('')}</div>
-      <p class="soluk">Girdiğin her deneme bir balon karalar.<br>${k.sonraki}.&nbsp;denemene ${k.sonraki - k.sayi} deneme kaldı.</p>
-    </section>
-    ${yeni ? '<button class="buton birincil genis" type="button" id="kartDevam">Devam et</button>' : ''}
-    <button class="buton genis" type="button" id="kartPaylas">Kartını paylaş</button>
-    <p class="kucuk hata" role="status" hidden></p>`;
-  if (yeni) {
-    // Geri tuşu ya da yenileme aynı denemeyi yeniden kutlamasın; çizilirken başka sayfaya dokunulduysa adres değişmez
-    if (location.hash === `#/kart/${yeniId}`) history.replaceState(null, '', '#/kart');
-    ana.querySelector('.balon.yeni').scrollIntoView({ block: 'center' }); // çok denemede ekranın altında kalıyor
-  }
-  // replace: denemeden geri dönünce kart yeniden açılmasın
-  document.getElementById('kartDevam')?.addEventListener('click', () => location.replace(`#/deneme/${yeniId}`));
+      <p class="optik-kart-alt">${k.sonraki}.&nbsp;denemene <b>${k.sonraki - k.sayi} deneme</b> kaldı</p>
+    </section>`;
+}
+
+function kartPaylasBagla(k) {
+  const satir = kartSatiri(k);
   paylasDugmesi(document.getElementById('kartPaylas'), ({ optikKartResmi }) => optikKartResmi(k, satir, KARALAMA), {
     ad: `optik-kartim-${k.sayi}.png`, baslik: 'Kartını paylaş', alt: `${k.sayi} deneme. ${satir}`,
     ipucu: 'Kartta konuların ve yanlışların yazmaz.',
   });
+}
+
+// Yeni deneme kaydedilince: son balon o anda karalanır
+async function optikKartSayfasi(yeniId) {
+  const denemeler = await db.hepsi('denemeler');
+  if (!denemeler.some((d) => d.id === yeniId)) return location.replace('#/'); // kart orada duruyor
+  const k = optikKart(denemeler, await db.hepsi('sorular'));
+  ustCubuk(`${k.sayi}. denemen`, '#/');
+  ana.innerHTML = `${optikKartHtml(k, true)}
+    <button class="buton birincil genis" type="button" id="kartDevam">Devam et</button>`;
+  // Geri tuşu ya da yenileme aynı denemeyi yeniden kutlamasın; çizilirken başka sayfaya dokunulduysa adres değişmez
+  if (location.hash === `#/kart/${yeniId}`) history.replaceState(null, '', '#/kart');
+  // replace: denemeden geri dönünce kart yeniden açılmasın
+  document.getElementById('kartDevam').addEventListener('click', () => location.replace(`#/deneme/${yeniId}`));
+  kartPaylasBagla(k);
 }
 
 // ciz: kart.js'i alıp resmi veren işlev. Hata, düğmenin hemen altındaki satıra yazılır.
