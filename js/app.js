@@ -12,7 +12,7 @@ import { mesajGonder, say } from './sayac.js';
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.80';
+const SURUM = '1.81';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -1574,7 +1574,7 @@ async function denemeDetay(id) {
       </div>
       <p class="uyari kucuk" id="fazlaSoru" role="status" hidden></p>
       <p class="soluk kucuk">${aiVar
-        ? 'Kitapçığın sayfasını çek: AI soruları ve boş ile yanlışları ayırır, sen kaydırarak nedenini seçersin.'
+        ? 'Kitapçığın sayfasını çek, yapamadığın soruların üstüne parmağınla kutu çiz. Konusunu AI bulur, nedenini sen kaydırarak seçersin.'
         : 'Kitapçığın sayfasını çek, yapamadığın soruların üstüne parmağınla kutu çiz. Dikkat hatalarını ve süren yetmeyenleri ekleme.'}
         Fotoğraf çekmeden, yalnızca konusunu seçerek de ekleyebilirsin.</p>
       ${d.eklemeBitti ? `<p class="kucuk" id="hatirlatmaKapali">Bugün sayfasındaki hatırlatma kapalı.
@@ -2014,6 +2014,7 @@ async function ayarlariOku() {
     anahtar: await aiAnahtari(),
     model: (await db.ayarGetir('geminiModel')) ?? VARSAYILAN_MODEL,
     isaretModeli: (await db.ayarGetir('isaretModeli')) ?? ISARET_VARSAYILAN,
+    aiAyirir: (await db.ayarGetir('soruAyirma')) === 'ai',
   };
 }
 
@@ -2508,8 +2509,8 @@ async function soruBolumu(deneme, t) {
     if (yer) yer.innerHTML = konuEtiketi(soru) + hataEtiketi(soru);
   }
 
-  // Fotoğraflar (sayfa ya da tek soru) → AI sorulara ayırır → kullanıcı yapamadıklarını seçer → eklenir.
-  // Anahtar yoksa, ayırma başarısızsa ya da yanlışsa kullanıcı soruları kendisi keser.
+  // Fotoğraflar (sayfa ya da tek soru) → kullanıcı yapamadıklarını kutuyla keser → eklenir → AI konusunu bulur.
+  // Ayarlarda "AI ayırsın" seçiliyse soruları AI ayırır, kullanıcı seçer; ayırma başarısızsa ya da yanlışsa kullanıcı soruları kendisi keser.
   async function fotoEkle(dosyalar) {
     const resimler = [...dosyalar].filter((f) => f.type.startsWith('image/') || f.type === '');
     if (!resimler.length) return;
@@ -2558,7 +2559,7 @@ async function soruBolumu(deneme, t) {
         }
         const kayit = { sayfa, adaylar: [], bolundu: false };
         sayfalar.push(kayit);
-        if (!ayarlar.anahtar) continue;
+        if (!ayarlar.anahtar || !ayarlar.aiAyirir) continue;
         if (surenler.size >= AYNI_ANDA) await Promise.race(surenler);
         const is = ayir(kayit).finally(() => surenler.delete(is));
         surenler.add(is);
@@ -4165,6 +4166,7 @@ async function ayarlarSayfasi() {
   const anahtar = (await db.ayarGetir('geminiAnahtar')) ?? '';
   const model = (await db.ayarGetir('geminiModel')) ?? VARSAYILAN_MODEL;
   const isaretModeli = (await db.ayarGetir('isaretModeli')) ?? ISARET_VARSAYILAN;
+  const ayirma = await db.ayarGetir('soruAyirma');
 
   const denemeSayisi = (await db.hepsi('denemeler')).length;
 
@@ -4202,18 +4204,24 @@ async function ayarlarSayfasi() {
       <p class="soluk kucuk">Anahtar yalnızca bu cihazda saklanır, yedek dosyasına yazılmaz.</p>
 
       <details class="gelismis">
-        <summary>Modeller <span class="soluk">(değiştirmen gerekmez)</span></summary>
+        <summary>AI seçenekleri <span class="soluk">(değiştirmen gerekmez)</span></summary>
         <label class="alan">Konu analizi
           <select id="model" data-ayar="geminiModel"></select>
         </label>
-        <label class="alan">Görsel iş: sayfadan soruları ayırma
+        <label class="alan">Sayfadaki soruları kim ayırsın
+          <select id="soruAyirma">
+            <option value="ben">Kendim kutuyla keserim</option>
+            <option value="ai"${ayirma === 'ai' ? ' selected' : ''}>AI ayırsın</option>
+          </select>
+        </label>
+        <label class="alan">AI ayırırsa kullanılacak model
           <select id="isaretModeli" data-ayar="isaretModeli"></select>
         </label>
         <p class="soluk kucuk" id="modelAciklama">
-          Görsel iş sayfa başına 1 istek harcar, güçlü model (Flash) ona ayrılır. Konu analizi soru başına 1 istek
-          harcar, onu kotası bol olan Flash Lite yapar. Güçlü modelin günlük kotası biterse o gün soruları da Lite ayırır.
+          Konu analizi soru başına 1 istek harcar, onu kotası bol olan Flash Lite yapar. Soruları AI ayırırsa sayfa başına
+          1 istek de güçlü modelden (Flash) gider; onun günlük kotası biterse o gün soruları da Lite ayırır.
         </p>
-        <span class="basari kucuk" id="modelMesaj" hidden>Model kaydedildi</span>
+        <span class="basari kucuk" id="modelMesaj" hidden>Kaydedildi</span>
       </details>
     </section>
   `;
@@ -4325,15 +4333,22 @@ function aiAyarlari(anahtar, model, isaretModeli) {
     kaydetDugme.disabled = false;
   });
 
+  const kaydedildi = () => {
+    const m = document.getElementById('modelMesaj');
+    m.hidden = false;
+    setTimeout(() => (m.hidden = true), 2000);
+  };
   for (const s of secimler) {
     s.kutu.addEventListener('change', async () => {
       s.secili = s.kutu.value;
       await db.ayarKaydet(s.kutu.dataset.ayar, s.secili);
-      const m = document.getElementById('modelMesaj');
-      m.hidden = false;
-      setTimeout(() => (m.hidden = true), 2000);
+      kaydedildi();
     });
   }
+  document.getElementById('soruAyirma').addEventListener('change', async (e) => {
+    await db.ayarKaydet('soruAyirma', e.target.value);
+    kaydedildi();
+  });
 
   if (anahtar) anahtariDene(true);
 }
