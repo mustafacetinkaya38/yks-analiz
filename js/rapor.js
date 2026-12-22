@@ -33,22 +33,28 @@ export function kacanDagilimi(d, sorular = []) {
   const bakilmayan = d.bolumler.filter((b) => cozulmemis(b) && b.sureYetmedi).reduce((t, b) => t + b.b, 0);
   const dikkat = sayi('dikkat');
   const sure = cozulenSure + bakilmayan;
-  const sureCozemedi = sure ? d.sureCozemedi ?? null : null;
+  // Sonradan soruların işareti kaldırılmış olabilir: çözülemeyen, süre yetmeyenden çok olamaz
+  const sureCozemedi = sure && d.sureCozemedi != null ? Math.min(d.sureCozemedi, sure) : null;
   return {
-    kacan: kacan + bakilmayan, dikkat, sure, sureCozemedi,
+    kacan: kacan + bakilmayan, dikkat, sure, cozulenSure, sureCozemedi,
     yapamadi: Math.max(0, kacan - dikkat - cozulenSure) + (sureCozemedi ?? 0),
     girildi: d.dikkat != null || d.sure != null || bakilmayan > 0,
   };
 }
 
-// Denemede sayısı girilmişse, tek tek dikkat ya da süre diye işaretlenmiş sorular o sayının içindedir;
-// ikinci kez sayılmaz
-const ayriSayilir = (s, g) => !(s.hataTuru === 'dikkat' && g.dikkat) && !(s.hataTuru === 'sure' && g.sure);
+// Yapılamayanların arasında sayılacak eklenmiş sorular. Denemede sayısı girilmişse, tek tek dikkat ya da süre
+// diye işaretlenmiş sorular o sayının içindedir, ikinci kez sayılmaz. Evde de çözülemeyen süre soruları
+// yapılamayanlara geçtiği için o kadarı yeniden katılır. (Hiç bakılmamış bölümün boşları işaretli sorulara karışmaz.)
+function sayilanSorular(sorular, g) {
+  const sureli = g.cozulenSure ? sorular.filter((s) => s.hataTuru === 'sure') : [];
+  const ayri = sorular.filter((s) => !(s.hataTuru === 'dikkat' && g.dikkat) && !sureli.includes(s));
+  return [...ayri, ...sureli.slice(0, Math.max(0, Math.min(g.sureCozemedi ?? 0, g.yapamadi - ayri.length)))];
+}
 
 // { eklenen, beklenen }: yapılamayan sorulardan kaçı eklendi. sorular: yalnızca bu denemeninkiler
 export function eklemeDurumu(deneme, sorular) {
   const g = kacanDagilimi(deneme, sorular);
-  return { eklenen: sorular.filter((s) => ayriSayilir(s, g)).length, beklenen: g.yapamadi };
+  return { eklenen: sayilanSorular(sorular, g).length, beklenen: g.yapamadi };
 }
 
 const enYeniOnce = (a, b) => b.deneme.tarih.localeCompare(a.deneme.tarih) || b.deneme.olusturma - a.deneme.olusturma;
@@ -64,9 +70,9 @@ export function eksikDenemeler(denemeler, sorular) {
 
 // Süresi yetmeyen soruları henüz evde çözülmemiş denemeler, en yeni önce: [{ deneme, sure }]
 // sureGecildi: kullanıcı "Çözmeyeceğim" dedi.
-export function sureBekleyenler(denemeler) {
+export function sureBekleyenler(denemeler, sorular) {
   return denemeler.filter((d) => !d.sureGecildi)
-    .map((deneme) => ({ deneme, ...kacanDagilimi(deneme) }))
+    .map((deneme) => ({ deneme, ...kacanDagilimi(deneme, sorular.filter((s) => s.denemeId === deneme.id)) }))
     .filter((x) => x.sure && x.sureCozemedi === null)
     .sort(enYeniOnce);
 }
@@ -89,9 +95,7 @@ export function nedenDokumu(denemeler, sorular) {
     const kendi = sorular.filter((s) => s.denemeId === d.id);
     const g = kacanDagilimi(d, kendi);
     const t = toplamlar(d);
-    for (const s of kendi) {
-      if (ayriSayilir(s, g)) yaz(s.hataTuru || '', 1, soruKaybi(s));
-    }
+    for (const s of sayilanSorular(kendi, g)) yaz(s.hataTuru || '', 1, soruKaybi(s));
     const yanlis = Math.min(g.dikkat, t.y);
     yaz('dikkat', g.dikkat, yanlis * KAYIP.yanlis + (g.dikkat - yanlis) * KAYIP.bos);
     const sure = g.sure - (g.sureCozemedi ?? 0);

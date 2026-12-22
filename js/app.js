@@ -10,7 +10,7 @@ import { ARALIK, sureMi, tekCozumYeterMi, konuAnahtari, konuTekrarlari, tekrarDu
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.57';
+const SURUM = '1.58';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -137,7 +137,8 @@ function yonlendir() {
 }
 
 async function sayfayiCiz() {
-  const [sayfa, id, ek] = location.hash.replace(/^#\/?/, '').split('/');
+  const adres = location.hash;
+  const [sayfa, id, ek] = adres.replace(/^#\/?/, '').split('/');
   // Filtre gibi aynı sayfada kalan bağlantılarda (data-yerinde) kaydırma yeri korunur
   if (!yerindeKal) window.scrollTo(0, 0);
   yerindeKal = false;
@@ -163,7 +164,8 @@ async function sayfayiCiz() {
         await denemeDetay(id);
         // Bugün'deki "Ekle": soru ekleme bölümüne iner; adres sonra sade haline döner
         // Son sorudaki "Bitti": konu tekrarı listesine iner
-        if (ek === 'ekle' || ek === 'konular') {
+        // Çizilirken başka sayfaya dokunulduysa adres geri alınmaz
+        if ((ek === 'ekle' || ek === 'konular') && location.hash === adres) {
           history.replaceState(null, '', `#/deneme/${id}`);
           document.getElementById(ek === 'ekle' ? 'soruBolumu' : 'konuTekrar')?.scrollIntoView();
         }
@@ -182,7 +184,7 @@ async function sayfayiCiz() {
         return await tekrarSayfasi(id);
       case 'sorular':
         await testSorulariSayfasi();
-        if (id === 'konular') {
+        if (id === 'konular' && location.hash === adres) {
           history.replaceState(null, '', '#/sorular');
           document.getElementById('konuTekrar')?.scrollIntoView();
         }
@@ -250,6 +252,9 @@ const kurulumAlani = () => (kurulumGerek() ? '<section class="kutu" id="kurulum"
 function kurulumCiz() {
   const kutu = document.getElementById('kurulum');
   if (!kutu) return;
+  // Ayarlar'da (Yedek al düğmesi orada): iPhone'da ana ekrandaki uygulama ve başka tarayıcı buradaki verileri görmez
+  const tasi = document.getElementById('yedekAl')
+    ? '<p><b>Burada deneme girdiysen</b> verilerin oraya kendiliğinden geçmez: önce aşağıdan <b>Yedek al</b>, sonra orada Ayarlar\'dan <b>Yedekten geri yükle</b>.</p>' : '';
   const adimlar = (l) => `<ol class="adimlar">${l.map((x) => `<li>${x}</li>`).join('')}</ol>`;
   if (kuruldu) {
     kutu.innerHTML = '<h3>Ana ekrana eklendi</h3><p role="status">Bu sayfayı kapat, uygulamayı ana ekrandaki simgesinden aç.</p>';
@@ -261,6 +266,7 @@ function kurulumCiz() {
       <p>Bu sayfa başka bir uygulamanın içinde açıldı. Burada girdiğin denemeler kaybolabilir.</p>
       <p>Köşedeki menüden tarayıcıda aç ya da adresi kopyalayıp ${iosMu ? "Safari'ye" : "Chrome'a"} yapıştır:</p>
       <p class="site-adresi">${esc(adres)}</p>
+      ${tasi}
       <button class="buton birincil genis" type="button" id="adresKopyala">Adresi kopyala</button>`;
     document.getElementById('adresKopyala').addEventListener('click', async (e) => {
       const dugme = e.currentTarget;
@@ -275,6 +281,7 @@ function kurulumCiz() {
   } else if (iosMu) {
     kutu.innerHTML = `<h3>Önce ana ekrana ekle</h3>
       <p>iPhone, ana ekrana eklenmemiş sitelerin verilerini silebilir. Denemelerin kaybolmasın diye uygulamayı oradan kullan.</p>
+      ${tasi}
       ${adimlar(['<b>Paylaş</b> düğmesine dokun (yukarı oklu kutu). Göremiyorsan önce üç noktaya dokun.',
         '<b>Ana Ekrana Ekle</b>\'yi seç.', 'Ana ekrandaki <b>Optik Kaydı</b>\'nı aç, oradan başla.'])}`;
   } else {
@@ -467,7 +474,7 @@ async function eksikleriOku(sorular) {
   }
   return {
     eklenmemis: eksikDenemeler(denemeler, sorular).slice(0, EKSIK_SINIRI),
-    sureli: sureBekleyenler(denemeler).slice(0, EKSIK_SINIRI),
+    sureli: sureBekleyenler(denemeler, sorular).slice(0, EKSIK_SINIRI),
     nedensiz: [...gruplar.values()].sort((a, b) => b.kaynak.tarih.localeCompare(a.kaynak.tarih)).slice(0, EKSIK_SINIRI),
   };
 }
@@ -525,12 +532,12 @@ function sureKutusu(sureli, kapatilan, cozulen) {
 }
 
 // "Kaçını yine çözemedin?" Kaydedince denemeye yazar ve sonra(güncel deneme) çağrılır
-function sureSor(kap, dugme, deneme, sonra) {
-  const { sure } = kacanDagilimi(deneme);
+function sureSor(kap, dugme, deneme, sorular, sonra) {
+  const { sure, sureCozemedi } = kacanDagilimi(deneme, sorular);
   dugme.hidden = true;
   kap.insertAdjacentHTML('beforeend', `<form class="gorev-sonuc">
     <label class="kucuk">${sure} sorudan kaçını yine çözemedin?<input type="number" name="cozemedi" min="0" max="${sure}"
-      inputmode="numeric" placeholder="Hepsini çözdüysen 0" value="${deneme.sureCozemedi ?? ''}" required></label>
+      inputmode="numeric" placeholder="Hepsini çözdüysen 0" value="${sureCozemedi ?? ''}" required></label>
     <button class="buton birincil">Kaydet</button>
     <button class="buton" type="button" data-vazgec>Vazgeç</button>
   </form>`);
@@ -696,7 +703,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null } =
   });
   yer.querySelectorAll('[data-sure-coz]').forEach((dugme) => dugme.addEventListener('click', () => {
     const { deneme } = sureli.find((x) => x.deneme.id === dugme.dataset.sureCoz);
-    sureSor(dugme.closest('.gorev'), dugme, deneme, (yeni) => bugunCiz({ cozulen: yeni }));
+    sureSor(dugme.closest('.gorev'), dugme, deneme, sorular.filter((s) => s.denemeId === deneme.id), (yeni) => bugunCiz({ cozulen: yeni }));
   }));
 }
 
@@ -1419,7 +1426,7 @@ function kacanOzetiCiz(deneme, sorular, sonra) {
     <button class="buton genis" type="button" data-sayi-yaz>Sayıları değiştir</button>`;
   yer.querySelector('[data-sayi-yaz]').addEventListener('click', () => kacanSor(yer, deneme, sorular, sonra));
   const dugme = yer.querySelector('[data-sure-coz]');
-  dugme?.addEventListener('click', () => sureSor(dugme.closest('.gorev'), dugme, deneme, sonra));
+  dugme?.addEventListener('click', () => sureSor(dugme.closest('.gorev'), dugme, deneme, sorular, sonra));
 }
 
 // Dikkat ve süre sayıları deneme sayfasındaki kutuda yazılır; bütün deneme düzenlemeye açılmaz
@@ -1719,13 +1726,17 @@ async function soruAnalizi(soru, tur, ayarlar, durumBildir) {
     if (!(e instanceof AiHatasi && e.durdur)) {
       soru.analizHata = e.message;
       await db.alanlariKaydet('sorular', soru.id, { analizHata: e.message });
+      analizBildir(soru.id);
     }
     throw e;
   }
   Object.assign(soru, alanlar);
   await db.alanlariKaydet('sorular', soru.id, alanlar);
-  window.dispatchEvent(new CustomEvent('soruAnalizi', { detail: soru.id })); // kaydırmalı ekranda konu belirsin
+  analizBildir(soru.id);
 }
+
+// Kaydırmalı ekrandaki konu yazıları yenilensin. id yoksa toplu analiz bitmiş ya da durmuştur
+const analizBildir = (id) => window.dispatchEvent(new CustomEvent('soruAnalizi', { detail: id }));
 
 // Sorunun yalnızca verilen alanlarını kaydeder: önce güncel kayıt okunur (arka planda AI analizi
 // yazmış olabilir), sonra alanlar üstüne yazılır. Soru silinmişse geri getirilmez.
@@ -2097,7 +2108,7 @@ async function soruBolumu(deneme, t) {
       const { eklenen, beklenen } = eklemeDurumu(deneme, sorular);
       document.getElementById('soruBaslik').textContent = beklenen && !eklenen
         ? `${aiVar ? 'Kaçan' : 'Yapamadığın'} ${beklenen} soruyu ekle` : aiVar ? 'Kaçan sorular' : 'Yapamadığın sorular';
-      document.getElementById('soruSayac').textContent = eklenen ? `${eklenen}/${beklenen} eklendi` : '';
+      document.getElementById('soruSayac').textContent = eklenen && beklenen ? `${eklenen}/${beklenen} eklendi` : '';
       kacanOzetiCiz(deneme, sorular, (yeni) => {
         Object.assign(deneme, yeni);
         ustBilgiyiYaz();
@@ -2304,6 +2315,7 @@ async function soruBolumu(deneme, t) {
       );
     } finally {
       surenAnaliz = null;
+      analizBildir();
       if (ekranda()) ustBilgiyiYaz();
       // Kullanıcı sayfadan çıkıp aynı denemeye döndüyse o ekranı güncel sonuçlarla yeniden çiz
       else if (location.hash === kaynakYolu(deneme)) yonlendir();
@@ -2863,11 +2875,13 @@ async function nedenlerSayfasi(id) {
 
   // Analiz arka planda sürüyorsa konular geldikçe yazılır
   const analizGeldi = async (e) => {
+    if (!aiVar) return;
+    if (!e.detail) return sorular.forEach((s, i) => konuYaz(kap.children[i], s));
     const i = sorular.findIndex((s) => s.id === e.detail);
     if (i < 0 || !kap.isConnected) return;
     const g = await db.getir('sorular', e.detail);
     if (!g || !kap.isConnected) return;
-    Object.assign(sorular[i], { ders: g.ders, konu: g.konu });
+    Object.assign(sorular[i], { ders: g.ders, konu: g.konu, analizHata: g.analizHata });
     konuYaz(kap.children[i], sorular[i]);
     if (sorular[i].hataTuru === 'bilgi') tekrarYaz(kap.children[i], sorular[i]);
   };
@@ -3778,7 +3792,8 @@ function aiAyarlari(anahtar, model, isaretModeli) {
     if (!sessiz) anahtarDurumu('Deneniyor…', 'soluk');
     try {
       modelleriCiz(await modelleriGetir(deger));
-      anahtarDurumu('Anahtar çalışıyor. AI analizi kullanıma hazır.', 'basari');
+      anahtarDurumu(localStorage.getItem(UCRETSIZ_DENE) ? 'Anahtar çalışıyor. AI için yukarıdan Pro\'yu seç.'
+        : 'Anahtar çalışıyor. AI analizi kullanıma hazır.', 'basari');
     } catch (err) {
       anahtarDurumu(err instanceof AiHatasi ? err.message : 'Anahtar denenemedi.', 'hata');
     }
