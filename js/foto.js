@@ -172,6 +172,68 @@ export async function sayfaBosluklari(sayfa) {
   }
 }
 
+// ---- Renkli izin üstü karalanmış mı? ----
+// Öğrenci yanlış yere koyduğu fosforlu izi kurşunla karalayıp iptal eder: kurşun çizgiler izin her yerine yayılır.
+// Temiz izin altında yalnızca şık harfi vardır, bir bölümünü kaplar. Sonuç: bakılan yerdeki bütün izler karalanmışsa true.
+// veri: RGBA; alan: [x1, y1, x2, y2] piksel. Çok küçük parçalar ve ince kalem çizgileri sayılmaz (o zaman false).
+const KARA_YAYILMA = 0.8; // gerçek işaretlerde ölçüldü: karalanmış en az 0,97, temiz en çok 0,56
+export function karalanmisMi(veri, G, alan) {
+  const izler = izleriBul(veri, G, alan);
+  // Kâğıdın rengi izin hemen çevresinden alınır: geniş alanda gölge ölçümü bozuyor
+  return izler.length > 0 && izler.every(({ kutu: [a, b, c, d] }) => {
+    const p = Math.round(G / 48);
+    const [iz] = izleriBul(veri, G, [Math.max(alan[0], a - p), Math.max(alan[1], b - p), Math.min(alan[2], c + p), Math.min(alan[3], d + p)]);
+    return iz?.yayilma >= KARA_YAYILMA;
+  });
+}
+
+// Alandaki belirgin renkli izler, büyükten küçüğe: { adet, yayilma: kurşuna değen kısmı (0–1), kutu }
+function izleriBul(veri, G, [x1, y1, x2, y2]) {
+  const g = x2 - x1; const y = y2 - y1;
+  if (g < 5 || y < 5) return [];
+  const kagit = [0, 1, 2].map((k) => {
+    const l = [];
+    for (let j = y1; j < y2; j++) for (let i = x1; i < x2; i++) l.push(veri[(j * G + i) * 4 + k]);
+    return Math.max(60, l.sort((p, q) => p - q)[Math.floor(l.length * 0.75)]);
+  });
+  const renkli = new Uint8Array(g * y); const kursun = new Uint8Array(g * y);
+  for (let j = 0; j < y; j++) for (let i = 0; i < g; i++) {
+    const p = ((y1 + j) * G + x1 + i) * 4;
+    const [r, ye, m] = kagit.map((k, n) => Math.min(255, veri[p + n] * 235 / k));
+    const renk = Math.max(r, ye, m) - Math.min(r, ye, m);
+    const parlak = 0.3 * r + 0.59 * ye + 0.11 * m;
+    if (renk >= 30) renkli[j * g + i] = 1;
+    if (parlak < 125 && renk < 75) kursun[j * g + i] = 1;
+  }
+  // Birbirine değen renkli ve kurşun pikseller tek izdir
+  const R = Math.max(2, Math.round(G / 360));
+  const gorulen = new Uint8Array(g * y);
+  const izler = [];
+  for (let bas = 0; bas < g * y; bas++) {
+    if (!renkli[bas] || gorulen[bas]) continue;
+    const yigin = [bas]; gorulen[bas] = 1;
+    let adet = 0; let yakin = 0;
+    const kutu = [g, y, 0, 0];
+    while (yigin.length) {
+      const n = yigin.pop(); const i = n % g; const j = (n - i) / g;
+      adet++;
+      kutu[0] = Math.min(kutu[0], i); kutu[1] = Math.min(kutu[1], j); kutu[2] = Math.max(kutu[2], i + 1); kutu[3] = Math.max(kutu[3], j + 1);
+      let var_ = false;
+      for (let b = -R; b <= R; b++) for (let c = -R; c <= R; c++) {
+        const s = i + b; const t = j + c;
+        if (s < 0 || t < 0 || s >= g || t >= y) continue;
+        const q = t * g + s;
+        if (kursun[q]) var_ = true;
+        if (renkli[q] && !gorulen[q]) { gorulen[q] = 1; yigin.push(q); }
+      }
+      if (var_) yakin++;
+    }
+    izler.push({ adet, yayilma: yakin / adet, kutu: [x1 + kutu[0], y1 + kutu[1], x1 + kutu[2], y1 + kutu[3]] });
+  }
+  izler.sort((a, b) => b.adet - a.adet);
+  return izler.filter((x) => x.adet >= Math.max(R * R * 12, izler[0].adet * 0.25));
+}
+
 // ---- Kontrol kalemi izi gerçekten renkli mi? ----
 // AI'ın "kontrol kalemi" dediği her kutuya fotoğraftan bakılır. Kurşun kalem gri, kâğıt beyaza yakındır;
 // mor fosforlu ya da kırmızı tükenmez belirgin renklidir. Önce kâğıdın rengi beyaza çekilir (sarımsı
@@ -218,11 +280,11 @@ export async function renkOlcer(sayfa) {
   for (let i = 0; i < veri.length; i += 4 * 7) ornek.push(renk(i));
   const esik = Math.max(RENK_EN_AZ, dilim(ornek, 0.75) + RENK_PAYI);
 
-  return (kutu, pay = 0) => {
-    const y1 = Math.floor(Math.max(0, kutu[0] - pay) / 1000 * Y);
-    const x1 = Math.floor(Math.max(0, kutu[1] - pay) / 1000 * G);
-    const y2 = Math.ceil(Math.min(1000, kutu[2] + pay) / 1000 * Y);
-    const x2 = Math.ceil(Math.min(1000, kutu[3] + pay) / 1000 * G);
+  const piksel = (kutu, pay) => [
+    Math.floor(Math.max(0, kutu[1] - pay) / 1000 * G), Math.floor(Math.max(0, kutu[0] - pay) / 1000 * Y),
+    Math.ceil(Math.min(1000, kutu[3] + pay) / 1000 * G), Math.ceil(Math.min(1000, kutu[2] + pay) / 1000 * Y)];
+  const olc = (kutu, pay = 0) => {
+    const [x1, y1, x2, y2] = piksel(kutu, pay);
     let renkli = 0;
     for (let y = y1; y < y2; y++) {
       for (let x = x1; x < x2; x++) {
@@ -234,4 +296,6 @@ export async function renkOlcer(sayfa) {
     const alan = ((kutu[2] - kutu[0]) / 1000 * Y) * ((kutu[3] - kutu[1]) / 1000 * G);
     return { renkli, alan };
   };
+  olc.karalanmis = (kutu) => karalanmisMi(veri, G, piksel(kutu, 0));
+  return olc;
 }

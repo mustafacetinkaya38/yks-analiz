@@ -12,7 +12,7 @@ import { mesajGonder, say } from './sayac.js';
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.72';
+const SURUM = '1.73';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -2369,6 +2369,7 @@ function soruKesme(sayfalar, not = '', secilen = 0) {
 // Süren toplu analiz (deneme id'si). Sayfadan çıkıp dönünce ikinci bir analiz başlamasın.
 let surenAnaliz = null;
 // Fotoğraflar sırayla işlenir: biri işlenirken çekilen fotoğraf sıraya girer, seçim ekranları üst üste açılmaz
+const AYNI_ANDA = 3; // aynı anda AI'a giden sayfa; ücretsiz kotanın dakikalık sınırını da aşmasın
 let fotoSirasi = Promise.resolve();
 let siradakiFoto = 0;
 
@@ -2519,22 +2520,15 @@ async function soruBolumu(deneme, t) {
     let ayirmaKapali = false;
     let kesmeNotu = '';
     let acilamayan = 0;
-    try {
-      for (let i = 0; i < resimler.length; i++) {
-        const etiket = resimler.length > 1 ? ` (${i + 1}/${resimler.length})` : '';
-        durumGoster(`Fotoğraf hazırlanıyor${etiket}…`);
-        const sayfa = await sayfaHazirla(resimler[i]);
-        if (!sayfa) {
-          acilamayan++;
-          continue;
-        }
-        const kayit = { sayfa, adaylar: [], bolundu: false };
-        sayfalar.push(kayit);
-        if (!ayarlar.anahtar || ayirmaKapali) continue;
-        durumGoster(`AI soruları ayırıyor${etiket}…`);
+    let biten = 0;
+    const etiket = () => (resimler.length > 1 ? ` (${biten}/${resimler.length} sayfa bitti)` : '');
+    const ayir = async (kayit) => {
+        if (ayirmaKapali) return;
+        const { sayfa } = kayit;
+        durumGoster(`AI soruları ayırıyor${etiket()}…`);
         let kutular = [];
         try {
-          const ayrilan = await sayfayiAyir(sayfa, ayarlar, (bilgi) => durumGoster(bilgi));
+          const ayrilan = await sayfayiAyir(sayfa, ayarlar, (bilgi) => durumGoster(bilgi + etiket()));
           kutular = ayrilan.sorular;
           if (ayrilan.uyari) uyarilar.add(ayrilan.uyari);
         } catch (e) {
@@ -2542,13 +2536,34 @@ async function soruBolumu(deneme, t) {
           kesmeNotu = `AI ayıramadı: ${e.message}`;
           if (e instanceof AiHatasi && e.durdur) ayirmaKapali = true;
         }
+        biten++;
+        durumGoster(`AI soruları ayırıyor${etiket()}…`);
         if (!kutular.length) {
           kesmeNotu ||= 'AI bu fotoğrafta soru bulamadı.';
-          continue;
+          return;
         }
         kayit.adaylar = kutular.map((k) => ({ foto: k.foto, numara: k.numara, isaret: k.isaret, okuma: k.okuma }));
         kayit.bolundu = true;
+    };
+    try {
+      // Sayfalar aynı anda ayrılır (en çok AYNI_ANDA); fotoğraflar bellek dolmasın diye tek tek hazırlanır
+      const surenler = new Set();
+      for (const resim of resimler) {
+        if (!surenler.size) durumGoster('Fotoğraf hazırlanıyor…');
+        const sayfa = await sayfaHazirla(resim);
+        if (!sayfa) {
+          acilamayan++;
+          biten++;
+          continue;
+        }
+        const kayit = { sayfa, adaylar: [], bolundu: false };
+        sayfalar.push(kayit);
+        if (!ayarlar.anahtar) continue;
+        if (surenler.size >= AYNI_ANDA) await Promise.race(surenler);
+        const is = ayir(kayit).finally(() => surenler.delete(is));
+        surenler.add(is);
       }
+      await Promise.all(surenler);
     } catch (e) {
       console.error(e);
       durumGoster(`Fotoğraf eklenemedi: ${e.message}`, 'hata');

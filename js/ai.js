@@ -47,6 +47,7 @@ function hataMesaji(kod, veri) {
   return hata;
 }
 
+const YEDEKLI_SURE = 30000; // öteki model hazırsa bu kadar beklenir
 const ZAMAN_ASIMI = 60000; // zayıf bağlantıda istek sonsuza dek beklemesin
 
 // Sayfa yeniden görünür olunca (kamera kapanıp uygulamaya dönülünce) çözülür
@@ -64,14 +65,14 @@ function gorunurOlunca() {
 
 // Kamera açılınca telefon tarayıcıyı arka plana alır ve süren istek kopabilir.
 // İstek sırasında uygulama arka plandaysa, dönünce istek bir kez daha gönderilir.
-async function istekAt(yol, anahtar, govde) {
+async function istekAt(yol, anahtar, govde, sure = ZAMAN_ASIMI) {
   for (let deneme = 0; ; deneme++) {
     let yanit;
     let arkaPlanda = document.hidden;
     const izle = () => { if (document.hidden) arkaPlanda = true; };
     document.addEventListener('visibilitychange', izle);
     const iptal = new AbortController();
-    const zamanlayici = setTimeout(() => iptal.abort(), ZAMAN_ASIMI);
+    const zamanlayici = setTimeout(() => iptal.abort(), sure);
     try {
       yanit = await fetch(`${TEMEL}/${yol}`, {
         method: govde ? 'POST' : 'GET',
@@ -87,10 +88,12 @@ async function istekAt(yol, anahtar, govde) {
         await gorunurOlunca();
         continue;
       }
-      throw new AiHatasi(
-        iptal.signal.aborted ? 'Gemini 1 dakikada yanıt vermedi. İnternet bağlantını kontrol edip tekrar dene.' : 'İnternete bağlanılamadı.',
+      const hata = new AiHatasi(
+        iptal.signal.aborted ? `Gemini ${sure / 1000} saniyede yanıt vermedi. İnternet bağlantını kontrol edip tekrar dene.` : 'İnternete bağlanılamadı.',
         { durdur: true }
       );
+      if (iptal.signal.aborted) hata.kod = 504; // yanıt vermeyen sunucu gibi: varsa öteki modele geçilir
+      throw hata;
     } finally {
       clearTimeout(zamanlayici);
       document.removeEventListener('visibilitychange', izle);
@@ -192,7 +195,7 @@ async function jsonUret(modelAdi, anahtar, govde, durumBildir, yedekVar = false)
   let veri;
   for (let deneme = 0; ; deneme++) {
     try {
-      veri = await istekAt(`models/${encodeURIComponent(modelAdi)}:generateContent`, anahtar, govde);
+      veri = await istekAt(`models/${encodeURIComponent(modelAdi)}:generateContent`, anahtar, govde, yedekVar ? YEDEKLI_SURE : ZAMAN_ASIMI);
       break;
     } catch (e) {
       if (!e.bekle || deneme >= KOTA_TEKRAR || e.bekle > 90 || (yedekVar && e.kod >= 500)) throw e;
@@ -483,7 +486,10 @@ export function isaretleriBelirle(sorular, isaretler, olc) {
     if (!olc) return secim;
     // Kurşun kalem izini renkli sanmasın: izin yerinde gerçekten renkli mürekkep var mı
     if (is.izKutusu) {
-      const { renkli, alan } = olc(sayfayaCevir(is.izKutusu, kirpAlani(s.kutu)), IZ_PAYI);
+      const iz = sayfayaCevir(is.izKutusu, kirpAlani(s.kutu));
+      // AI karalanıp iptal edilmiş izi kaçırabiliyor ve komşu şıkka yazabiliyor: izin hizasındaki bütün satıra bakılır
+      if (olc.karalanmis?.([Math.max(s.kutu[0], iz[0] - IZ_PAYI), s.kutu[1], Math.min(s.kutu[2] + IZ_PAYI, iz[2] + IZ_PAYI), s.kutu[3]])) return '';
+      const { renkli, alan } = olc(iz, IZ_PAYI);
       if (renkli >= Math.max(6, alan * 0.015)) return secim;
     }
     // Yedek: izin yeri kaymış olabilir; sorunun kendisinde belirgin renkli mürekkep varsa yine seçilir
@@ -515,6 +521,11 @@ const kotaUyarisi = (isaret, genel, ilk) => (ilk
   ? `${isaret} modelinin bugünkü ücretsiz kotası bitti; işaretler bugün ${genel} ile okunuyor `
     + '(daha az tutarlı, AI satırına göz at). Kota her gün 10–11 arası yenilenir.'
   : `İşaretler bugün ${genel} ile okunuyor (Flash kotası bitti).`);
+
+// İşaret modeli yanıt vermediyse bir süre denenmez: her sayfada yeniden beklenmesin
+const ISARET_BEKLE = 12000; // işaret modeline bu kadar öncelik tanınır
+const YOGUN_ARA = 10 * 60000;
+let yogunBitis = 0;
 
 // Sonuç: { sorular: [{numara, kutu, foto, isaret, okuma}], uyari }. İkinci adım olmazsa sorular işaretsiz gelir.
 // model: soruları ayırma modeli. isaretModeli: Yanlış/Boş için işaret kontrolü modeli; kotası biterse model kullanılır.
@@ -571,7 +582,7 @@ export async function sayfayiAyir(sayfa, { anahtar, model, isaretModeli }, durum
       return jsonUret(hangi, anahtar, {
         contents: [{ role: 'user', parts: parcalar }],
         generationConfig: ayar(ISARET_SEMASI),
-      }, durumBildir, hangi !== modelAdi);
+      }, hangi === modelAdi ? () => {} : durumBildir, hangi !== modelAdi);
     };
     // En yüksek çözünürlüğü desteklemeyen model 400 verirse ayarsız tekrar
     const iste = async (hangi) => {
@@ -582,21 +593,32 @@ export async function sayfayiAyir(sayfa, { anahtar, model, isaretModeli }, durum
         return istek(hangi, false);
       }
     };
-    let kullanilan = isaretAdi !== modelAdi && kotaBittiMi(isaretAdi) ? modelAdi : isaretAdi;
-    let uyari = kullanilan !== isaretAdi ? kotaUyarisi(isaretAdi, modelAdi, false) : '';
+    const kotaBitti = isaretAdi !== modelAdi && kotaBittiMi(isaretAdi);
+    const yogunUyarisi = `${isaretAdi} modeli şu an kullanılamadı; işaretler ${modelAdi} ile okundu.`;
+    const kullanilan = kotaBitti || Date.now() < yogunBitis ? modelAdi : isaretAdi;
+    let uyari = kotaBitti ? kotaUyarisi(isaretAdi, modelAdi, false) : kullanilan !== isaretAdi ? yogunUyarisi : '';
+    // Genel modele de aynı anda sorulur: işaret modeli ISARET_BEKLE içinde gelmezse ya da düşerse onun hazır cevabı kullanılır
+    const yedek = kullanilan !== modelAdi ? iste(modelAdi) : null;
+    yedek?.catch(() => {}); // hatası gerekirse aşağıda ele alınır
     let cevap2;
     try {
-      cevap2 = await iste(kullanilan);
+      const asil = iste(kullanilan);
+      asil.catch(() => {});
+      const ilk = !yedek ? { c: await asil } : await Promise.race([asil.then((c) => ({ c })),
+        bekle(ISARET_BEKLE).then(() => yedek).then((c) => ({ c, yedekten: true })).catch(() => asil.then((c) => ({ c })))]);
+      cevap2 = ilk.c;
+      if (ilk.yedekten) {
+        uyari = yogunUyarisi;
+        yogunBitis = Date.now() + YOGUN_ARA; // sonraki sayfalar da beklemesin
+      }
     } catch (e) {
       // İşaret modelinin kotası bittiyse, model yoksa ya da Google tarafında geçici sorun varsa (5xx, Flash'ta
       // "aşırı yük" sık oluyor) bu sayfa genel modelle okunur
       if (kullanilan === modelAdi || (e.kod !== 429 && e.kod !== 404 && !(e.kod >= 500))) throw e;
       if (e.gunluk) kotaBittiKaydet(isaretAdi);
-      uyari = e.gunluk ? kotaUyarisi(isaretAdi, modelAdi, true)
-        : `${isaretAdi} modeli şu an kullanılamadı; bu sayfanın işaretleri ${modelAdi} ile okundu.`;
-      kullanilan = modelAdi;
-      durumBildir('AI işaretli soruları kontrol ediyor…');
-      cevap2 = await iste(modelAdi);
+      if (e.kod >= 500) yogunBitis = Date.now() + YOGUN_ARA;
+      uyari = e.gunluk ? kotaUyarisi(isaretAdi, modelAdi, true) : yogunUyarisi;
+      cevap2 = await yedek;
     }
     const okunan = isaretleriOku(cevap2.sorular, kutular.length);
     const olc = await renkOlcer(sayfa);
