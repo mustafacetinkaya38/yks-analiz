@@ -4,7 +4,7 @@
 //  sorular:   { id, denemeId, foto: Blob, durum: 'yanlis' | 'bos', hataTuru, ders, konu, tekrar?, olusturma }
 //             Deneme dışı test soruları: denemeId 'test', sınav türü sorunun kendi 'tur' alanında
 //  ayarlar:   anahtar → değer (Gemini anahtarı, model, bulut bağlantısı; gorevler: biten işler,
-//             konuTekrarlari: kullanıcının yazdığı konu tekrarı işleri)
+//             konuTekrarlari: kullanıcının yazdığı konu tekrarı işleri, denemeTakvimi: gelecek denemeler)
 
 const DB_ADI = 'yks-analiz';
 const DB_SURUMU = 1;
@@ -158,6 +158,24 @@ export async function konuTekrariSil(id) {
   degisti();
 }
 
+// Gelecek denemeler: [{ id, tarih, tur, ad }]. Sonucu girilince ya da kullanıcı kaldırınca listeden çıkar.
+export async function denemeTakvimi() {
+  return (await ayarGetir('denemeTakvimi')) ?? [];
+}
+
+// Okuma ve yazma tek işlemde: art arda iki değişiklik birbirini ezmez
+async function takvimDegistir(degistir) {
+  const tx = (await ac()).transaction('ayarlar', 'readwrite');
+  const d = tx.objectStore('ayarlar');
+  const istek = d.get('denemeTakvimi');
+  istek.onsuccess = () => d.put(degistir(istek.result ?? []), 'denemeTakvimi');
+  await bitince(tx);
+  degisti();
+}
+
+export const takvimeEkle = ({ tarih, tur, ad }) => takvimDegistir((l) => [...l, { id: yeniId(), tarih, tur, ad }]);
+export const takvimdenSil = (id) => takvimDegistir((l) => l.filter((x) => x.id !== id));
+
 // v1.41'de "İşlem hatası", v1.51'de "Bir detayı kaçırdım" kaldırıldı; ikisi de "Dikkat" ile birleşti. Eski kayıtlar çevrilir.
 const DIKKAT_OLANLAR = ['islem', 'detay'];
 const hatayiGuncelle = (s) => (DIKKAT_OLANLAR.includes(s.hataTuru) ? { ...s, hataTuru: 'dikkat' } : s);
@@ -189,7 +207,7 @@ export async function yedekDosyasi() {
   const parcalar = [
     `{"uygulama":"yks-analiz","yedekSurumu":${YEDEK_SURUMU},"tarih":${JSON.stringify(new Date().toISOString())},`,
     `"denemeler":${JSON.stringify(denemeler)},"gorevler":${JSON.stringify((await ayarGetir('gorevler')) ?? {})},`,
-    `"konuTekrarlari":${JSON.stringify(await kendiTekrarlari())},"sorular":[`,
+    `"konuTekrarlari":${JSON.stringify(await kendiTekrarlari())},"denemeTakvimi":${JSON.stringify(await denemeTakvimi())},"sorular":[`,
   ];
   for (let i = 0; i < sorular.length; i++) {
     const s = sorular[i];
@@ -218,13 +236,15 @@ export async function yedektenYukle(veri) {
     if (![d.siralama, d.katilimci, d.dikkat, d.sure, d.sureCozemedi].every((x) => x == null || sayiMi(x))) throw bozuk();
   }
   if (veri.sorular !== undefined && !Array.isArray(veri.sorular)) throw bozuk();
-  // v1.50'den eski yedekte bu ikisi yoktur; o zaman cihazdakiler kalır
-  const { gorevler, konuTekrarlari } = veri;
+  // v1.50'den eski yedekte ilk ikisi, v1.60'tan eskisinde takvim yoktur; o zaman cihazdakiler kalır
+  const { gorevler, konuTekrarlari, denemeTakvimi: takvim } = veri;
   const tarihMi = (x) => typeof x === 'string' && !Number.isNaN(Date.parse(x));
   if (gorevler !== undefined && !(gorevler && typeof gorevler === 'object' && !Array.isArray(gorevler)
     && Object.values(gorevler).every((g) => tarihMi(g?.bitti)))) throw bozuk();
   if (konuTekrarlari !== undefined && !(Array.isArray(konuTekrarlari) && konuTekrarlari.every((g) =>
     g && [g.id, g.ders, g.konu, g.ad].every((x) => typeof x === 'string') && tarihMi(g.eklendi)))) throw bozuk();
+  if (takvim !== undefined && !(Array.isArray(takvim) && takvim.every((x) => x && x.id
+    && [x.id, x.tur, x.ad].every((y) => typeof y === 'string') && /^\d{4}-\d\d-\d\d$/.test(x.tarih) && tarihMi(x.tarih)))) throw bozuk();
   // Her şey işlem başlamadan hazırlanır ve denetlenir; IndexedDB işlemi beklerken kapanır.
   const sorular = [];
   for (const s of veri.sorular || []) {
@@ -254,6 +274,7 @@ export async function yedektenYukle(veri) {
     sorular.forEach((s) => sDepo.put(s));
     if (gorevler) tx.objectStore('ayarlar').put(gorevler, 'gorevler');
     if (konuTekrarlari) tx.objectStore('ayarlar').put(konuTekrarlari, 'konuTekrarlari');
+    if (takvim) tx.objectStore('ayarlar').put(takvim, 'denemeTakvimi');
   } catch (e) {
     // Bir kayıt yazılamazsa işlem geri alınır: silme (clear) de iptal olur, eski veriler kalır.
     tx.abort();

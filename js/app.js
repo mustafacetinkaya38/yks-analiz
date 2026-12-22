@@ -4,13 +4,13 @@ import * as bulut from './bulut.js';
 import { fotoKucult, kirp, sayfaHazirla } from './foto.js';
 import { dersler, dersBul, konununDersi } from './konular.js';
 import { AiHatasi, VARSAYILAN_MODEL, ISARET_VARSAYILAN, ILGILI_SINIRI, ilgiliKonulariDuzelt, soruyuAnalizEt, sayfayiAyir, modelleriGetir } from './ai.js';
-import { cozulmemis, denemeRaporu, eklemeDurumu, eksikDenemeler, gecmisRaporu, gidisat, kacanDagilimi, nedenDokumu, sureBekleyenler, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
+import { cozulmemis, denemeOncesi, denemeRaporu, eklemeDurumu, eksikDenemeler, gecmisRaporu, gidisat, kacanDagilimi, nedenDokumu, sureBekleyenler, takvimDurumu, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
 import { ARALIK, sureMi, tekCozumYeterMi, konuAnahtari, konuTekrarlari, tekrarDurumu, tekrarListesi, cozdumSonucu, cozemedimSonucu } from './tekrar.js';
 
 const ana = document.getElementById('ana');
 
 // Ana sayfanın sağ üstünde görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.59';
+const SURUM = '1.60';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -114,7 +114,7 @@ function ustCubuk(baslik, geri = null, sag = null) {
   document.title = baslik === 'Optik Kaydı' ? baslik : `${baslik} · Optik Kaydı`;
 }
 
-const SEKMELER = { bugun: 'bugun', tekrar: 'bugun', sorular: 'bugun', '': 'denemeler', yeni: 'denemeler', deneme: 'denemeler', duzenle: 'denemeler',
+const SEKMELER = { bugun: 'bugun', tekrar: 'bugun', sorular: 'bugun', takvim: 'bugun', '': 'denemeler', yeni: 'denemeler', deneme: 'denemeler', duzenle: 'denemeler',
   soru: 'denemeler', nedenler: 'denemeler', rapor: 'denemeler', gecmis: 'gecmis', ayarlar: 'ayarlar', gizlilik: 'ayarlar' };
 
 function sekmeSec(sayfa) {
@@ -165,7 +165,8 @@ async function sayfayiCiz() {
       case 'bugun':
         return await bugunSayfasi();
       case 'yeni':
-        return denemeFormu();
+        // Takvimden gelen denemenin tarihi, türü ve adı hazır gelir
+        return denemeFormu(undefined, 0, id && (await db.denemeTakvimi()).find((x) => x.id === id));
       case 'deneme':
         await denemeDetay(id);
         // Bugün'deki "Ekle": soru ekleme bölümüne iner; adres sonra sade haline döner
@@ -195,6 +196,8 @@ async function sayfayiCiz() {
           document.getElementById('konuTekrar')?.scrollIntoView();
         }
         return;
+      case 'takvim':
+        return await takvimSayfasi();
       case 'ayarlar':
         return await ayarlarSayfasi();
       default:
@@ -209,13 +212,13 @@ async function sayfayiCiz() {
 }
 
 // Alt menüdeki Bugün sekmesinde kalan iş sayısı plandaki işler, bugün tekrar varsa o,
-// bir de soruları eklenmemiş, süresi yetmeyenleri çözülmemiş ya da nedeni seçilmemiş denemeler
+// bir de yarım kalanlar: sonucu girilmemiş, soruları eklenmemiş, süresi yetmeyenleri çözülmemiş ya da nedeni seçilmemiş denemeler
 async function bugunRozeti() {
   try {
     const sorular = await db.hepsi('sorular');
-    const { eklenmemis, sureli, nedensiz } = await eksikleriOku(sorular);
+    const { girilmeyen, eklenmemis, sureli, nedensiz } = await eksikleriOku(sorular);
     const n = (await planOku()).yapilacak.length + (tekrarListesi(sorular, await konulariOku()).bugun.length ? 1 : 0)
-      + eklenmemis.length + sureli.length + nedensiz.length;
+      + girilmeyen.length + eklenmemis.length + sureli.length + nedensiz.length;
     const r = document.getElementById('bugunSayi');
     r.textContent = n > 99 ? '99+' : String(n);
     r.hidden = n === 0;
@@ -464,7 +467,7 @@ function balon(no, dolu, yeni) {
 // Bugün'de en fazla bu kadar eksik deneme hatırlatılır (eski denemeler sayfayı doldurmasın)
 const EKSIK_SINIRI = 3;
 
-// Kullanıcının tamamlaması gerekenler: yapamadığı soruları eklenmemiş denemeler, süresi yetmeyip henüz evde
+// Kullanıcının tamamlaması gerekenler: takvimde günü geçmiş ama girilmemiş denemeler, yapamadığı soruları eklenmemiş denemeler, süresi yetmeyip henüz evde
 // çözülmemiş sorular ve neden kaçtığı işaretlenmemiş sorular (nedeni olmayan soru Tekrar'a giremez). nedensiz: [{ kaynak, sorular }], en yeni önce; test soruları da dahil
 async function eksikleriOku(sorular) {
   const denemeler = await db.hepsi('denemeler');
@@ -479,6 +482,7 @@ async function eksikleriOku(sorular) {
     gruplar.set(kaynak.id, g);
   }
   return {
+    girilmeyen: takvimDurumu(await db.denemeTakvimi(), bugun()).gecen.slice(0, EKSIK_SINIRI),
     eklenmemis: eksikDenemeler(denemeler, sorular).slice(0, EKSIK_SINIRI),
     sureli: sureBekleyenler(denemeler, sorular).slice(0, EKSIK_SINIRI),
     nedensiz: [...gruplar.values()].sort((a, b) => b.kaynak.tarih.localeCompare(a.kaynak.tarih)).slice(0, EKSIK_SINIRI),
@@ -487,19 +491,140 @@ async function eksikleriOku(sorular) {
 
 const denemeAdi = (d) => (d.test ? 'Test soruların' : d.ad || `${sinavAdi(d.tur)} denemesi`);
 
-function nedensizKutusu(nedensiz) {
-  if (!nedensiz.length) return '';
-  return `<section class="kutu eksikler" aria-labelledby="nedensizBaslik">
-      <h2 id="nedensizBaslik">Neden kaçtığını işaretlemedin</h2>
-      <ul class="gorevler">${nedensiz.map(({ kaynak, sorular }) => {
-        const ad = esc(denemeAdi(kaynak));
-        const yol = `#/nedenler/${esc(kaynak.id)}`;
-        return `<li class="gorev">
-          <div class="gorev-yazi"><a class="gorev-ad" href="${yol}">${ad}</a>
-            <span class="soluk kucuk">${sorular.length} soru${sorular.length === 1 && sorular[0].konu ? ` · ${esc(sorular[0].konu)}` : ''}</span></div>
-          <a class="buton" href="${yol}" aria-label="İşaretle: ${ad}">İşaretle</a></li>`;
-      }).join('')}</ul>
+// Bugün'deki tek "Yarım kalanlar" kutusu: her satır bir denemenin bir eksiği.
+// kapatilan: az önce kapatılan hatırlatma { deneme, alan }. cozulen: az önce süre sonucu yazılan deneme
+function yarimKalanlar({ girilmeyen, eklenmemis, sureli, nedensiz }, kapatilan, cozulen) {
+  const satir = (ad, yol, bilgi, dugme, vazgec = '') => `<li class="gorev">
+      <div class="gorev-yazi"><a class="gorev-ad" href="${yol}">${ad}</a>
+        <span class="soluk kucuk">${bilgi}</span>${vazgec}</div>
+      ${dugme}</li>`;
+  const git = (yol, yazi, ad) => `<a class="buton" href="${yol}" aria-label="${yazi}: ${ad}">${yazi}</a>`;
+  const kapat = (id, alan, yazi, ad) =>
+    `<button class="baglanti-dugme" type="button" data-kapat="${esc(id)}" data-alan="${alan}" aria-label="${yazi}: ${ad}">${yazi}</button>`;
+  const satirlar = [
+    ...girilmeyen.map((x) => {
+      const ad = esc(denemeAdi(x));
+      const yol = `#/yeni/${esc(x.id)}`;
+      return satir(ad, yol, `${kisaTarih(x.tarih)} · sonucunu yazmadın`, git(yol, 'Gir', ad),
+        `<button class="baglanti-dugme" type="button" data-takvimden-sil="${esc(x.id)}" aria-label="Bu denemeye katılmadım: ${ad}">Bu denemeye katılmadım</button>`);
+    }),
+    ...eklenmemis.map(({ deneme: d, eklenen, beklenen }) => {
+      const ad = esc(denemeAdi(d));
+      return satir(ad, `#/deneme/${esc(d.id)}`,
+        `${kisaTarih(d.tarih)} · yapamadığın ${beklenen} ${eklenen ? `sorudan ${eklenen} tanesi eklendi` : 'soruyu eklemedin'}`,
+        git(`#/deneme/${esc(d.id)}/ekle`, 'Ekle', ad), kapat(d.id, 'eklemeBitti', eklenen ? 'Kalanı eklemeyeceğim' : 'Eklemeyeceğim', ad));
+    }),
+    // Süresi yetmeyen sorular evde çözülür; çözülemeyenler yapılamayan soru sayılır ve eklenir
+    ...sureli.map(({ deneme: d, sure }) => {
+      const ad = esc(denemeAdi(d));
+      return satir(ad, `#/deneme/${esc(d.id)}`, `${kisaTarih(d.tarih)} · süren yetmeyen ${sure} soruyu evde çöz`,
+        `<button class="buton" type="button" data-sure-coz="${esc(d.id)}" aria-label="Çözdüm: ${ad}">Çözdüm</button>`,
+        kapat(d.id, 'sureGecildi', 'Çözmeyeceğim', ad));
+    }),
+    ...nedensiz.map(({ kaynak, sorular }) => {
+      const ad = esc(denemeAdi(kaynak));
+      const yol = `#/nedenler/${esc(kaynak.id)}`;
+      return satir(ad, yol, `${sorular.length} sorunun neden kaçtığını işaretlemedin${sorular.length === 1 && sorular[0].konu ? ` · ${esc(sorular[0].konu)}` : ''}`,
+        git(yol, 'İşaretle', ad));
+    }),
+  ];
+  const n = cozulen?.sureCozemedi;
+  const alt = (kapatilan ? `<p class="kucuk" role="status">${esc(denemeAdi(kapatilan.deneme))} artık hatırlatılmayacak.
+      <button class="baglanti-dugme" type="button" data-geri-al="${esc(kapatilan.deneme.id)}" data-alan="${kapatilan.alan}">Geri al</button></p>` : '')
+    + (cozulen ? `<p class="kucuk" role="status">${n
+      ? `Çözemediğin ${n} soru yapamadıklarının arasına girdi. <a href="#/deneme/${esc(cozulen.id)}/ekle">Şimdi ekle</a>`
+      : 'Hepsini çözdün: bu sorularda sorun yalnızca süreymiş.'}</p>` : '');
+  if (!satirlar.length) return alt && `<section class="kutu eksikler">${alt}</section>`;
+  return `<section class="kutu eksikler" aria-labelledby="yarimBaslik">
+      <h2 id="yarimBaslik">Yarım kalanlar</h2>
+      <ul class="gorevler">${satirlar.join('')}</ul>
+      ${alt}
     </section>`;
+}
+
+// ---- Deneme takvimi ----
+
+// "Bugün", "Yarın", bu haftaysa gün adı, daha uzaksa tarih
+function yaklasanGun(tarih, kalan) {
+  if (kalan < 2) return kalan ? 'Yarın' : 'Bugün';
+  return new Date(tarih + 'T00:00:00').toLocaleDateString('tr-TR', kalan < 7 ? { weekday: 'long' } : { day: 'numeric', month: 'long' });
+}
+
+// Bugün'deki sıradaki deneme ve kendi kayıtlarından kısa hatırlatma
+function siradakiDeneme({ siradaki, kalan }, denemeler, sorular) {
+  if (!siradaki.length) return '';
+  const turler = [...new Set(siradaki.map((x) => x.tur))];
+  const ozet = turler.map((tur) => {
+    const { konu, neden, denemeSayisi } = denemeOncesi(denemeler, sorular, tur, DONEM_SINIRI);
+    const satirlar = [konu && `En çok tekrar eden konu: <b>${esc(konu.konu)}</b> (${konu.denemeSayisi} denemede)`,
+      neden && `En çok net götüren neden: <b>${esc(neden.ad)}</b> (${kayipYaz(neden.kayip)})`].filter(Boolean);
+    return satirlar.length ? `<p class="soluk kucuk">${denemeSayisi > 1 ? `Son ${denemeSayisi}` : 'Son'} ${esc(sinavAdi(tur))} denemende</p>
+      <ul class="deneme-oncesi">${satirlar.map((x) => `<li>${x}</li>`).join('')}</ul>` : '';
+  }).join('');
+  const adlar = siradaki.map((x) => x.ad).filter(Boolean).map(esc);
+  return `<section class="kutu eksikler" aria-labelledby="takvimBaslik">
+      <h2 id="takvimBaslik">${yaklasanGun(siradaki[0].tarih, kalan)} ${turler.map((t) => esc(sinavAdi(t))).join(' ve ')}${kalan ? `, ${kalan} gün kaldı` : ' denemen var'}</h2>
+      ${adlar.length ? `<p class="soluk kucuk">${adlar.join(', ')}</p>` : ''}
+      ${ozet}
+      ${kalan ? '' : siradaki.map((x) => `<a class="buton genis" href="#/yeni/${esc(x.id)}">${siradaki.length > 1 ? `${esc(denemeAdi(x))}: sonucu gir` : 'Bitince sonucunu gir'}</a>`).join('')}
+    </section>`;
+}
+
+async function takvimSayfasi(sonTur = 'TYT') {
+  const takvim = (await db.denemeTakvimi()).sort((a, b) => a.tarih.localeCompare(b.tarih));
+  if (!location.hash.startsWith('#/takvim')) return; // bu arada başka sayfaya geçildi
+  ustCubuk('Deneme takvimi', '#/bugun');
+  ana.innerHTML = `
+    <p class="soluk">Gireceğin denemelerin tarihini bir kez yaz. Yaklaşınca Bugün'de kaç gün kaldığını ve en çok neye dikkat etmen gerektiğini görürsün.</p>
+    <form class="kutu" id="takvimForm" novalidate>
+      <div class="iki-alan">
+        <label class="alan">Tarih
+          <input type="date" name="tarih" min="${bugun()}" required>
+        </label>
+        <label class="alan">Tür
+          <select name="tur">${Object.entries(SINAVLAR).map(([k, s]) => `<option value="${k}" ${k === sonTur ? 'selected' : ''}>${s.ad}</option>`).join('')}</select>
+        </label>
+      </div>
+      <label class="alan">Deneme adı <span class="soluk">(isteğe bağlı)</span>
+        <input type="text" name="ad" maxlength="60" placeholder="Örn. 3D Türkiye Geneli 4">
+      </label>
+      <p class="hata kucuk" id="takvimHata" role="alert" hidden></p>
+      <button class="buton birincil genis">Ekle</button>
+    </form>
+    ${takvim.length ? `<section class="kutu eksikler"><ul class="gorevler">${takvim.map((x) => `<li class="gorev">
+      <div class="gorev-yazi"><span class="gorev-ad">${esc(denemeAdi(x))}</span>
+        <span class="soluk kucuk">${new Date(x.tarih + 'T00:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' })}${x.ad ? ` · ${esc(sinavAdi(x.tur))}` : ''}</span></div>
+      <button class="buton" type="button" data-takvimden-sil="${esc(x.id)}" aria-label="Kaldır: ${esc(denemeAdi(x))}, ${tarihYaz(x.tarih)}">Kaldır</button></li>`).join('')}</ul></section>`
+      : '<p class="bos">Takvimin boş.</p>'}`;
+  const form = document.getElementById('takvimForm');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const [tarih, tur, ad] = ['tarih', 'tur', 'ad'].map((x) => form.elements[x].value.trim());
+    // Bilgisayarda yıla 5 hane yazılabiliyor; öyle bir kayıt yedekten geri yüklenmez
+    const hata = !/^\d{4}-\d\d-\d\d$/.test(tarih) ? 'Tarih seç.' : tarih < bugun() ? 'Geçmiş bir denemeyi Denemeler sekmesinden gir.'
+      : takvim.some((x) => x.tarih === tarih && x.tur === tur && x.ad === ad) ? 'Bu deneme takvimde zaten var.' : '';
+    const yer = document.getElementById('takvimHata');
+    yer.textContent = hata;
+    yer.hidden = !hata;
+    const dugme = form.querySelector('button');
+    if (hata || dugme.disabled) return;
+    dugme.disabled = true; // çift dokunuşta iki kez eklenmesin
+    try {
+      await db.takvimeEkle({ tarih, tur, ad });
+    } catch (err) {
+      yer.textContent = 'Kaydedilemedi: ' + err.message;
+      yer.hidden = false;
+      dugme.disabled = false;
+      return;
+    }
+    await takvimSayfasi(tur);
+  });
+  ana.querySelectorAll('[data-takvimden-sil]').forEach((dugme) => dugme.addEventListener('click', async () => {
+    dugme.disabled = true;
+    await db.takvimdenSil(dugme.dataset.takvimdenSil);
+    await takvimSayfasi(form.elements.tur.value);
+    bugunRozeti();
+  }));
 }
 
 // "Eklemeyeceğim" (alan: eklemeBitti) ve "Çözmeyeceğim" (sureGecildi) yalnızca Bugün'deki hatırlatmayı kapatır
@@ -509,32 +634,6 @@ async function hatirlatmaAyarla(id, alan, kapali) {
   const { [alan]: _, ...kalan } = d;
   await db.kaydet('denemeler', kapali ? { ...kalan, [alan]: true } : kalan);
   bugunRozeti();
-}
-
-// Az önce kapatılan hatırlatma için "Geri al" satırı. kapatilan: { deneme, alan }
-const geriAlYaz = (kapatilan, alan) => (kapatilan?.alan === alan ? `<p class="kucuk" role="status">${esc(denemeAdi(kapatilan.deneme))} artık hatırlatılmayacak.
-      <button class="baglanti-dugme" type="button" data-geri-al="${esc(kapatilan.deneme.id)}" data-alan="${alan}">Geri al</button></p>` : '');
-
-// Süresi yetmeyen sorular evde çözülür; çözülemeyenler yapılamayan soru sayılır ve eklenir.
-// cozulen: az önce sonucu yazılan deneme (kalan soruları eklemeye yönlendirmek için)
-function sureKutusu(sureli, kapatilan, cozulen) {
-  const n = cozulen?.sureCozemedi;
-  const alt = geriAlYaz(kapatilan, 'sureGecildi') + (cozulen ? `<p class="kucuk" role="status">${n
-    ? `Çözemediğin ${n} soru yapamadıklarının arasına girdi. <a href="#/deneme/${esc(cozulen.id)}/ekle">Şimdi ekle</a>`
-    : 'Hepsini çözdün: bu sorularda sorun yalnızca süreymiş.'}</p>` : '');
-  if (!sureli.length) return alt && `<section class="kutu eksikler">${alt}</section>`;
-  return `<section class="kutu eksikler" aria-labelledby="sureBaslik">
-      <h2 id="sureBaslik">Süren yetmeyen soruları evde çöz</h2>
-      <ul class="gorevler">${sureli.map(({ deneme: d, sure }) => {
-        const ad = esc(denemeAdi(d));
-        return `<li class="gorev">
-          <div class="gorev-yazi"><a class="gorev-ad" href="#/deneme/${esc(d.id)}">${ad}</a>
-            <span class="soluk kucuk">${kisaTarih(d.tarih)} · ${sure} soru</span>
-            <button class="baglanti-dugme" type="button" data-kapat="${esc(d.id)}" data-alan="sureGecildi" aria-label="Çözmeyeceğim: ${ad}">Çözmeyeceğim</button></div>
-          <button class="buton" type="button" data-sure-coz="${esc(d.id)}" aria-label="Çözdüm: ${ad}">Çözdüm</button></li>`;
-      }).join('')}</ul>
-      ${alt}
-    </section>`;
 }
 
 // "Kaçını yine çözemedin?" Kaydedince denemeye yazar ve sonra(güncel deneme) çağrılır
@@ -564,24 +663,6 @@ function sureSor(kap, dugme, deneme, sorular, sonra) {
   });
 }
 
-// Yapılamayan soruları eklenmemiş denemelerin hatırlatması
-function eksikKutusu(eksikler, kapatilan) {
-  const geriAl = geriAlYaz(kapatilan, 'eklemeBitti');
-  if (!eksikler.length) return geriAl && `<section class="kutu eksikler">${geriAl}</section>`;
-  return `<section class="kutu eksikler" aria-labelledby="eksikBaslik">
-      <h2 id="eksikBaslik">Yapamadığın soruları eklemedin</h2>
-      <ul class="gorevler">${eksikler.map(({ deneme: d, eklenen, beklenen }) => {
-        const ad = esc(denemeAdi(d));
-        return `<li class="gorev">
-          <div class="gorev-yazi"><a class="gorev-ad" href="#/deneme/${esc(d.id)}">${ad}</a>
-            <span class="soluk kucuk">${kisaTarih(d.tarih)} · ${eklenen ? `${beklenen} sorudan ${eklenen} tanesi eklendi` : `${beklenen} soru`}</span>
-            <button class="baglanti-dugme" type="button" data-kapat="${esc(d.id)}" data-alan="eklemeBitti" aria-label="${eklenen ? 'Kalanı eklemeyeceğim' : 'Eklemeyeceğim'}: ${ad}">${eklenen ? 'Kalanı eklemeyeceğim' : 'Eklemeyeceğim'}</button></div>
-          <a class="buton" href="#/deneme/${esc(d.id)}/ekle" aria-label="Ekle: ${ad}">Ekle</a></li>`;
-      }).join('')}</ul>
-      ${geriAl}
-    </section>`;
-}
-
 // yeniBiten: az önce bitirilen işin kimliği; balonu o anda karalanır.
 // kapatilan, cozulen: az önce kapatılan hatırlatma ve süre sonucu yazılan deneme (altlarında kısa bilgi çıkar)
 async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null } = {}) {
@@ -589,7 +670,9 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null } =
   if (!yer) return;
   const { biten, planVar, not, isler, yapilacak, bitenler, sonraki } = await planOku();
   const sorular = await db.hepsi('sorular');
-  const { eklenmemis, sureli, nedensiz } = await eksikleriOku(sorular);
+  const eksikler = await eksikleriOku(sorular);
+  const takvim = await db.denemeTakvimi();
+  const takvimBilgi = takvimDurumu(takvim, bugun());
   const tekrar = tekrarListesi(sorular, await konulariOku());
   const tekrarVar = tekrar.bugun.length > 0;
   // Bugün tekrar çözüldü ve sırada soru kalmadıysa o da biten bir iş
@@ -665,9 +748,8 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null } =
       ${ilerleme}
     </section>
     ${siradaki}
-    ${eksikKutusu(eklenmemis, kapatilan)}
-    ${sureKutusu(sureli, kapatilan, cozulen)}
-    ${nedensizKutusu(nedensiz)}
+    ${siradakiDeneme(takvimBilgi, await db.hepsi('denemeler'), sorular)}
+    ${yarimKalanlar(eksikler, kapatilan, cozulen)}
     ${not ? `<p class="oneri">${esc(not)}</p>` : ''}
     ${sonra.length || tekrarSatiri ? `<h2 class="baslik">Sonra</h2>
       <section class="kutu"><ul class="gorevler">${sonra.map(satir).join('')}${tekrarSatiri}</ul></section>` : ''}
@@ -678,6 +760,8 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null } =
     ${sonraki.length ? katlanan('sonrakiGunler', 'Sonraki günler', sonraki.map((g) => `<h3 class="gorev-baslik">${
       esc(new Date(g.tarih + 'T00:00:00').toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' }))
     }</h3>${liste(g.gorevler)}`).join('')) : ''}
+    <a class="katlanan" href="#/takvim"><span>Deneme takvimi <span class="soluk kucuk">${
+      takvim.length ? `${takvim.length} deneme` : 'gireceğin denemelerin tarihini yaz'}</span></span>${simge('sag')}</a>
     ${tekrarVar ? '' : `<a class="katlanan" href="#/tekrar"><span>Tekrar listesi <span class="soluk kucuk">${siradakiTekrar}</span></span>${simge('sag')}</a>`}
     </div>`;
 
@@ -695,6 +779,12 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null } =
     await bugunCiz();
     bugunRozeti();
   }));
+  yer.querySelectorAll('[data-takvimden-sil]').forEach((dugme) => dugme.addEventListener('click', async () => {
+    dugme.disabled = true;
+    await db.takvimdenSil(dugme.dataset.takvimdenSil);
+    await bugunCiz();
+    bugunRozeti();
+  }));
   yer.querySelectorAll('[data-kapat]').forEach((dugme) => dugme.addEventListener('click', async () => {
     dugme.disabled = true;
     const { kapat: id, alan } = dugme.dataset;
@@ -708,7 +798,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null } =
     await bugunCiz();
   });
   yer.querySelectorAll('[data-sure-coz]').forEach((dugme) => dugme.addEventListener('click', () => {
-    const { deneme } = sureli.find((x) => x.deneme.id === dugme.dataset.sureCoz);
+    const { deneme } = eksikler.sureli.find((x) => x.deneme.id === dugme.dataset.sureCoz);
     sureSor(dugme.closest('.gorev'), dugme, deneme, sorular.filter((s) => s.denemeId === deneme.id), (yeni) => bugunCiz({ cozulen: yeni }));
   }));
 }
@@ -947,9 +1037,12 @@ function kacanHatasi(dikkat, sure, kacan) {
   return '';
 }
 
-function denemeFormu(mevcut, soruSayisi = 0) {
+// takvimden: Bugün'deki takvimden açıldıysa o kayıt. Yarım kalan deneme varsa önce o gelir
+function denemeFormu(mevcut, soruSayisi = 0, takvimden = null) {
   const taslak = mevcut ? null : taslakOku();
-  let tur = mevcut?.tur ?? taslak?.tur ?? 'TYT';
+  const planli = !taslak && SINAVLAR[takvimden?.tur] ? takvimden : null;
+  const takvimId = taslak ? taslak.takvimId : planli?.id;
+  let tur = mevcut?.tur ?? taslak?.tur ?? planli?.tur ?? 'TYT';
   const turKilitli = soruSayisi > 0;
 
   ustCubuk(mevcut ? 'Denemeyi düzenle' : 'Yeni deneme', mevcut ? `#/deneme/${mevcut.id}` : '#/');
@@ -963,11 +1056,11 @@ function denemeFormu(mevcut, soruSayisi = 0) {
       </div>
       ${turKilitli ? `<p class="soluk kucuk">Bu denemeye ${soruSayisi} soru eklendiği için türü değiştirilemez.</p>` : ''}
       <label class="alan">Tarih
-        <input type="date" name="tarih" value="${esc(mevcut?.tarih ?? bugun())}" required>
+        <input type="date" name="tarih" value="${esc(mevcut?.tarih ?? planli?.tarih ?? bugun())}" required>
       </label>
       <label class="alan">Deneme adı <span class="soluk">(isteğe bağlı)</span>
         <input type="text" name="ad" maxlength="60" placeholder="Örn. 3D Türkiye Geneli 4"
-          value="${esc(mevcut?.ad ?? '')}">
+          value="${esc(mevcut?.ad ?? planli?.ad ?? '')}">
       </label>
       <p class="soluk kucuk">Doğru ve yanlış sayısını yaz; boş kendiliğinden hesaplanır.</p>
       <div id="bolumler"></div>
@@ -1164,7 +1257,7 @@ function denemeFormu(mevcut, soruSayisi = 0) {
     if (mevcut) return;
     const alanlar = Object.fromEntries([...form.elements].filter((x) => x.name).map((x) => [x.name, x.value]));
     const { tarih: _, ...girilen } = alanlar;
-    if (Object.values(girilen).some(Boolean)) localStorage.setItem(TASLAK, JSON.stringify({ tur, alanlar, sureBolumleri: [...sureBolumleri] }));
+    if (Object.values(girilen).some(Boolean)) localStorage.setItem(TASLAK, JSON.stringify({ tur, alanlar, sureBolumleri: [...sureBolumleri], takvimId }));
     else localStorage.removeItem(TASLAK);
   }
   form.addEventListener('input', () => {
@@ -1173,7 +1266,7 @@ function denemeFormu(mevcut, soruSayisi = 0) {
   });
   document.getElementById('taslakSil')?.addEventListener('click', () => {
     localStorage.removeItem(TASLAK);
-    denemeFormu();
+    denemeFormu(undefined, 0, takvimden);
   });
 
   bolumlerKutu.addEventListener('input', (e) => {
@@ -1260,7 +1353,16 @@ function denemeFormu(mevcut, soruSayisi = 0) {
       hataYeri.hidden = false;
       return;
     }
-    if (!mevcut) localStorage.removeItem(TASLAK);
+    if (!mevcut) {
+      localStorage.removeItem(TASLAK);
+      // Takvimdeki karşılığı artık girildi; türü değiştirildiyse başka bir denemedir
+      try {
+        const ayniTur = (await db.denemeTakvimi()).filter((x) => x.tur === tur);
+        const ayniGun = ayniTur.filter((x) => x.tarih === tarih);
+        const girilen = ayniTur.find((x) => x.id === takvimId) ?? ayniGun.find((x) => x.ad === kayit.ad) ?? ayniGun[0];
+        if (girilen) await db.takvimdenSil(girilen.id);
+      } catch (err) { console.error(err); } // deneme kaydedildi; takvimde kalan elle kaldırılır
+    }
     location.hash = `#/deneme/${kayit.id}`;
   });
 
@@ -3220,10 +3322,11 @@ async function gecmisSayfasi(turParam, donemParam) {
     tekrarBolumu = `<p class="soluk kucuk kutu">Şimdilik hiçbir konu birden fazla denemede çıkmadı.</p>`;
   }
 
-  const ortakBolumu = r.ortakEksikler.length ? `
+  // İlgili konuları AI belirler; ücretsiz halde gösterilmez
+  const ortakBolumu = aiVar && r.ortakEksikler.length ? `
     <h3 class="baslik">Ortak eksikler</h3>
     <p class="soluk kucuk">Farklı konuların sorularında "ilgili konu" olarak çıkan konular. Bunları tekrar etmek
-      birkaç konuda birden net kazandırabilir.${aiVar ? ' İlgili konuları AI belirler; yanlış olabilir.' : ''}</p>
+      birkaç konuda birden net kazandırabilir. İlgili konuları AI belirler; yanlış olabilir.</p>
     <div class="kutu">${r.ortakEksikler.slice(0, 6).map((o) => `
       <div class="ortak-satir">
         <b>${esc(o.konu)}</b>
@@ -3245,12 +3348,14 @@ async function gecmisSayfasi(turParam, donemParam) {
 
     ${ortakBolumu}
 
-    <h3 class="baslik">Konulara göre toplam net kaybı</h3>
+    <details class="katlanan konu-kaybi" id="konuKaybi"${document.getElementById('konuKaybi')?.open ? ' open' : ''}>
+    <summary>Konulara göre toplam net kaybı${simge('sag')}</summary>
     <div class="kutu">${cubuklar(r.konular.map((g) => ({
       etiket: `${esc(g.konu)} <span class="soluk kucuk">${esc(g.ders)}</span>`,
       deger: g.kayip,
       degerYazi: `${kayipYaz(g.kayip)} · ${g.denemeSayisi} denemede`,
     })))}</div>
+    </details>
 
     ${nedenBolumu(r.nedenler, 'Neden kaçtı? Bütün denemeler')}
     ${testBolumu(tumSorular, tur)}

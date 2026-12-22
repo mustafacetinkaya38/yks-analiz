@@ -1,6 +1,6 @@
 // Deneme raporu: konu başına net kaybı ve tekrar önerisi.
 // Yanlış 1,25 net götürür (1 doğru + 1/4 ceza), boş 1 net.
-import { HATA_TURLERI, toplamlar } from './sinavlar.js';
+import { HATA_TURLERI, hataTuruAdi, toplamlar } from './sinavlar.js';
 
 export const KAYIP = { yanlis: 1.25, bos: 1 };
 
@@ -75,6 +75,31 @@ export function sureBekleyenler(denemeler, sorular) {
     .map((deneme) => ({ deneme, ...kacanDagilimi(deneme, sorular.filter((s) => s.denemeId === deneme.id)) }))
     .filter((x) => x.sure && x.sureCozemedi === null)
     .sort(enYeniOnce);
+}
+
+// Deneme takvimi. gecen: günü geçmiş ama sonucu girilmemişler (en yeni önce); siradaki: en yakın gündekiler
+// (aynı gün iki sınav olabilir); kalan: o güne kaç gün var. gun: bugünün "YYYY-AA-GG"si
+export function takvimDurumu(takvim, gun) {
+  const sirali = [...takvim].sort((a, b) => a.tarih.localeCompare(b.tarih));
+  const ilk = sirali.find((x) => x.tarih >= gun)?.tarih;
+  return {
+    gecen: sirali.filter((x) => x.tarih < gun).reverse(),
+    siradaki: sirali.filter((x) => x.tarih === ilk),
+    kalan: ilk && Math.round((Date.parse(ilk) - Date.parse(gun)) / 86400000),
+  };
+}
+
+// Deneme öncesi hatırlatma: son denemelerde en çok tekrar eden konu ve en çok net götüren neden (yoksa undefined)
+export function denemeOncesi(denemeler, sorular, tur, sonN) {
+  const r = gecmisRaporu(denemeler, sorular, tur, sonN);
+  const nedenler = new Map();
+  for (const { kod, kayip } of r.nedenler) {
+    if (!kod || !kayip) continue;
+    const ana = kod.startsWith('sure') ? 'sure' : kod; // sürenin üç satırı tek neden
+    nedenler.set(ana, (nedenler.get(ana) ?? 0) + kayip);
+  }
+  const [neden] = [...nedenler].map(([kod, kayip]) => ({ ad: hataTuruAdi(kod), kayip })).sort((a, b) => b.kayip - a.kayip);
+  return { konu: r.tekrarEdenler[0], neden, denemeSayisi: r.denemeSayisi };
 }
 
 // Nedenlere göre net kaybı: soruların kendi nedenleri ve denemelerde sayı olarak girilen dikkat ile süre.

@@ -128,7 +128,9 @@ async function yereldekiler() {
     return { ...s, foto: yol };
   });
   const gorevler = (await db.ayarGetir('gorevler')) ?? {};
-  const veri = { denemeler, sorular, gorevler, konuTekrarlari: await db.kendiTekrarlari() };
+  const takvim = await db.denemeTakvimi();
+  // Boşken yazılmaz: takvim kullanmayan cihaz, veri değişmediği halde yeniden göndermesin
+  const veri = { denemeler, sorular, gorevler, konuTekrarlari: await db.kendiTekrarlari(), ...(takvim.length && { denemeTakvimi: takvim }) };
   return { veri, fotolar, metin: JSON.stringify(veri) };
 }
 
@@ -277,7 +279,8 @@ export async function buluttanGetir(ilerleme = () => {}) {
       const tur = { png: 'image/png', webp: 'image/webp' }[s.foto.split('.').pop()] ?? 'image/jpeg';
       sorular.push({ ...s, foto: new Blob([await y.arrayBuffer()], { type: tur }) });
     }
-    await db.yedektenYukle({ ...u.veri, sorular, gorevler: u.veri.gorevler ?? {}, konuTekrarlari: u.veri.konuTekrarlari ?? [] });
+    await db.yedektenYukle({ ...u.veri, sorular, gorevler: u.veri.gorevler ?? {}, konuTekrarlari: u.veri.konuTekrarlari ?? [],
+      denemeTakvimi: u.veri.denemeTakvimi ?? [] });
     const { metin, fotolar } = await yereldekiler();
     await durumYaz({
       ...b, sha: u.sha, gonderilen: metin, fotolar: [...new Set([...b.fotolar, ...fotolar.keys()])],

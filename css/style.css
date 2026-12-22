@@ -720,6 +720,11 @@ details ul { margin: 6px 0; padding-left: 20px; }
 .eksikler .gorev-yazi .soluk { display: block; }
 .eksikler .baglanti-dugme { min-height: 32px; padding: 4px 0; }
 
+.deneme-oncesi { margin: 4px 0 0; padding-left: 20px; }
+.eksikler h2 + p, .deneme-oncesi + p { margin: 0; }
+.eksikler .deneme-oncesi + p { margin-top: 10px; }
+.eksikler > .buton { margin-top: 14px; }
+
 .gorevler { list-style: none; margin: 0; padding: 0; }
 .gorev { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 0; border-top: 1px solid var(--cizgi); }
 .gorevler > .gorev:first-child { border-top: 0; }
@@ -749,4 +754,7 @@ a.gorev-ad { padding: 2px 0; }
 .katlanan[open] > summary .simge { transform: rotate(90deg); }
 .katlanan span span { margin-left: 4px; font-weight: 400; }
 .katlanan .gorevler { margin-bottom: 14px; padding: 4px 16px; border-radius: var(--yaricap); background: var(--kart); }
+.konu-kaybi { margin-top: 28px; border-bottom: 1px solid var(--kenar); }
+.konu-kaybi summary { font-family: var(--baslik-font); font-size: 19px; }
+.konu-kaybi .kutu { margin-top: 0; }
 .katlanan .gorev-baslik { margin: 6px 0 8px; }
