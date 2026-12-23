@@ -69,8 +69,9 @@ function topla(bolumler, dersler, bolum) {
 
 // Kısa özetler için; eski denemeler olduğu gibi kalır
 export const sosyaliTopla = (bolumler) => topla(bolumler, SOSYAL_DERSLER, SOSYAL);
-// Denemeler listesinde fizik, kimya ve biyoloji de tek satırdır (kullanıcı isteği)
-export const listeOzeti = (bolumler) => topla(sosyaliTopla(bolumler), ['Fizik', 'Kimya', 'Biyoloji'], { ad: 'Fen Bilimleri', kisa: 'Fen' });
+// Denemeler listesinde TYT'nin fizik, kimya ve biyolojisi de tek satırdır; AYT'de soru sayıları çok, ayrı durur (kullanıcı kararı)
+export const listeOzeti = ({ tur, bolumler }) => (tur === 'TYT'
+  ? topla(sosyaliTopla(bolumler), ['Fizik', 'Kimya', 'Biyoloji'], { ad: 'Fen Bilimleri', kisa: 'Fen' }) : sosyaliTopla(bolumler));
 
 // Grafikte seçilebilen bölümler: sosyalin toplamı, ardından dersleri
 export function grafikBolumleri(tur) {

@@ -12,7 +12,7 @@ import { mesajGonder, say } from './sayac.js';
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.85';
+const SURUM = '1.86';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -366,7 +366,7 @@ async function anaSayfa() {
         ? `Yapamadığın ${beklenen} sorudan ${Math.min(eklenen, beklenen)} tanesi eklendi`
         : `Yapamadığın ${beklenen} soru henüz eklenmedi`}</div>`
       : '';
-    const ozet = listeOzeti(d.bolumler).map((b) => `<div class="optik-satir"><span>${esc(b.kisa ?? b.ad)}</span>${optikCiz(b)}
+    const ozet = listeOzeti(d).map((b) => `<div class="optik-satir"><span>${esc(b.kisa ?? b.ad)}</span>${optikCiz(b)}
       <b>${sayiYaz(netHesapla(b.d, b.y))}</b></div>`).join('');
     return `
       <a class="kart deneme-kart" href="#/deneme/${esc(d.id)}">
