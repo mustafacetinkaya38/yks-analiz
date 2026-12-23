@@ -1,7 +1,7 @@
 // Uygulamayı internet yokken de açılabilir yapar.
 // Önce internetten en yeni sürümü dener, olmazsa kayıtlı kopyayı verir.
 // Sürüm: js/app.js'teki SURUM ile birlikte artırılır (1.19 → v19)
-const ONBELLEK = 'yks-analiz-v94';
+const ONBELLEK = 'yks-analiz-v95';
 const DOSYALAR = [
   './',
   'index.html',
@@ -22,12 +22,10 @@ const DOSYALAR = [
   'js/tekrar.js',
   'js/sayac.js',
   'manifest.webmanifest',
-  'icons/optik-192.png',
-  'icons/optik-512.png',
-  'fonts/figtree-latin.woff2',
-  'fonts/figtree-latin-ext.woff2',
-  'fonts/gabarito-latin.woff2',
-  'fonts/gabarito-latin-ext.woff2',
+  'icons/logo-192.png',
+  'icons/logo-512.png',
+  'fonts/onest-latin.woff2',
+  'fonts/onest-latin-ext.woff2',
 ];
 
 self.addEventListener('install', (e) => {

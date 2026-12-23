@@ -106,8 +106,8 @@ export function denemeOncesi(denemeler, sorular, tur, sonN) {
 // Nedenlere göre net kaybı: soruların kendi nedenleri ve denemelerde sayı olarak girilen dikkat ile süre.
 // Sayı olarak girilenlerin kaçı yanlış kaçı boş bilinmez: dikkat önce yanlışlardan, süre önce boşlardan sayılır.
 const SURE_SATIRLARI = [
-  { kod: 'sureCozdu', ad: 'Süre · evde çözdün' },
-  { kod: 'sureBekliyor', ad: 'Süre · henüz bakılmadı' },
+  { kod: 'sureCozdu', ad: 'Süre, evde çözdün' },
+  { kod: 'sureBekliyor', ad: 'Süre, henüz bakılmadı' },
 ];
 export function nedenDokumu(denemeler, sorular) {
   const satirlar = new Map([...HATA_TURLERI, ...SURE_SATIRLARI, { kod: '', ad: '' }]

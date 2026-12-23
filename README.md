@@ -25,7 +25,7 @@ Kapatmak için açılan siyah pencereyi kapat.
 - `js/sayac.js`: kullanan sayacı ve geri bildirimin gönderilmesi
 - `sunucu/`: bunları alan küçük Cloudflare sunucusu (Worker ve D1); uygulamanın kendisi sunucusuz çalışır
 - `sw.js`, `manifest.webmanifest`, `icons/`: ana ekrana ekleme ve çevrimdışı çalışma
-- `fonts/`: Gabarito ve Figtree yazı tipleri (SIL Open Font License; lisans metinleri klasörde)
+- `fonts/`: Onest yazı tipi (SIL Open Font License; lisans metni klasörde)
 
 ## Yapılanlar
 
