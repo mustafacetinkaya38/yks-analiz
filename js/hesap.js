@@ -1,5 +1,5 @@
 // Hesap: Google ile giriş ve kaydın kendi sunucumuzdaki kopyası (sunucu/index.js). İsteğe bağlıdır, asıl veri yine cihazdadır.
-//  Kayıt: denemeler, sorular, biten işler, konu tekrarları, deneme takvimi. Soru fotoğrafının yerinde foto: 'var' durur.
+//  Kayıt: denemeler, sorular, biten işler, konu tekrarları, deneme takvimi, haftalık program. Soru fotoğrafının yerinde foto: 'var' durur.
 //  Fotoğraflar: küçültülerek, hesabın kotası kadar (sunucu söyler). Kota dolunca Tekrar'da işi bitenlerin en eskisi
 //  sunucudan silinir, cihazdaki kalır.
 // Her cihaz sunucudan en son aldığı kaydı (gonderilen) saklar. İki cihazda ayrı ayrı değişiklik olduysa üçü karşılaştırılıp
@@ -182,17 +182,29 @@ export async function sec(secim) {
 
 // ---- Birleştirme ----
 
-const ALANLAR = ['denemeler', 'sorular', 'gorevler', 'konuTekrarlari', 'denemeTakvimi'];
+const ALANLAR = ['denemeler', 'sorular', 'gorevler', 'konuTekrarlari', 'denemeTakvimi', 'program'];
 // Hepsi kimlik → kayıt tablosuna çevrilir (gorevler zaten öyle bir nesne)
 const tablo = (veri, ad) => (ad === 'gorevler' ? new Map(Object.entries(veri?.gorevler ?? {})) : new Map((veri?.[ad] ?? []).map((x) => [x.id, x])));
 const kiyas = (x) => (x ? JSON.stringify({ ...x, foto: undefined }) : '');
 
 // taban: bu cihazın sunucuyla en son aynı olduğu hal (hiç olmadıysa null).
 // Yalnızca bir yerde değişen, oradan alınır. İki yerde de değiştiyse bu cihazdaki kalır; değiştirilen, silinenden üstündür.
-export function birlestir(taban, yerel, uzak) {
+// hesaptaki: "Yalnızca hesabımdakiler kalsın" dendi; hesapta hiç olmayan alan da cihazdan silinir.
+export function birlestir(taban, yerel, uzak, hesaptaki = false) {
   const sonuc = {};
   for (const ad of ALANLAR) {
     const [t, y, u] = [taban, yerel, uzak].map((v) => tablo(v, ad));
+    if (uzak && !uzak[ad] && !hesaptaki) { // öteki cihazda bu alanı bilmeyen eski sürüm var; yok saydığı silinmiş sayılmasın
+      sonuc[ad] = y;
+      continue;
+    }
+    if (ad === 'program' && u.size && y.size) { // iki yerde de değiştiyse bütünüyle birinden: cevaplar bir yerden, hafta öbüründen gelmesin
+      const [ht, hy, hu] = [t, y, u].map((m) => [...m.values()].map(kiyas).sort().join());
+      if (!taban || (hy !== ht && hu !== ht)) {
+        sonuc[ad] = taban ? y : u;
+        continue;
+      }
+    }
     sonuc[ad] = new Map();
     // Sunucudaki sıra önce: iki cihaz aynı sırada birleşsin, durmadan birbirine yazmasın
     for (const id of new Set([...u.keys(), ...y.keys()])) {
@@ -231,7 +243,7 @@ async function al(h, { surum, veri }) {
   if (veri) db.yedekDenetle(veri);
   const taban = h.gonderilen ? JSON.parse(h.gonderilen) : null;
   await db.birlestirerekYaz((yerel) => {
-    const sonuc = birlestir(taban, yerel, veri);
+    const sonuc = birlestir(taban, yerel, veri, h.secim === 'hesaptaki');
     const eski = tablo(yerel, 'sorular');
     for (const [id, s] of sonuc.sorular) {
       const y = eski.get(id);
@@ -291,7 +303,7 @@ async function gidecek(fotolar, kota) {
   const sorular = hepsi.map(({ foto, ...kalan }) => (fotolar.includes(kalan.id) && kalacak.has(kalan.id) ? { ...kalan, foto: 'var' } : kalan));
   const veri = {
     uygulama: 'yks-analiz', denemeler: await db.hepsi('denemeler'), sorular,
-    gorevler: (await db.ayarGetir('gorevler')) ?? {}, konuTekrarlari: await db.kendiTekrarlari(), denemeTakvimi: await db.denemeTakvimi(),
+    gorevler: (await db.ayarGetir('gorevler')) ?? {}, konuTekrarlari: await db.kendiTekrarlari(), denemeTakvimi: await db.denemeTakvimi(), program: await db.program(),
   };
   return { veri, metin: JSON.stringify(veri) };
 }
@@ -335,8 +347,8 @@ async function esitleIs() {
           uzak = null;
         }
         if (!h.gonderilen && !h.secim && (uzak?.veri || h.yabanci)
-          && ((await db.hepsi('denemeler')).length || (await db.hepsi('sorular')).length)) {
-          h.soru = { hesapta: uzak?.veri?.denemeler?.length ?? 0 };
+          && ((await db.hepsi('denemeler')).length || (await db.hepsi('sorular')).length || (await db.program()).length)) {
+          h.soru = { hesapta: uzak?.veri?.denemeler?.length ?? 0, program: !!uzak?.veri?.program?.length };
           await durumYaz(h);
           return;
         }

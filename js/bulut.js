@@ -1,5 +1,5 @@
 // Otomatik kayıt: denemeler ve sorular kullanıcının kendi GitHub hesabındaki GİZLİ depoya yazılır.
-//  veri.json          bütün denemeler, sorular, biten işler ve konu tekrarları (fotoğrafların yerinde dosya yolu durur)
+//  veri.json          bütün denemeler, sorular, biten işler, konu tekrarları, takvim ve haftalık program (fotoğrafların yerinde dosya yolu durur)
 //  plan.json          koçun yazdığı günlük görevler; uygulama yalnızca okur (biten görevler veri.json'da)
 //  fotolar/<id>.jpg   soru fotoğrafları (bir kez gönderilir, sonra değişmez)
 // Asıl veri yine cihazdadır; bulut kopyadır. Depo gizli değilse hiçbir şey gönderilmez.
@@ -129,8 +129,9 @@ async function yereldekiler() {
   });
   const gorevler = (await db.ayarGetir('gorevler')) ?? {};
   const takvim = await db.denemeTakvimi();
+  const program = await db.program();
   // Boşken yazılmaz: takvim kullanmayan cihaz, veri değişmediği halde yeniden göndermesin
-  const veri = { denemeler, sorular, gorevler, konuTekrarlari: await db.kendiTekrarlari(), ...(takvim.length && { denemeTakvimi: takvim }) };
+  const veri = { denemeler, sorular, gorevler, konuTekrarlari: await db.kendiTekrarlari(), ...(takvim.length && { denemeTakvimi: takvim }), ...(program.length && { program }) };
   return { veri, fotolar, metin: JSON.stringify(veri) };
 }
 
@@ -280,7 +281,7 @@ export async function buluttanGetir(ilerleme = () => {}) {
       sorular.push({ ...s, foto: new Blob([await y.arrayBuffer()], { type: tur }) });
     }
     await db.yedektenYukle({ ...u.veri, sorular, gorevler: u.veri.gorevler ?? {}, konuTekrarlari: u.veri.konuTekrarlari ?? [],
-      denemeTakvimi: u.veri.denemeTakvimi ?? [] });
+      denemeTakvimi: u.veri.denemeTakvimi ?? [], program: u.veri.program ?? [] });
     const { metin, fotolar } = await yereldekiler();
     await durumYaz({
       ...b, sha: u.sha, gonderilen: metin, fotolar: [...new Set([...b.fotolar, ...fotolar.keys()])],

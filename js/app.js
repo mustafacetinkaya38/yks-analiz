@@ -8,11 +8,12 @@ import { AiHatasi, VARSAYILAN_MODEL, ISARET_VARSAYILAN, ILGILI_SINIRI, ilgiliKon
 import { cozulmemis, denemeOncesi, denemeRaporu, duzeltilenler, eklemeDurumu, eksikDenemeler, gecmisRaporu, gidisat, kacanDagilimi, nedenDokumu, optikKart, sureBekleyenler, takvimDurumu, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
 import { ARALIK, sureMi, tekCozumYeterMi, konuAnahtari, konuTekrarlari, tekrarDurumu, tekrarListesi, cozdumSonucu, cozemedimSonucu } from './tekrar.js';
 import { mesajGonder, say } from './sayac.js';
+import { ALANLAR, BITIS, CEVAP, haftaKur, haftayiToparla, programDersleri, programDurumu, programTekrarlari, programTurleri, takvimiYansit, yerelGun, yukAyarla, zorDersler } from './program.js';
 
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.88';
+const SURUM = '1.89';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -74,13 +75,6 @@ function bugun() {
   return d.toISOString().slice(0, 10);
 }
 
-// Zaman damgasından yerel "YYYY-AA-GG" (UTC'ye çevirince gece yarısı bir gün kaymasın)
-function yerelGun(ms) {
-  const d = new Date(ms);
-  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-  return d.toISOString().slice(0, 10);
-}
-
 function tarihYaz(iso) {
   return new Date(iso + 'T00:00:00').toLocaleDateString('tr-TR', {
     day: 'numeric', month: 'long', year: 'numeric',
@@ -117,7 +111,7 @@ function ustCubuk(baslik, geri = null, sag = null) {
   document.title = baslik === 'Optik Kaydı' ? baslik : `${baslik} · Optik Kaydı`;
 }
 
-const SEKMELER = { bugun: 'bugun', tekrar: 'bugun', sorular: 'bugun', takvim: 'bugun', '': 'denemeler', yeni: 'denemeler', deneme: 'denemeler', duzenle: 'denemeler', kart: 'denemeler',
+const SEKMELER = { bugun: 'bugun', tekrar: 'bugun', sorular: 'bugun', takvim: 'bugun', program: 'bugun', '': 'denemeler', yeni: 'denemeler', deneme: 'denemeler', duzenle: 'denemeler', kart: 'denemeler',
   soru: 'denemeler', nedenler: 'denemeler', rapor: 'denemeler', gecmis: 'gecmis', ayarlar: 'ayarlar', gizlilik: 'ayarlar' };
 
 function sekmeSec(sayfa) {
@@ -203,6 +197,8 @@ async function sayfayiCiz() {
         return;
       case 'takvim':
         return await takvimSayfasi();
+      case 'program':
+        return await programSayfasi();
       case 'ayarlar':
         return await ayarlarSayfasi();
       default:
@@ -222,7 +218,8 @@ async function bugunRozeti() {
   try {
     const sorular = await db.hepsi('sorular');
     const { fotolu, girilmeyen, eklenmemis, sureli, nedensiz } = await eksikleriOku(sorular);
-    const n = (await planOku()).yapilacak.length + (tekrarListesi(sorular, await konulariOku()).bugun.length ? 1 : 0)
+    const { yapilacak, program } = await planOku();
+    const n = yapilacak.length + (program.haftaSor ? 1 : 0) + (tekrarListesi(sorular, await konulariOku()).bugun.length ? 1 : 0)
       + fotolu.length + girilmeyen.length + eklenmemis.length + sureli.length + nedensiz.length;
     const r = document.getElementById('bugunSayi');
     r.textContent = n > 99 ? '99+' : String(n);
@@ -504,7 +501,7 @@ async function girisDugmesi() {
 
 // ---- Bugün: koçun planı (gizli depodaki plan.json) ve tekrar soruları ----
 
-// Plan, kullanıcının yazdığı konu tekrarları ve biten görevler. Önceki günlerden kalan işler önce gelir:
+// Plan, haftalık program, kullanıcının yazdığı konu tekrarları ve biten görevler. Önceki günlerden kalan işler önce gelir:
 // videolar sırayla izleniyor. Kullanıcının yazdıkları (kendi: true) plandakilerden sonra gelir.
 async function planOku() {
   const plan = (await db.ayarGetir('bulut')) ? await db.ayarGetir('plan') : null;
@@ -512,27 +509,35 @@ async function planOku() {
   const gun = bugun();
   const gunler = [...(plan?.gunler ?? [])].sort((a, b) => a.tarih.localeCompare(b.tarih));
   const bugunBitti = (g) => biten[g.id] && yerelGun(new Date(biten[g.id].bitti).getTime()) === gun;
+  const program = programDurumu(await db.program(), biten, gun);
   const kendi = (await db.kendiTekrarlari()).map((g) => {
     const tarih = yerelGun(new Date(g.eklendi).getTime());
     return { ...g, kendi: true, kalan: tarih < gun ? tarih : null };
   });
   const buguneKadar = [...gunler.filter((g) => g.tarih <= gun)
-    .flatMap((g) => g.gorevler.map((x) => ({ ...x, kalan: g.tarih < gun ? g.tarih : null }))), ...kendi];
+    .flatMap((g) => g.gorevler.map((x) => ({ ...x, kalan: g.tarih < gun ? g.tarih : null }))), ...program.bugunku, ...kendi];
+  // Koçun planı da haftalık program da varsa aynı gün tek başlıkta toplanır
+  const sonraki = new Map();
+  for (const g of [...gunler.filter((x) => x.tarih > gun), ...program.sonraki]) {
+    sonraki.set(g.tarih, { tarih: g.tarih, gorevler: [...(sonraki.get(g.tarih)?.gorevler ?? []), ...g.gorevler] });
+  }
   return {
     biten,
     planVar: !!plan,
+    program,
     not: gunler.find((g) => g.tarih === gun)?.not ?? '',
     isler: buguneKadar.filter((g) => !g.kalan || !biten[g.id] || bugunBitti(g)),
     yapilacak: buguneKadar.filter((g) => !biten[g.id]),
     bitenler: buguneKadar.filter((g) => (g.kalan ? bugunBitti(g) : biten[g.id])),
-    sonraki: gunler.filter((g) => g.tarih > gun),
+    sonraki: [...sonraki.values()].sort((a, b) => a.tarih.localeCompare(b.tarih)),
   };
 }
 
-// Konu tekrarı işlerinin durumu (plandakiler ve kullanıcının yazdıkları)
+// Konu tekrarı işlerinin durumu (plandakiler, haftalık programdakiler ve kullanıcının yazdıkları)
 async function konulariOku() {
   const plan = (await db.ayarGetir('bulut')) ? await db.ayarGetir('plan') : null;
-  return konuTekrarlari(plan ?? null, await db.kendiTekrarlari(), (await db.ayarGetir('gorevler')) ?? {});
+  const biten = (await db.ayarGetir('gorevler')) ?? {};
+  return konuTekrarlari(plan ?? null, [...await db.kendiTekrarlari(), ...programDurumu(await db.program(), biten, bugun()).tekrarlar], biten);
 }
 
 function sureYaz(dk) {
@@ -673,13 +678,15 @@ function siradakiDeneme({ siradaki, kalan }, denemeler, sorular) {
     </section>`;
 }
 
-async function takvimSayfasi(sonTur = 'TYT') {
+// uyari: takvim kaydedildi ama haftalık program güncellenemedi (programaYansit)
+async function takvimSayfasi(sonTur = 'TYT', uyari = '') {
   const takvim = (await db.denemeTakvimi()).sort((a, b) => a.tarih.localeCompare(b.tarih));
   const sonAyt = (await db.hepsi('denemeler')).filter((d) => d.tur.startsWith('AYT')).sort((a, b) => b.tarih.localeCompare(a.tarih))[0]?.tur ?? 'AYT';
   if (!location.hash.startsWith('#/takvim')) return; // bu arada başka sayfaya geçildi
   ustCubuk('Deneme takvimi', '#/bugun');
   ana.innerHTML = `
     <p class="soluk">Gireceğin denemelerin tarihini bir kez yaz. Yaklaşınca Bugün'de kaç gün kaldığını ve en çok neye dikkat etmen gerektiğini görürsün.</p>
+    ${uyari && `<p class="hata kucuk" role="alert">${esc(uyari)}</p>`}
     <form class="kutu" id="takvimForm" novalidate>
       <div class="iki-alan">
         <label class="alan">Tarih
@@ -733,7 +740,7 @@ async function takvimSayfasi(sonTur = 'TYT') {
       dugme.disabled = false;
       return;
     }
-    await takvimSayfasi(tur);
+    await takvimSayfasi(tur, await programaYansit(tarih));
   });
   // Toplu ekleme: önce okunanlar gösterilir, kullanıcı onaylayınca hepsi birden eklenir
   const toplu = document.getElementById('topluEkle');
@@ -770,13 +777,13 @@ async function takvimSayfasi(sonTur = 'TYT') {
       dugme.insertAdjacentHTML('beforebegin', `<p class="hata kucuk">Kaydedilemedi: ${esc(err.message)}</p>`);
       return;
     }
-    await takvimSayfasi(form.elements.tur.value);
+    await takvimSayfasi(form.elements.tur.value, await programaYansit(...okunan.map((x) => x.tarih)));
     bugunRozeti();
   });
   ana.querySelectorAll('[data-takvimden-sil]').forEach((dugme) => dugme.addEventListener('click', async () => {
     dugme.disabled = true;
     await db.takvimdenSil(dugme.dataset.takvimdenSil);
-    await takvimSayfasi(form.elements.tur.value);
+    await takvimSayfasi(form.elements.tur.value, await programaYansit(takvim.find((x) => x.id === dugme.dataset.takvimdenSil).tarih));
     bugunRozeti();
   }));
 }
@@ -819,10 +826,11 @@ function sureSor(kap, dugme, deneme, sorular, sonra) {
 
 // yeniBiten: az önce bitirilen işin kimliği; balonu o anda karalanır.
 // kapatilan, cozulen: az önce kapatılan hatırlatma ve süre sonucu yazılan deneme (altlarında kısa bilgi çıkar)
-async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null } = {}) {
+// toparlandi: az önce "Haftayı toparla"nın sonucu
+async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, toparlandi = null } = {}) {
   const yer = document.getElementById('bugunIcerik');
   if (!yer) return;
-  const { biten, planVar, not, isler, yapilacak, bitenler, sonraki } = await planOku();
+  const { biten, planVar, program, not, isler, yapilacak, bitenler, sonraki } = await planOku();
   const sorular = await db.hepsi('sorular');
   const eksikler = await eksikleriOku(sorular);
   const takvim = await db.denemeTakvimi();
@@ -837,7 +845,8 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null } =
   const url = (g) => (/^https:\/\//.test(g.url ?? '') ? esc(g.url) : '');
   const bilgi = (g) => {
     const b = biten[g.id];
-    return [g.ders, g.dk && sureYaz(Number(g.dk)), g.kendi ? 'kendin ekledin' : g.kalan && (g.kalan === dun ? 'dünden kaldı' : `${kisaTarih(g.kalan)} planından`),
+    return [g.ders, g.dk && sureYaz(Number(g.dk)), g.kendi ? 'kendin ekledin' : g.kalan && (g.kalan === dun ? 'dünden kaldı' : `${kisaTarih(g.kalan)} ${g.program ? 'programından' : 'planından'}`),
+      g.kayip && `son denemelerde ${kayipYaz(g.kayip)}`,
       b?.dogru !== undefined && `${b.dogru} doğru, ${b.yanlis} yanlış`].filter(Boolean).map(esc).join(' · ');
   };
   // Kullanıcı kendi yazdığı konu tekrarından vazgeçebilir
@@ -856,17 +865,18 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null } =
   const toplam = isler.length + (tekrarVar || tekrarBitti ? 1 : 0);
   const bitenSayi = bitenler.length + (tekrarBitti ? 1 : 0);
   const kalanDk = yapilacak.reduce((t, g) => t + (Number(g.dk) || 0), 0);
-  const [ilk, ...sonra] = yapilacak;
+  // Yedi günü dolan programın sorusu en öndedir; yenisi cevaptan sonra kurulur
+  const [ilk, ...sonra] = program.haftaSor ? [null, ...yapilacak] : yapilacak;
 
   const ilerleme = toplam ? `
     <div class="ilerleme">
       <div class="balonlar" aria-hidden="true">${isler.map((g, i) => balon(i + 1, !!biten[g.id], g.id === yeniBiten)).join('')}${
         tekrarVar || tekrarBitti ? balon(toplam, tekrarBitti) : ''}</div>
       <p role="status" tabindex="-1" id="ilerlemeYazi"><b>${bitenSayi < toplam ? `${toplam} işten ${bitenSayi} tanesi bitti` : 'Bugünün işleri bitti'}</b>
-        ${kalanDk ? `<span>${sureYaz(kalanDk)} video kaldı</span>` : ''}</p>
+        ${kalanDk ? `<span>${sureYaz(kalanDk)} ${yapilacak.some((g) => g.program) ? '' : 'video '}kaldı</span>` : ''}</p>
     </div>` : '';
 
-  const siradaki = ilk ? `
+  const siradaki = program.haftaSor ? haftaSorusu(program.onceki, biten) : ilk ? `
     <section class="kutu siradaki" data-gorev="${esc(ilk.id)}" aria-labelledby="siradakiAd">
       <p class="siradaki-etiket">Sıradaki iş</p>
       <h2 id="siradakiAd">${esc(ilk.ad)}</h2>
@@ -883,13 +893,14 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null } =
       <div class="siradaki-dugmeler"><a class="buton birincil" href="#/tekrar">Soruları çöz</a></div>
     </section>` : `
     <section class="kutu siradaki">
-      <h2>${toplam ? 'Hepsi bu kadar' : 'Bugün için görev yok'}</h2>
-      <p class="soluk">${toplam ? 'Bugünün işlerini tamamladın. İyi dinlen.' : planVar ? 'Planına yeni iş eklenince burada görünür.'
-        : 'Deneme ekledikçe tekrar edeceğin konular ve sorular burada görünür.'}</p>
+      <h2>${toplam ? 'Hepsi bu kadar' : program.hafta ? 'Bugün dinlenme günün' : 'Bugün için görev yok'}</h2>
+      <p class="soluk">${toplam ? 'Bugünün işlerini tamamladın. İyi dinlen.' : program.hafta ? 'Programında bugün iş yok.' : planVar ? 'Planına yeni iş eklenince burada görünür.'
+        : 'Alanını ve boş saatlerini söyle, haftanı kuralım. Bugün ne çalışacağın her gün burada yazsın.'}</p>
+      ${toplam || program.hafta || planVar ? '' : '<div class="siradaki-dugmeler"><a class="buton birincil" href="#/program">Haftalık programını kur</a></div>'}
     </section>`;
 
   // Tekrar, günün diğer işleri gibi listenin son satırı; sıradaki iş oysa yukarıda büyük durur
-  const tekrarSatiri = ilk && tekrarVar ? `<li class="gorev">
+  const tekrarSatiri = (ilk || program.haftaSor) && tekrarVar ? `<li class="gorev">
       <div class="gorev-yazi"><a class="gorev-ad" href="#/tekrar">Tekrar: ${tekrar.bugun.length} soru</a>
         <span class="soluk kucuk">Yapamadığın sorular</span></div>
       <a class="buton" href="#/tekrar" aria-label="Çöz: tekrar soruları">Çöz</a></li>` : '';
@@ -902,11 +913,12 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null } =
       ${ilerleme}
     </section>
     ${siradaki}
-    ${siradakiDeneme(takvimBilgi, await db.hepsi('denemeler'), sorular)}
-    ${yarimKalanlar(eksikler, kapatilan, cozulen)}
-    ${not ? `<p class="oneri">${esc(not)}</p>` : ''}
     ${sonra.length || tekrarSatiri ? `<h2 class="baslik">Sonra</h2>
       <section class="kutu"><ul class="gorevler">${sonra.map(satir).join('')}${tekrarSatiri}</ul></section>` : ''}
+    ${not ? `<p class="oneri">${esc(not)}</p>` : ''}
+    ${kacanKutusu(program, satir, toparlandi, acik.includes('kacanIsler'))}
+    ${siradakiDeneme(takvimBilgi, await db.hepsi('denemeler'), sorular)}
+    ${yarimKalanlar(eksikler, kapatilan, cozulen)}
     <a class="buton genis soru-ekle" href="#/sorular">+ Soru ekle</a>
     <p class="soluk kucuk soru-ekle-not">Test çözerken yapamadığın, tekrar çözmeye değer sorular</p>
     <div class="katlananlar">
@@ -914,12 +926,14 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null } =
     ${sonraki.length ? katlanan('sonrakiGunler', 'Sonraki günler', sonraki.map((g) => `<h3 class="gorev-baslik">${
       esc(new Date(g.tarih + 'T00:00:00').toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' }))
     }</h3>${liste(g.gorevler)}`).join('')) : ''}
+    <a class="katlanan" href="#/program"><span>Haftalık program <span class="soluk kucuk">${
+      program.acik ? 'cevaplarını değiştir ya da kapat' : '6 soruyla kur'}</span></span>${simge('sag')}</a>
     <a class="katlanan" href="#/takvim"><span>Deneme takvimi <span class="soluk kucuk">${
       takvim.length ? `${takvim.length} deneme` : 'gireceğin denemelerin tarihini yaz'}</span></span>${simge('sag')}</a>
     ${tekrarVar ? '' : `<a class="katlanan" href="#/tekrar"><span>Tekrar listesi <span class="soluk kucuk">${siradakiTekrar}</span></span>${simge('sag')}</a>`}
     </div>`;
 
-  const tumu = new Map([...yapilacak, ...bitenler, ...sonraki.flatMap((g) => g.gorevler)].map((g) => [g.id, g]));
+  const tumu = new Map([...yapilacak, ...bitenler, ...program.kacan, ...sonraki.flatMap((g) => g.gorevler)].map((g) => [g.id, g]));
   yer.querySelectorAll('[data-bitti]').forEach((dugme) => dugme.addEventListener('click', async () => {
     const kap = dugme.closest('[data-gorev]');
     const g = tumu.get(kap.dataset.gorev);
@@ -927,6 +941,31 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null } =
     dugme.disabled = true;
     await gorevIsle(g.id, biten[g.id] ? null : { bitti: new Date().toISOString() });
   }));
+  yer.querySelectorAll('[data-hafta]').forEach((dugme) => dugme.addEventListener('click', async () => {
+    if (dugme.disabled) return;
+    const dugmeler = [...yer.querySelectorAll('[data-hafta]')];
+    dugmeler.forEach((d) => { d.disabled = true; });
+    try {
+      await haftayiKur(yukAyarla(program.cevap, dugme.dataset.hafta));
+    } catch (err) {
+      return yazilamadi(dugmeler, dugme.parentElement, err);
+    }
+    await bugunCiz();
+    bugunRozeti();
+  }));
+  yer.querySelector('[data-toparla]')?.addEventListener('click', async (e) => {
+    const dugme = e.currentTarget;
+    dugme.disabled = true;
+    let sonuc;
+    try {
+      sonuc = await haftayiYenidenDagit();
+    } catch (err) {
+      return yazilamadi([dugme], dugme, err);
+    }
+    await bugunCiz({ toparlandi: sonuc });
+    bugunRozeti();
+    document.getElementById('toparlandi')?.focus({ preventScroll: true });
+  });
   yer.querySelectorAll('[data-kaldir]').forEach((dugme) => dugme.addEventListener('click', async () => {
     dugme.disabled = true;
     await db.konuTekrariSil(dugme.dataset.kaldir);
@@ -955,6 +994,193 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null } =
     const { deneme } = eksikler.sureli.find((x) => x.deneme.id === dugme.dataset.sureCoz);
     sureSor(dugme.closest('.gorev'), dugme, deneme, sorular.filter((s) => s.denemeId === deneme.id), (yeni) => bugunCiz({ cozulen: yeni }));
   }));
+}
+
+// ---- Haftalık program (hesabı program.js'te) ----
+
+async function programGirdisi(cevap) {
+  const [denemeler, sorular, takvim, kayitlar, kendi, biten] = await Promise.all([db.hepsi('denemeler'), db.hepsi('sorular'),
+    db.denemeTakvimi(), db.program(), db.kendiTekrarlari(), db.ayarGetir('gorevler')]);
+  return { cevap: cevap ?? kayitlar.find((k) => k.id === CEVAP), denemeler, sorular, takvim, kayitlar, kendi, biten: biten ?? {} };
+}
+
+// Bugünden başlayan yedi günü kurar, cevaplarla birlikte tek işlemde yazar
+async function haftayiKur(cevap) {
+  await db.programYaz(cevap, ...haftaKur(await programGirdisi(cevap), bugun()));
+}
+
+const haftaSuruyor = (girdi) => !!programDurumu(girdi.kayitlar, girdi.biten, bugun()).hafta;
+
+// "Haftayı toparla". Gece yarısı geçip hafta dolduysa null
+async function haftayiYenidenDagit() {
+  const girdi = await programGirdisi();
+  if (!haftaSuruyor(girdi)) return null;
+  const sonuc = haftayiToparla(girdi, bugun());
+  await db.programYaz(sonuc.hafta);
+  return sonuc;
+}
+
+// Takvime deneme eklenince o gün hafifler, silinince eski yükünü alır. Takvim o sırada kaydedilmiştir:
+// program yazılamazsa hata atmaz, kullanıcıya söylenecek yazıyı döner
+async function programaYansit(...tarihler) {
+  try {
+    const girdi = await programGirdisi();
+    if (haftaSuruyor(girdi)) await db.programYaz(takvimiYansit(girdi, bugun(), tarihler));
+    return '';
+  } catch (err) {
+    console.error(err);
+    return `Takvimin kaydedildi ama haftalık programın güncellenemedi: ${err.message}`;
+  }
+}
+
+// Kayıt yazılamadı (telefonda yer kalmamış olabilir): düğmeler yeniden açılır, nedeni öğenin altında yazar
+function yazilamadi(dugmeler, oge, err) {
+  console.error(err);
+  dugmeler.forEach((d) => { d.disabled = false; });
+  if (oge.nextElementSibling?.matches('.hata')) oge.nextElementSibling.remove();
+  oge.insertAdjacentHTML('afterend', `<p class="hata kucuk" role="alert">Kaydedilemedi: ${esc(err.message)}</p>`);
+}
+
+const YUK_CEVAPLARI = [['az', 'Azdı'], ['tam', 'Tamdı'], ['cok', 'Çoktu']];
+function haftaSorusu(onceki, biten) {
+  const isler = (onceki?.gunler ?? []).flatMap((g) => g.gorevler);
+  return `<section class="kutu siradaki" aria-labelledby="siradakiAd">
+      <p class="siradaki-etiket">Yeni haftan için tek soru</p>
+      <h2 id="siradakiAd">Geçen haftanın programı nasıldı?</h2>
+      <p class="soluk">${isler.length ? `${isler.length} işten ${isler.filter((g) => biten[g.id]).length} tanesini yaptın. ` : ''}Yenisi cevabına ve son denemelerine göre kurulur.</p>
+      <div class="siradaki-dugmeler esit">${YUK_CEVAPLARI.map(([k, ad]) => `<button class="buton" type="button" data-hafta="${k}">${ad}</button>`).join('')}</div>
+    </section>`;
+}
+
+// Önceki günlerin yapılmayanları bugüne yığılmaz; kullanıcı ya bitti der ya haftayı toparlar
+function kacanKutusu({ kacan }, satir, toparlandi, acik) {
+  const cikan = toparlandi && toparlandi.once - toparlandi.kalan;
+  const bilgi = toparlandi ? `<p class="kucuk" role="status" tabindex="-1" id="toparlandi">${toparlandi.kalan
+    ? `Haftan toparlandı: ${toparlandi.kalan} iş önündeki günlere dağıtıldı${cikan ? `, ${cikan} iş çıkarıldı` : ''}.`
+    : 'Yapılmayan işler çıkarıldı.'}${toparlandi.sigmayanDeneme.length ? ` Kaçan ${toparlandi.sigmayanDeneme.join(' ve ')} denemen kalan günlere sığmadı.` : ''}</p>` : '';
+  if (!kacan.length) return bilgi && `<section class="kutu eksikler">${bilgi}</section>`;
+  return `<section class="kutu eksikler" aria-labelledby="kacanBaslik">
+      <h2 id="kacanBaslik">Önceki günlerden ${kacan.length} iş kaldı</h2>
+      <p class="soluk kucuk">Yaptıysan işaretle. Yapamadıysan haftanı toparla: önemli olanlar önündeki günlere dağıtılır, sığmayanlar çıkar.</p>
+      <button class="buton birincil genis" type="button" data-toparla>Haftayı toparla</button>
+      <details class="kacan-isler" id="kacanIsler"${acik ? ' open' : ''}><summary>Kalan işleri göster</summary><ul class="gorevler">${kacan.map(satir).join('')}</ul></details>
+      ${bilgi}
+    </section>`;
+}
+
+const GUNLER = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+const GUN_ADLARI = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
+const ZOR_SINIRI = 3;
+
+async function programSayfasi() {
+  const eski = (await db.program()).find((k) => k.id === CEVAP);
+  const denemeler = await db.hepsi('denemeler');
+  if (!location.hash.startsWith('#/program')) return; // bu arada başka sayfaya geçildi
+  const sonAlan = [...denemeler].sort((a, b) => b.tarih.localeCompare(a.tarih)).find((d) => d.tur !== 'TYT')?.tur;
+  const c = structuredClone(eski) ?? { id: CEVAP, alan: ALANLAR[sonAlan] ? sonAlan : '', saat: [2, 2, 2, 2, 2, 4, 4], bitis: {}, zor: [], tarz: 'karisik', denemeGunleri: [], carpan: 1 };
+  const acik = !!eski && !eski.kapali;
+  ustCubuk('Haftalık program', '#/bugun');
+  const cip = (ad, alan, deger, secili, etiket = '') =>
+    `<button type="button" class="cip" data-${alan}="${esc(deger)}" aria-pressed="${secili}"${etiket && ` aria-label="${etiket}"`}>${ad}</button>`;
+  ana.innerHTML = `
+    <p class="soluk">${acik ? 'Cevaplarını değiştirip kaydedersen program bugünden başlayarak yeniden kurulur. Bitirdiğin işler durur.'
+      : 'Altı soru, yaklaşık bir dakika. Her gün ne çalışacağın Bugün\'de yazar; denemelerinde en çok net kaybettiğin konular önce gelir.'}</p>
+    <form id="programForm" novalidate>
+      <section class="kutu"><h3>1. Alanın ne?</h3>
+        <div class="cipler" id="alanlar">${Object.entries(ALANLAR).map(([k, ad]) => cip(ad, 'alan', k, k === c.alan)).join('')}</div></section>
+      <section class="kutu"><h3>2. Hangi gün kaç saat çalışabilirsin?</h3>
+        <p class="soluk kucuk">Okul ve dershane dışında, kendi başına. 0 dinlenme günü demek.</p>
+        <div class="gun-saatleri">${GUNLER.map((g, i) => `<label>${g}<select name="saat${i}" aria-label="${GUN_ADLARI[i]}, saat">${
+          Array.from({ length: Math.max(10, c.saat[i]) + 1 }, (_, s) => `<option${s === c.saat[i] ? ' selected' : ''}>${s}</option>`).join('')}</select></label>`).join('')}</div></section>
+      <section class="kutu" id="bitisKutu"></section>
+      <section class="kutu" id="zorKutu"></section>
+      <section class="kutu"><h3>5. Nasıl çalışmayı seversin?</h3>
+        <div class="cipler">${cip('Her gün karışık', 'tarz', 'karisik', c.tarz !== 'tek')}${cip('Dersleri tek tek bitirerek', 'tarz', 'tek', c.tarz === 'tek')}</div></section>
+      <section class="kutu"><h3>6. Hangi günler deneme çözüyorsun?</h3>
+        <p class="soluk kucuk">Kendi başına çözdüklerin; çözmüyorsan boş bırak. Dershanedekileri Bugün'deki Deneme takvimi'ne yaz, o günler kendiliğinden hafifler.</p>
+        <div class="cipler">${GUNLER.map((g, i) => cip(g, 'gun', i, c.denemeGunleri.includes(i), GUN_ADLARI[i])).join('')}</div></section>
+      <p class="hata" id="programHata" role="alert" hidden></p>
+      <button class="buton birincil genis">${acik ? 'Kaydet ve yeniden kur' : 'Programımı kur'}</button>
+      ${acik ? '<button class="buton genis program-kapat" type="button" data-program-kapat>Programı kapat</button>' : ''}
+    </form>`;
+  const form = document.getElementById('programForm');
+  const hata = document.getElementById('programHata');
+
+  // 3 ve 4 alana göre değişir
+  function dersleriCiz() {
+    const [bitisKutu, zorKutu] = ['bitisKutu', 'zorKutu'].map((x) => document.getElementById(x));
+    bitisKutu.hidden = zorKutu.hidden = !c.alan;
+    if (!c.alan) return;
+    const liste = programDersleri(c.alan);
+    const turler = programTurleri(c.alan);
+    bitisKutu.innerHTML = `<h3>3. Konuların ne kadarı bitti?</h3>
+      <p class="soluk kucuk">Dokunmadığın dersin yarısı bitmiş sayılır.</p>
+      ${turler.map((tur) => `${turler.length > 1 ? `<h4 class="konu-grup">${esc(sinavAdi(tur))}</h4>` : ''}
+        ${liste.filter((d) => d.tur === tur).map((d) => `<div class="ders-bitis"><span>${esc(d.ders)}</span>
+          <div class="segment" role="group" aria-label="${esc(d.ad)}">${BITIS.map((ad, i) =>
+            `<button type="button" data-ders="${esc(d.anahtar)}" data-bitis="${i}" aria-pressed="${i === (c.bitis[d.anahtar] ?? 1)}">${ad}</button>`).join('')}</div></div>`).join('')}`).join('')}`;
+    const bilinen = zorDersler(denemeler, c.alan);
+    const adi = (a) => liste.find((d) => d.anahtar === a)?.ad;
+    zorKutu.innerHTML = bilinen
+      ? `<h3>4. En zorlandığın dersler</h3><p class="soluk kucuk">Denemelerine baktık, en çok net kaybettiklerin: <b>${bilinen.map((a) => esc(adi(a))).join(', ')}</b>. Program bunlara daha çok yer verir.</p>`
+      : `<h3>4. En zorlandığın 3 ders hangisi?</h3><div class="cipler">${liste.map((d) => cip(esc(d.ad), 'zor', d.anahtar, c.zor.includes(d.anahtar))).join('')}</div>`;
+  }
+  dersleriCiz();
+
+  const sec = (secici, secili) => form.querySelectorAll(secici).forEach((b) => b.setAttribute('aria-pressed', String(secili(b.dataset))));
+  const degistir = (l, x) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x]);
+  form.addEventListener('click', async (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const v = b.dataset;
+    if (v.alan) {
+      c.alan = v.alan;
+      c.zor = [];
+      sec('[data-alan]', (x) => x.alan === c.alan);
+      dersleriCiz();
+    } else if (v.bitis) {
+      c.bitis[v.ders] = Number(v.bitis);
+      sec('[data-bitis]', (x) => Number(x.bitis) === (c.bitis[x.ders] ?? 1));
+    } else if (v.zor) {
+      const yeni = degistir(c.zor, v.zor);
+      c.zor = yeni.slice(-ZOR_SINIRI); // dördüncü seçilince ilk seçilen kalkar
+      sec('[data-zor]', (x) => c.zor.includes(x.zor));
+    } else if (v.tarz) {
+      c.tarz = v.tarz;
+      sec('[data-tarz]', (x) => x.tarz === c.tarz);
+    } else if (v.gun) {
+      c.denemeGunleri = degistir(c.denemeGunleri, Number(v.gun));
+      sec('[data-gun]', (x) => c.denemeGunleri.includes(Number(x.gun)));
+    } else if ('programKapat' in v) {
+      b.disabled = true;
+      try {
+        await db.programYaz({ ...eski, kapali: true });
+      } catch (err) {
+        return yazilamadi([b], b, err);
+      }
+      location.hash = '#/bugun';
+    }
+  });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    c.saat = GUNLER.map((_, i) => Number(form.elements[`saat${i}`].value));
+    const eksik = !c.alan ? 'Önce alanını seç.' : !c.saat.some(Boolean) && !c.denemeGunleri.length ? 'En az bir güne çalışma saati yaz.' : '';
+    hata.textContent = eksik;
+    hata.hidden = !eksik;
+    const dugme = e.submitter ?? form.querySelector('.birincil');
+    if (eksik || dugme.disabled) return;
+    dugme.disabled = true; // çift dokunuşta iki kez kurulmasın
+    try {
+      const { kapali, ...cevap } = c;
+      await haftayiKur(cevap);
+      location.hash = '#/bugun';
+    } catch (err) {
+      console.error(err);
+      hata.textContent = 'Kaydedilemedi: ' + err.message;
+      hata.hidden = false;
+      dugme.disabled = false;
+    }
+  });
 }
 
 async function gorevIsle(id, kayit) {
@@ -1887,15 +2113,24 @@ function testBolumu(sorular, tur = null) {
 
 // ---- Konu tekrarı yazma ----
 // Eklenen soruların konuları. Konu eksiği işaretlenmişse yanında "Tekrar ekle" çıkar: konu Bugün'e iş olarak
-// eklenir. Kendiliğinden eklenmez.
+// eklenir. Kendiliğinden eklenmez; haftalık programı olanda en çok net kaybettirenleri program yazar (programinKonulari).
 
 const konuTekrarAlani = '<section class="kutu eksikler" id="konuTekrar" hidden></section>';
 const ILK_KONULAR = 5; // gerisi katlanır
 
+// Tekrarını haftalık programın kendisi yazacağı konular; program yoksa ve test sorularında boş
+async function programinKonulari(kaynak) {
+  if (kaynak.test) return new Set();
+  const girdi = await programGirdisi();
+  return haftaSuruyor(girdi) ? programTekrarlari(girdi) : new Set();
+}
+
 let konuTekrarCizimi = 0;
-async function konuTekrariCiz(sorular) {
+async function konuTekrariCiz(sorular, kaynak) {
   const no = ++konuTekrarCizimi;
   const [durumlar, isler, biten] = [await konulariOku(), await db.kendiTekrarlari(), (await db.ayarGetir('gorevler')) ?? {}];
+  const programli = await programinKonulari(kaynak);
+  const elleEkli = (anahtar) => isler.some((x) => konuAnahtari(x) === anahtar && !biten[x.id]);
   const yer = document.getElementById('konuTekrar');
   if (!yer || no !== konuTekrarCizimi) return; // bu arada daha yenisi çizildi
   const gruplar = new Map();
@@ -1917,10 +2152,10 @@ async function konuTekrariCiz(sorular) {
     const koc = durumlar.koc?.get(g.konu);
     const bilgi = [g.ders, `${g.soru} soru`, g.bilgi && (g.bilgi === g.soru ? 'konu eksiği' : `${g.bilgi} tanesi konu eksiği`),
       !kendi?.acik && kendi?.bitti && `${kisaTarih(yerelGun(kendi.bitti))} günü tekrar ettin`].filter(Boolean).map(esc).join(' · ');
-    const dugme = kendi?.acik ? `<button class="buton" type="button" data-tekrar-sil="${esc(anahtar)}" aria-label="Geri al: ${esc(g.konu)}">Geri al</button>`
-      : koc?.acik ? ''
+    const dugme = elleEkli(anahtar) ? `<button class="buton" type="button" data-tekrar-sil="${esc(anahtar)}" aria-label="Geri al: ${esc(g.konu)}">Geri al</button>`
+      : koc?.acik || kendi?.acik || programli.has(anahtar) ? ''
       : g.bilgi ? `<button class="buton ${kendi?.bitti ? '' : 'birincil'}" type="button" data-tekrar-yaz="${esc(anahtar)}" aria-label="Tekrar ekle: ${esc(g.konu)}">Tekrar ekle</button>` : '';
-    const durum = kendi?.acik ? "Bugün'e eklendi" : koc?.acik ? 'Planında var' : '';
+    const durum = elleEkli(anahtar) ? "Bugün'e eklendi" : kendi?.acik ? 'Programında var' : koc?.acik ? 'Planında var' : programli.has(anahtar) ? 'Programın ekleyecek' : '';
     return `<li class="gorev"><div class="gorev-yazi"><span class="gorev-ad">${esc(g.konu)}</span>
       ${durum ? `<span class="rozet">${simge('onay')}${durum}</span>` : ''}
       <span class="soluk kucuk">${bilgi}</span></div>${dugme}</li>`;
@@ -1928,6 +2163,8 @@ async function konuTekrariCiz(sorular) {
   const acikti = yer.querySelector('details')?.open;
   const eksikler = liste.filter(([, g]) => g.bilgi);
   const eklenecek = eksikler.filter(([a, g]) => !durumlar.kendi.has(a) && !durumlar.koc?.get(g.konu)?.acik);
+  const elleEklenecek = eklenecek.filter(([a]) => !programli.has(a));
+  const programVar = liste.some(([a]) => programli.has(a) || (durumlar.kendi.get(a)?.acik && !elleEkli(a)));
   // Üç grup: tekrarı eklenecekler, eklenmiş (ya da edilmiş) olanlar, konu eksiği olmayanlar
   const ekliMi = ([a, g]) => durumlar.kendi.has(a) || !!durumlar.koc?.get(g.konu)?.acik;
   const ekliler = liste.filter(ekliMi);
@@ -1936,11 +2173,11 @@ async function konuTekrariCiz(sorular) {
   const kalan = diger.slice(ilk);
   const gruplu = [['Konu eksiğin olanlar', eklenecek], ['Tekrarı eklenenler', ekliler], ['Diğer konular', diger.slice(0, ilk)]].filter(([, l]) => l.length);
   yer.innerHTML = `<h2>Yanlış yapılan konular</h2>
-    <p class="soluk kucuk">${eksikler.length
+    <p class="soluk kucuk">${programVar ? `En çok net kaybettiren konuların tekrarını programın ekler, haftada en çok 3 konu.${elleEklenecek.length ? ' Öbürlerini istersen sen ekle.' : ''}` : eksikler.length
       ? `Konu eksiğin olan konuya tekrar eklersen Bugün'e iş olarak gelir; sorusu, tekrarı bitirdikten bir gün sonra sorulur. ${
         durumlar.koc ? 'Eklemezsen plandaki konu tekrarını bekler.' : `Eklemezsen soru ${ARALIK.ilk} gün sonra gelir.`}`
       : 'Bir soruyu "Konu eksiği" diye işaretlersen konusuna buradan tekrar ekleyebilirsin.'}</p>
-    ${eklenecek.length > 1 ? `<button class="buton birincil genis" type="button" id="hepsineTekrar">Hepsine tekrar ekle (${eklenecek.length} konu)</button>` : ''}
+    ${elleEklenecek.length > 1 ? `<button class="buton birincil genis" type="button" id="hepsineTekrar">Hepsine tekrar ekle (${elleEklenecek.length} konu)</button>` : ''}
     ${gruplu.map(([ad, l]) => `${gruplu.length > 1 ? `<h3 class="konu-grup">${ad}</h3>` : ''}
       <ul class="gorevler${l === ekliler ? ' ekli' : ''}">${l.map(satir).join('')}</ul>`).join('')}
     ${kalan.length ? `<details${acikti ? ' open' : ''}><summary>${kalan.length} konu daha</summary>
@@ -1948,8 +2185,8 @@ async function konuTekrariCiz(sorular) {
 
   document.getElementById('hepsineTekrar')?.addEventListener('click', async (e) => {
     e.currentTarget.disabled = true;
-    for (const [, g] of eklenecek) await db.konuTekrariEkle(g.ders, g.konu);
-    await konuTekrariCiz(sorular);
+    for (const [, g] of elleEklenecek) await db.konuTekrariEkle(g.ders, g.konu);
+    await konuTekrariCiz(sorular, kaynak);
     bugunRozeti();
   });
   yer.querySelectorAll('[data-tekrar-yaz], [data-tekrar-sil]').forEach((dugme) => dugme.addEventListener('click', async () => {
@@ -1961,7 +2198,7 @@ async function konuTekrariCiz(sorular) {
     } else {
       for (const is of isler) if (konuAnahtari(is) === tekrarSil && !biten[is.id]) await db.konuTekrariSil(is.id);
     }
-    await konuTekrariCiz(sorular);
+    await konuTekrariCiz(sorular, kaynak);
     const yeni = [...yer.querySelectorAll('[data-tekrar-yaz], [data-tekrar-sil]')]
       .find((b) => (b.dataset.tekrarYaz ?? b.dataset.tekrarSil) === (tekrarYaz ?? tekrarSil));
     yeni?.focus({ preventScroll: true });
@@ -2498,7 +2735,7 @@ async function soruBolumu(deneme, t) {
     if (!ekranda()) return;
     const analizSuruyor = surenAnaliz === deneme.id;
     raporOzetiCiz(deneme, sorular);
-    konuTekrariCiz(sorular);
+    konuTekrariCiz(sorular, deneme);
     const y = sorular.filter((s) => s.durum === 'yanlis').length;
     const b = sorular.length - y;
     if (t) {
@@ -2954,7 +3191,7 @@ async function soruBolumu(deneme, t) {
 
   ciz();
   await yarimCiz();
-  await konuTekrariCiz(sorular); // "Bitti"den gelince sayfa bu listeye iner; önce çizilmiş olsun
+  await konuTekrariCiz(sorular, deneme); // "Bitti"den gelince sayfa bu listeye iner; önce çizilmiş olsun
 }
 
 // ---- Tek soru sayfası: büyük fotoğraf, analiz, elle düzeltme ----
@@ -3343,6 +3580,12 @@ async function nedenlerSayfasi(id) {
     if (s.hataTuru !== 'bilgi') return false;
     if (d.kendi.get(konuAnahtari(s))?.acik || d.koc?.get(s.konu)?.acik) {
       yer.innerHTML = '<p class="kucuk soluk">Konu tekrarı programında var.</p>';
+      return false;
+    }
+    const programli = (await programinKonulari(kaynak)).has(konuAnahtari(s));
+    if (s.hataTuru !== 'bilgi') return false;
+    if (programli) {
+      yer.innerHTML = '<p class="kucuk soluk">Konu tekrarını programın ekler.</p>';
       return false;
     }
     yer.innerHTML = `<button type="button" class="buton birincil genis" data-tekrar>Tekrar ekle: ${esc(s.konu)}</button>`;
@@ -4200,12 +4443,17 @@ async function hesapCiz() {
   }
 
   if (h.soru) {
-    const { hesapta } = h.soru;
-    const buradaki = async () => `${(await db.hepsi('denemeler')).length} deneme ve ${(await db.hepsi('sorular')).length} soru`;
+    const { hesapta, program: hesaptaProgram } = h.soru;
+    const program = (await db.program()).length > 0;
+    const buradaki = async () => {
+      const [d, s] = [(await db.hepsi('denemeler')).length, (await db.hepsi('sorular')).length];
+      return d || s ? `${d} deneme ve ${s} soru${program ? ' ile haftalık programın' : ''}` : 'haftalık programın';
+    };
     const burada = await buradaki();
     kutu.innerHTML = `
       <h3>Bu cihazdaki denemeler ne olsun?</h3>
-      <p>Bu cihazda ${burada}, hesabında ${hesapta} deneme var.${h.yabanci ? ' Bu cihaz daha önce başka bir hesaba bağlıydı.' : ''}</p>
+      <p>Bu cihazda ${burada}, hesabında ${hesapta} deneme var.${h.yabanci ? ' Bu cihaz daha önce başka bir hesaba bağlıydı.' : ''}${
+        program && hesaptaProgram ? ' Birleştirirsen haftalık program olarak hesabındaki kalır.' : ''}</p>
       <div class="satir">
         <button class="buton birincil" type="button" id="hesapBirlestir">İkisini birleştir</button>
         <button class="buton" type="button" id="hesapGetir">Yalnızca hesabımdakiler kalsın</button>
@@ -4288,7 +4536,7 @@ async function gizlilikSayfasi(nereden) {
   const hesapYazisi = !hesapVar ? '' : `
       <h3>Giriş yaparsan</h3>
       <p>Giriş isteğe bağlı, uygulama hesapsız da aynı çalışır. Google'dan yalnızca hesabının numarasını alırız; adını, e-postanı ve şifreni almayız.</p>
-      <p>Girince denemelerin, netlerin, eklediğin soruların konuları ve nedenleri, bitirdiğin işler, konu tekrarların ve deneme takvimin Cloudflare'daki
+      <p>Girince denemelerin, netlerin, eklediğin soruların konuları ve nedenleri, bitirdiğin işler, konu tekrarların, deneme takvimin ve haftalık programın Cloudflare'daki
         sunucumuza kopyalanır. Soru fotoğrafların da belli bir sayıya kadar kopyalanır; dolunca en eskiler sunucudan silinir, cihazında kalır.</p>
       <p>Bu kopyayı kimseyle paylaşmayız, reklam için kullanmayız. Sunucuyu biz yönettiğimiz için kopyaya erişebiliriz.</p>
       <p>Ayarlar'daki <b>Hesabımı sil</b> düğmesi sunucudaki her şeyi siler. Cloudflare'ın kendi yedeğinde birkaç gün daha kalabilir. Çıkış yapmak kopyayı silmez.</p>`;
@@ -4303,7 +4551,7 @@ async function gizlilikSayfasi(nereden) {
   ana.innerHTML = `<section class="kutu gizlilik">
       <p><b>Kısaca: ${hesapVar ? 'Denemelerin, netlerin ve fotoğrafların bu cihazda durur. Giriş yapmadıkça bize gelmez.' : 'üyelik yok. Denemelerin, netlerin ve fotoğrafların bu cihazda durur, bize gelmez.'}${gelismis ? ' Sonradan açılan iki özellik aşağıda ayrıca yazıyor.' : ''}</b></p>
       <h3>Neler kaydedilir?</h3>
-      <p>Girdiğin denemeler, eklediğin soru fotoğrafları, seçtiğin konular ve ayarların. Hepsi bu cihazdaki tarayıcının içinde saklanır.</p>
+      <p>Girdiğin denemeler, eklediğin soru fotoğrafları, seçtiğin konular, haftalık programın ve ayarların. Hepsi bu cihazdaki tarayıcının içinde saklanır.</p>
       <h3>Kim görebilir?</h3>
       <p>${hesapVar ? 'Giriş yapmadıysan denemelerini' : 'Denemelerini'}, netlerini, konularını ve fotoğraflarını biz göremeyiz. Reklam ve seni izleyen bir araç yok. Bu cihazı kullanan başka biri uygulamayı açarsa kayıtlarını görebilir.</p>
       <h3>Cihazından ne çıkar?</h3>
@@ -4322,7 +4570,7 @@ async function gizlilikSayfasi(nereden) {
         iPhone'da ana ekrana eklediysen oradaki uygulamayı da sil. Yedeğin yoksa geri gelmez.</p>
       <h3>Sorun olursa</h3>
       <p>Instagram'da <a href="${GERI_BILDIRIM}" target="_blank" rel="noopener">@optikkaydi</a> hesabına yaz.</p>
-      <p class="soluk kucuk">Son değişiklik: 22 Aralık 2026</p>
+      <p class="soluk kucuk">Son değişiklik: 23 Aralık 2026</p>
     </section>`;
 }
 
@@ -4587,7 +4835,8 @@ async function sahipsizYarimlariSil() {
 window.addEventListener('hashchange', yonlendir);
 const giris = hesap.donusuOku(); // Google'dan dönüldüyse Ayarlar açılır
 // Planı olan kullanıcı uygulamayı açınca önce bugünün işlerini görür; olmayan denemelerini
-if (!location.hash && (await planOku().catch(() => null))?.yapilacak.length) history.replaceState(null, '', '#/bugun');
+const acilis = !location.hash && await planOku().catch(() => null);
+if (acilis && (acilis.yapilacak.length || acilis.program.haftaSor)) history.replaceState(null, '', '#/bugun');
 // Adres uygulamanın içinden kopyalanmış olabilir (#/bugun gibi); verisi olmayan cihazda yine tanıtım açılır
 else if (!giris && !location.hash.startsWith('#/gizlilik') && await ilkAcilisMi().catch(() => false)) history.replaceState(null, '', '#/hosgeldin');
 await db.eskiHatalariCevir().catch(() => {});

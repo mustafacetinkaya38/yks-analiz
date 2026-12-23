@@ -2,7 +2,7 @@
 // Konu eksiği, yapamadım ve süre işaretli sorular girer. Dikkat hatasında (işlem hatası da odur) aynı soruyu
 // tekrar çözmek pek bir şey katmaz.
 // Konu eksiği sorusunun konusuna "Tekrar ekle" dendiyse soru, tekrar bittikten bir gün sonra sorulur (konu
-// bilinmeden sormak boşuna). Koçun planı varsa plandaki konu tekrarını bekler, bitince hemen sorulur.
+// bilinmeden sormak boşuna). Haftalık programın (program.js) yazdığı konu tekrarı da böyledir. Koçun planı varsa plandaki konu tekrarını bekler, bitince hemen sorulur.
 // Süre sorusunda "Sonradan çözebildin mi?" sorulur (evdeCozdu): çözdüyse listeye hiç girmez, çözemediyse diğerleri
 // gibi iki kez üst üste çözülene kadar gelir. Cevap verilmediyse bir kez sorulur.
 // Cevapsız süre sorusu ilk denemede çözülürse sorun süreymiş: listeden çıkar. Çözülemezse diğerleri
@@ -37,7 +37,7 @@ export function fotoGerekli(s) {
 export const konuAnahtari = (x) => `${x.ders}|${x.konu}`;
 
 // Konu tekrarı işlerinin durumu. koc: plandakiler (konu adıyla; plan yoksa null),
-// kendi: kullanıcının "Tekrar ekle" ile ekledikleri (ders ve konuyla).
+// kendi: kullanıcının "Tekrar ekle" ile ekledikleri ve haftalık programınkiler (ders ve konuyla).
 // Her biri: { acik: bitmemiş iş var mı, bitti: en son ne zaman bitirildi (ms) }
 export function konuTekrarlari(plan, kendi, biten) {
   const topla = (gorevler, anahtar) => {
