@@ -15,6 +15,7 @@ import * as db from './db.js';
 import { fotoKucult } from './foto.js';
 import { SUNUCU } from './sayac.js';
 import { fotoGerekli } from './tekrar.js';
+import { CEVAP, konulariBirlestir } from './program.js';
 
 // Google Cloud'daki "Optik Kaydi" projesinin kimliği (gizli değil; gizli olanı sunucuda). Boşken hesap hiçbir yerde görünmez.
 export const GOOGLE_KIMLIK = '826752457540-0ol65dob3akt360pbaog2infjrgrjecb.apps.googleusercontent.com';
@@ -198,12 +199,18 @@ export function birlestir(taban, yerel, uzak, hesaptaki = false) {
       sonuc[ad] = y;
       continue;
     }
-    if (ad === 'program' && u.size && y.size) { // iki yerde de değiştiyse bütünüyle birinden: cevaplar bir yerden, hafta öbüründen gelmesin
-      const [ht, hy, hu] = [t, y, u].map((m) => [...m.values()].map(kiyas).sort().join());
-      if (!taban || (hy !== ht && hu !== ht)) {
-        sonuc[ad] = taban ? y : u;
-        continue;
+    if (ad === 'program' && u.size && y.size) { // cevaplar bir yerden, hafta öbüründen gelmesin: konular dışında bütünüyle tek taraftan
+      const [ct, cy, cu] = [t, y, u].map((m) => m.get(CEVAP));
+      const konular = cy && cu && ct && cy.alan === cu.alan && cy.alan === ct.alan;
+      const konusuz = ({ bitis, durum, one, gec, ...kalan }) => kalan;
+      const [ht, hy] = [t, y].map((m) => [...m.values()].map((k) => kiyas(konular && k.id === CEVAP ? konusuz(k) : k)).sort().join());
+      sonuc[ad] = new Map(!taban || hy === ht ? u : y);
+      if (konular) {
+        // Tek yerde değiştiyse kaydın kendisi alınır; cihazlar birbirine boşuna yazmasın
+        const [secilen, oteki] = hy === ht ? [cu, cy] : [cy, cu];
+        if (kiyas(oteki) !== kiyas(ct)) sonuc[ad].set(CEVAP, konulariBirlestir(ct, cy, cu, secilen));
       }
+      continue;
     }
     sonuc[ad] = new Map();
     // Sunucudaki sıra önce: iki cihaz aynı sırada birleşsin, durmadan birbirine yazmasın

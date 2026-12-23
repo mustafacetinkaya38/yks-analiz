@@ -119,6 +119,40 @@ export function konuIsaretle(cevap, anahtar, konu, yeni) {
   return { ...cevap, one, durum, bitis: { ...cevap.bitis, [anahtar]: konular.every((k) => yeniDurum(k) === 2) ? 3 : 1 } };
 }
 
+// İki cihazda ayrı ayrı işaretlenen konular (hesap.js birlestir). taban: ikisinin en son aynı olduğu cevap; sonuc: alan, saat gibi
+// öteki cevapların alındığı taraf. Aynı konu iki yerde de değiştiyse bu cihazdaki (yerel) kalır.
+export function konulariBirlestir(taban, yerel, uzak, sonuc) {
+  const kayit = (c, anahtar) => JSON.stringify([c.bitis[anahtar],
+    Object.entries(c.durum ?? {}).filter(([k]) => k.startsWith(`${anahtar}|`)).sort(([a], [b]) => (a < b ? -1 : 1))]);
+  const bitis = {};
+  const durum = {};
+  const al = (c, anahtar) => {
+    if (c.bitis[anahtar] !== undefined) bitis[anahtar] = c.bitis[anahtar];
+    for (const [k, v] of Object.entries(c.durum ?? {})) if (k.startsWith(`${anahtar}|`)) durum[k] = v;
+  };
+  for (const anahtar of new Set([uzak, yerel].flatMap((c) => [...Object.keys(c.bitis), ...Object.keys(c.durum ?? {}).map((k) => k.split('|', 2).join('|'))]))) {
+    const [t, y, u] = [taban, yerel, uzak].map((c) => kayit(c, anahtar));
+    const konular = dersKonulari(anahtar);
+    const bilinmiyor = (c) => !konular.length || konuDurumu(c, anahtar, konular[0]) === null;
+    if (y === t || u === t || y === u || bilinmiyor(yerel) || bilinmiyor(uzak)) {
+      al(y === t || (u !== t && bilinmiyor(yerel) && !bilinmiyor(uzak)) ? uzak : yerel, anahtar);
+      continue;
+    }
+    const yeni = konular.map((k) => {
+      const [kt, ky, ku] = [taban, yerel, uzak].map((c) => konuDurumu(c, anahtar, k) ?? 0);
+      return ky === kt ? ku : ky;
+    });
+    konular.forEach((k, i) => { if (yeni[i]) durum[`${anahtar}|${k}`] = yeni[i]; });
+    bitis[anahtar] = yeni.every((x) => x === 2) ? 3 : yeni.some(Boolean) ? 1 : 0;
+  }
+  // Öne alınanlar ve "öne alma" denenler: iki yerde eklenen de çıkarılan da geçerli
+  const liste = (ad) => {
+    const [t, y, u] = [taban, yerel, uzak].map((c) => c[ad] ?? []);
+    return [...new Set([...y, ...u])].filter((k) => (y.includes(k) && u.includes(k)) || !t.includes(k));
+  };
+  return { ...sonuc, bitis, durum, one: liste('one'), gec: liste('gec') };
+}
+
 export const oneAl = (cevap, konu) => ({ ...cevap, one: [konu, ...(cevap.one ?? []).filter((k) => k !== konu)] });
 
 // Bitmemiş ama soruları eklenen son iki denemenin ikisinde de yapılamamış konular ('AYT|Matematik|Türev'): "öne alalım mı" diye sorulur.

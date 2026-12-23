@@ -9,7 +9,8 @@ const GUNLUK_MESAJ = 300; // biri kutuyu doldurmaya kalkarsa veritabanı şişme
 // Hesap: kayıt düz metin olarak saklanır, içi burada okunmaz. D1'de bir satır en çok 2 MB olabilir.
 const KAYIT_SINIRI = 1900000;
 const FOTO_SINIRI = 1000000;
-const KOTA = 150; // bir hesabın sunucudaki fotoğraf hakkı; hangilerinin kalacağını uygulama seçer (hesap.js saklanacaklar)
+// Fotoğraf ortalama 87 KB (2026-12-23'te ölçüldü): 40 fotoğrafla yaklaşık 120 dolu hesap sığar
+const KOTA = 40; // bir hesabın sunucudaki fotoğraf hakkı; hangilerinin kalacağını uygulama seçer (hesap.js saklanacaklar)
 const KOTA_PAYI = 50; // uygulama önce yenileri koyar, sonra eskileri siler; arada kota biraz aşılır
 const DOLU = 430e6; // ücretsiz veritabanı 500 MB; fotoğraf bundan sonra alınmaz ki kayıtlar yazılabilsin
 
