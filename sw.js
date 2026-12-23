@@ -1,7 +1,8 @@
 // Uygulamayı internet yokken de açılabilir yapar.
-// Önce internetten en yeni sürümü dener, olmazsa kayıtlı kopyayı verir.
+// Dosyalar hep yüklü sürümün kayıtlı kopyasından verilir; yeni sürüm arkada bütün olarak iner, sonra hepsi birden değişir.
+// (v1.99'dan önce tek tek internetten geliyordu: zayıf internette eski ve yeni dosyalar karışıp uygulama açılmıyordu.)
 // Sürüm: js/app.js'teki SURUM ile birlikte artırılır (1.19 → v19)
-const ONBELLEK = 'yks-analiz-v98';
+const ONBELLEK = 'yks-analiz-v99';
 const DOSYALAR = [
   './',
   'index.html',
@@ -29,7 +30,17 @@ const DOSYALAR = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(ONBELLEK).then((c) => c.addAll(DOSYALAR)));
+  // ?v=99: GitHub'ın ara sunucusu yayından hemen sonra eski dosya verebiliyor; yeni adres hep yenisini getirir.
+  // Bir dosya bile inmezse hiçbiri yazılmaz, eski sürüm çalışmaya devam eder.
+  e.waitUntil((async () => {
+    const inen = await Promise.all(DOSYALAR.map(async (d) => {
+      const y = await fetch(`${d}?v=${ONBELLEK.split('-v')[1]}`, { cache: 'reload' });
+      if (!y.ok) throw new Error(`${d}: ${y.status}`);
+      return [d, y];
+    }));
+    const c = await caches.open(ONBELLEK);
+    await Promise.all(inen.map(([d, y]) => c.put(d, y)));
+  })());
   self.skipWaiting();
 });
 
@@ -41,60 +52,21 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// Ağ önce: güncel dosya gelsin. Ama zayıf internette sayfa 3 sn içinde gelmezse önbellekteki kopya
-// açılır ve o açılışın diğer dosyaları (CSS, JS) da beklemeden önbellekten verilir; yoksa modüller
-// sırayla yüklendiği için her biri 3 sn bekler ve açılış uzar. Ağ cevabı sonra gelirse önbelleği yine
-// günceller (bir sonraki açılış için).
-const AG_SINIRI = 3000;
-let yavasAg = false; // son sayfa açılışı önbellekten mi yapıldı
-
-function agdanGetir(istek) {
-  return fetch(istek, { cache: 'no-cache' }).then(async (yanit) => {
-    // Google girişinden dönen adreste tek kullanımlık kod var; önbellekte birikmesin
-    if (yanit.ok && !new URL(istek.url).searchParams.has('code')) {
-      const c = await caches.open(ONBELLEK);
-      await c.put(istek, yanit.clone());
-    }
-    return yanit;
-  });
-}
-
-function onbellekten(istek) {
-  return caches.match(istek, { ignoreSearch: true })
-    .then((k) => k || (istek.mode === 'navigate' ? caches.match('index.html') : undefined));
-}
-
 self.addEventListener('fetch', (e) => {
   const istek = e.request;
   // Yalnızca kendi dosyalarımız; Gemini gibi dış adreslere karışma.
   if (istek.method !== 'GET' || new URL(istek.url).origin !== location.origin) return;
-  const sayfa = istek.mode === 'navigate';
-  const ag = agdanGetir(istek);
-  e.waitUntil(ag.catch(() => {}));
-
   e.respondWith((async () => {
-    // Yavaş açılışın devamı: önbellekte varsa hemen ver (ağ arkada önbelleği günceller)
-    if (!sayfa && yavasAg) {
-      const kayitli = await onbellekten(istek);
-      if (kayitli) return kayitli;
+    const c = await caches.open(ONBELLEK);
+    // Adresin sonundaki ?… sayılmaz (Google girişinden dönen adres gibi)
+    const kayitli = await c.match(istek, { ignoreSearch: true });
+    if (kayitli) return kayitli;
+    try {
+      return await fetch(istek);
+    } catch (hata) {
+      const sayfa = istek.mode === 'navigate' && await c.match('index.html');
+      if (sayfa) return sayfa;
+      throw hata;
     }
-    return new Promise((coz) => {
-      let bitti = false;
-      const ver = (y) => { if (!bitti && y) { bitti = true; coz(y); } };
-      // Süre dolunca önbellekte varsa onu ver; yoksa ağı beklemeye devam et
-      const zamanlayici = setTimeout(() => onbellekten(istek).then((k) => {
-        if (k && sayfa) yavasAg = true;
-        ver(k);
-      }), AG_SINIRI);
-      ag.then((y) => {
-        clearTimeout(zamanlayici);
-        if (!bitti && sayfa) yavasAg = false;
-        ver(y);
-      }).catch(async () => {
-        clearTimeout(zamanlayici);
-        if (sayfa) yavasAg = true;
-        ver((await onbellekten(istek)) || Response.error());
-      });
-    });
   })());
 });

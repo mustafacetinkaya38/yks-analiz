@@ -10,6 +10,7 @@
 
 import { gunlukGecerliMi } from './gunluk.js';
 import { bekleyenleriSil, CEVAP, kayitlariEkle, programGecerliMi } from './program.js';
+import { SINAVLAR } from './sinavlar.js';
 import { KONU_ISLERI } from './tekrar.js';
 
 const DB_ADI = 'yks-analiz';
@@ -42,8 +43,14 @@ function ac() {
           db.createObjectStore('ayarlar');
         }
       };
-      istek.onsuccess = () => coz(istek.result);
-      istek.onerror = () => reddet(istek.error);
+      istek.onsuccess = () => {
+        istek.result.onclose = () => { dbSozu = null; }; // iPhone arka plandaki uygulamanın bağlantısını koparabiliyor
+        coz(istek.result);
+      };
+      istek.onerror = () => {
+        dbSozu = null; // sonraki denemede yeniden açılsın
+        reddet(istek.error);
+      };
     });
   }
   return dbSozu;
@@ -61,13 +68,22 @@ function bitince(tx) {
     let neden = null;
     tx.oncomplete = () => coz();
     tx.onerror = (e) => { neden = e.target.error; }; // ardından onabort gelir; tx.error burada henüz boştur
-    tx.onabort = () => reddet(new Error('Telefona kaydedilemedi. Gizli sekmedeysen uygulamayı normal sekmede aç; değilsen telefonda yer kalmamış olabilir.', { cause: neden ?? tx.error }));
+    tx.onabort = () => reddet(Object.assign(new Error('Telefona kaydedilemedi. Gizli sekmedeysen uygulamayı normal sekmede aç; değilsen telefonda yer kalmamış olabilir.', { cause: neden ?? tx.error }), { yazilamadi: true })); // app.js unhandledrejection
   });
 }
 
+async function islem(ad, mod) {
+  try {
+    return (await ac()).transaction(ad, mod);
+  } catch (e) {
+    if (e.name !== 'InvalidStateError') throw e;
+    dbSozu = null; // bağlantı kopmuş: bir kez yeniden açılır
+    return (await ac()).transaction(ad, mod);
+  }
+}
+
 async function depo(ad, mod = 'readonly') {
-  const db = await ac();
-  return db.transaction(ad, mod).objectStore(ad);
+  return (await islem(ad, mod)).objectStore(ad);
 }
 
 export function yeniId() {
@@ -86,7 +102,7 @@ export async function getir(ad, id) {
 }
 
 export async function kaydet(ad, kayit) {
-  const tx = (await ac()).transaction(ad, 'readwrite');
+  const tx = await islem(ad, 'readwrite');
   tx.objectStore(ad).put(kayit);
   await bitince(tx); // telefonda yer dolduysa hata burada çıkar; "kaydedildi" denmez
   degisti();
@@ -95,7 +111,7 @@ export async function kaydet(ad, kayit) {
 // Kaydın yalnızca verilen alanlarını yazar. Okuma ve yazma tek işlemde: art arda iki kayıt birbirini ezmez.
 // Kayıt silinmişse geri getirilmez, undefined döner.
 export async function alanlariKaydet(ad, id, alanlar) {
-  const tx = (await ac()).transaction(ad, 'readwrite');
+  const tx = await islem(ad, 'readwrite');
   const d = tx.objectStore(ad);
   let yeni;
   const istek = d.get(id);
@@ -111,8 +127,7 @@ export async function alanlariKaydet(ad, id, alanlar) {
 
 // Denemeyi ve ona bağlı soruları birlikte siler.
 export async function denemeSil(id) {
-  const db = await ac();
-  const tx = db.transaction(['denemeler', 'sorular'], 'readwrite');
+  const tx = await islem(['denemeler', 'sorular'], 'readwrite');
   tx.objectStore('denemeler').delete(id);
   const sorular = tx.objectStore('sorular');
   const istek = sorular.index('denemeId').getAllKeys(id);
@@ -129,7 +144,9 @@ export async function denemeninSorulari(denemeId) {
 }
 
 export async function soruSil(id) {
-  await bekle((await depo('sorular', 'readwrite')).delete(id));
+  const tx = await islem('sorular', 'readwrite');
+  tx.objectStore('sorular').delete(id);
+  await bitince(tx);
   degisti();
 }
 
@@ -138,12 +155,14 @@ export async function ayarGetir(anahtar) {
 }
 
 export async function ayarKaydet(anahtar, deger) {
-  return bekle((await depo('ayarlar', 'readwrite')).put(deger, anahtar));
+  const tx = await islem('ayarlar', 'readwrite');
+  tx.objectStore('ayarlar').put(deger, anahtar);
+  await bitince(tx);
 }
 
 // Okuma ve yazma tek işlemde: art arda iki değişiklik (ya da hesaptan gelen kayıt) birbirini ezmez
 async function ayarDegistir(anahtar, degistir) {
-  const tx = (await ac()).transaction('ayarlar', 'readwrite');
+  const tx = await islem('ayarlar', 'readwrite');
   const d = tx.objectStore('ayarlar');
   const istek = d.get(anahtar);
   istek.onsuccess = () => d.put(degistir(istek.result ?? undefined), anahtar);
@@ -219,7 +238,7 @@ const YARIM = 'yarim-';
 const KESIM = 'yarimkesim-';
 
 export async function yarimKaydet(yarim) {
-  const tx = (await ac()).transaction('ayarlar', 'readwrite');
+  const tx = await islem('ayarlar', 'readwrite');
   tx.objectStore('ayarlar').put(yarim, YARIM + yarim.id);
   await bitince(tx);
 }
@@ -230,7 +249,7 @@ export async function yarimlar() {
 }
 
 export async function yarimSil(id) {
-  const tx = (await ac()).transaction('ayarlar', 'readwrite');
+  const tx = await islem('ayarlar', 'readwrite');
   tx.objectStore('ayarlar').delete(YARIM + id);
   tx.objectStore('ayarlar').delete(KESIM + id);
   await bitince(tx);
@@ -242,7 +261,7 @@ export const kesimKaydet = (id, kesim) => ayarKaydet(KESIM + id, kesim);
 // Soruların hepsi birden kaydedilir ve yarım kayıt aynı işlemde silinir: yarıda kesilirse ne eksik kalır ne iki kez eklenir.
 // kalanDosyalar: açılamayan ya da kesilemeyen fotoğraflar; varsa kayıt silinmez, yalnızca bunlarla kalır.
 export async function sorulariEkle(sorular, yarimId, kalanDosyalar = []) {
-  const tx = (await ac()).transaction(['sorular', 'ayarlar'], 'readwrite');
+  const tx = await islem(['sorular', 'ayarlar'], 'readwrite');
   let yok = false;
   const ayarlar = tx.objectStore('ayarlar');
   const istek = ayarlar.get(YARIM + yarimId);
@@ -274,26 +293,71 @@ export function blobMetne(blob) {
 }
 
 // İndirilecek yedek dosyası. Tek dev metin yerine her soru ayrı parça olarak Blob'a eklenir;
-// büyük yedeklerde telefonun belleği daha az zorlanır. { blob, denemeSayisi, soruSayisi }
+// büyük yedeklerde telefonun belleği daha az zorlanır. Her soru ayrı satırdadır (yedekOku).
+// { blob, denemeSayisi, soruSayisi, okunamayan: fotoğrafı okunamayıp fotoğrafsız yazılan soru sayısı }
 export async function yedekDosyasi() {
   const denemeler = await hepsi('denemeler');
   const sorular = await hepsi('sorular');
+  let okunamayan = 0;
   const parcalar = [
     `{"uygulama":"yks-analiz","yedekSurumu":${YEDEK_SURUMU},"tarih":${JSON.stringify(new Date().toISOString())},`,
     `"denemeler":${JSON.stringify(denemeler)},"gorevler":${JSON.stringify((await ayarGetir('gorevler')) ?? {})},`,
     `"konuTekrarlari":${JSON.stringify(await kendiTekrarlari())},"denemeTakvimi":${JSON.stringify(await denemeTakvimi())},"program":${JSON.stringify(await program())},"hedefNetler":${JSON.stringify(await hedefNetler())},"gunlukSoru":${JSON.stringify(await gunlukSoru())},"sorular":[`,
   ];
   for (let i = 0; i < sorular.length; i++) {
-    const s = sorular[i];
-    const kayit = s.foto instanceof Blob ? { ...s, foto: await blobMetne(s.foto) } : s;
-    parcalar.push((i ? ',' : '') + JSON.stringify(kayit));
+    const { foto, ...kayit } = sorular[i];
+    if (foto instanceof Blob) {
+      // Okunamayan tek fotoğraf bütün yedeği engellemesin
+      try { kayit.foto = await blobMetne(foto); } catch { okunamayan++; }
+    }
+    // Fotoğraflar büyük metinler: parça parça Blob'a çevrilir ki hepsi birden bellekte metin olarak durmasın
+    parcalar.push(new Blob([(i ? ',\n' : '\n') + JSON.stringify(kayit)]));
   }
-  parcalar.push(']}');
+  parcalar.push('\n]}');
   return {
     blob: new Blob(parcalar, { type: 'application/json' }),
     denemeSayisi: denemeler.length,
     soruSayisi: sorular.length,
+    okunamayan,
   };
+}
+
+// Yedek dosyasını okur. Satır satır yazılmış dosyada (v1.99'dan beri) fotoğraf okundukça Blob'a çevrilir: yüzlerce MB'lık
+// yedek tek metin olarak belleğe sığmayabiliyor. Eski dosyalar tek satırdır, bütünüyle okunur.
+export async function yedekOku(dosya) {
+  const bas = await dosya.slice(0, 200).text();
+  if (!bas.startsWith('{"uygulama"') || !(await dosya.slice(-3).text()).startsWith('\n]')) return JSON.parse(await dosya.text());
+  const okuyucu = dosya.stream().getReader();
+  const cozucu = new TextDecoder();
+  let veri = null;
+  let kalan = [];
+  const satirOku = async (satir) => {
+    if (!veri) veri = JSON.parse(satir + ']}');
+    else if (satir !== ']}') {
+      const s = JSON.parse(satir.replace(/,$/, ''));
+      if (typeof s.foto === 'string' && s.foto.startsWith('data:image/')) s.foto = await (await fetch(s.foto)).blob();
+      veri.sorular.push(s);
+    }
+  };
+  for (;;) {
+    const { done, value } = await okuyucu.read();
+    const satirlar = cozucu.decode(value, { stream: !done }).split('\n');
+    kalan.push(satirlar[0]);
+    for (const satir of satirlar.slice(1)) {
+      await satirOku(kalan.join(''));
+      kalan = [satir];
+    }
+    if (done) break;
+  }
+  await satirOku(kalan.join(''));
+  return veri;
+}
+
+// Bu cihazdaki her şeyi siler: denemeler, sorular, ayarlar, yarım kalanlar. Ardından sayfa yenilenir (app.js silDugmeleri).
+export async function herSeyiSil() {
+  const tx = await islem(['denemeler', 'sorular', 'ayarlar'], 'readwrite');
+  for (const ad of tx.objectStoreNames) tx.objectStore(ad).clear();
+  await bitince(tx);
 }
 
 const bozuk = () => new Error('Yedek dosyası bozuk görünüyor. Cihazdaki verilere dokunulmadı.');
@@ -304,10 +368,13 @@ export function yedekDenetle(veri) {
     throw new Error('Bu dosya bu uygulamanın yedeği değil.');
   }
   const sayiMi = (x) => Number.isInteger(x) && x >= 0;
+  const metinMi = (x) => x == null || typeof x === 'string';
+  // v1.99'a kadar formda 5-6 haneli yıl girilebiliyordu; tek kayıt yüzünden bütün yedek reddedilmesin (Düzenle'den düzeltilir)
+  const gunMu = (x) => typeof x === 'string' && /^\d{4,6}-\d\d-\d\d$/.test(x);
   for (const d of veri.denemeler) {
-    if (!d || typeof d.id !== 'string' || !d.id || !d.tarih || !d.tur || !Array.isArray(d.bolumler)) throw bozuk();
+    if (!d || typeof d.id !== 'string' || !d.id || !gunMu(d.tarih) || !Object.keys(SINAVLAR).includes(d.tur) || !metinMi(d.ad) || !Array.isArray(d.bolumler)) throw bozuk();
     // Sayı beklenen alanlar ekrana olduğu gibi yazılır; başkasının hazırladığı dosyadan kod girmesin
-    if (!d.bolumler.every((b) => b && [b.d, b.y, b.b].every(sayiMi) && (b.soru == null || sayiMi(b.soru)))) throw bozuk();
+    if (!d.bolumler.every((b) => b && typeof b.ad === 'string' && [b.d, b.y, b.b].every((x) => sayiMi(x) && x <= 200) && (b.soru == null || sayiMi(b.soru)))) throw bozuk();
     if (![d.siralama, d.katilimci, d.dikkat, d.sure, d.sureCozemedi].every((x) => x == null || sayiMi(x))) throw bozuk();
   }
   if (veri.sorular !== undefined && !Array.isArray(veri.sorular)) throw bozuk();
@@ -326,6 +393,7 @@ export function yedekDenetle(veri) {
   if (veri.gunlukSoru !== undefined && !gunlukGecerliMi(veri.gunlukSoru)) throw bozuk();
   for (const s of veri.sorular || []) {
     if (!s || typeof s.id !== 'string' || !s.id || typeof s.denemeId !== 'string') throw bozuk();
+    if (![s.ders, s.konu, s.altKonu, s.hataTuru, s.ipucu].every(metinMi)) throw bozuk();
     if (s.tekrar?.sayi != null && !sayiMi(s.tekrar.sayi)) throw bozuk();
   }
 }
@@ -352,8 +420,7 @@ export async function yedektenYukle(veri) {
   // Programı ya da günlük sorusu olmayan eski yedekte cihazdaki kalır; onun biten işleri de (kimliği p- ya da g- ile başlar) kalsın
   const kalan = Object.entries((await ayarGetir('gorevler')) ?? {})
     .filter(([id]) => (!veri.program && id.startsWith('p-')) || (!veri.gunlukSoru && id.startsWith('g-')));
-  const db = await ac();
-  const tx = db.transaction(['denemeler', 'sorular', 'ayarlar'], 'readwrite');
+  const tx = await islem(['denemeler', 'sorular', 'ayarlar'], 'readwrite');
   const sonuc = bitince(tx);
   try {
     const dDepo = tx.objectStore('denemeler');
@@ -381,7 +448,7 @@ export async function yedektenYukle(veri) {
 // Hesaptan gelen kaydı cihazdakiyle birleştirir. sec(yerel): kalacak kayıtlar, alan başına Map (id → kayıt); beklemeden döner.
 // Okuma ve yazma tek işlemde: o sırada kaydedilen bir şey ezilmez, hata olursa hiçbir şey değişmez.
 export async function birlestirerekYaz(sec) {
-  const tx = (await ac()).transaction(['denemeler', 'sorular', 'ayarlar'], 'readwrite');
+  const tx = await islem(['denemeler', 'sorular', 'ayarlar'], 'readwrite');
   const sonuc = bitince(tx);
   const ayarlar = tx.objectStore('ayarlar');
   const istekler = {

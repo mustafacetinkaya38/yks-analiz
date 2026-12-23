@@ -223,6 +223,10 @@ export function birlestir(taban, yerel, uzak, hesaptaki = false) {
   }
   // Deneme sorularıyla birlikte silinir ya da kalır. Biri silmiş, öteki değiştirmişse deneme kalır: soruları da geri gelir.
   for (const id of tablo(taban, 'denemeler').keys()) {
+    // Bir cihazda silinen denemeye öteki cihazda soru eklendiyse o da değiştirilmiş sayılır
+    const eklenen = !sonuc.denemeler.has(id) && [yerel, uzak].find((v) => tablo(v, 'denemeler').has(id)
+      && [...tablo(v, 'sorular').values()].some((s) => s.denemeId === id && !tablo(taban, 'sorular').has(s.id)));
+    if (eklenen) sonuc.denemeler.set(id, tablo(eklenen, 'denemeler').get(id));
     if (!sonuc.denemeler.has(id)) {
       for (const s of sonuc.sorular.values()) if (s.denemeId === id) sonuc.sorular.delete(s.id);
     } else {

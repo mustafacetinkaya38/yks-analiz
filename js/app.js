@@ -14,7 +14,7 @@ import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gunEkle, h
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.98';
+const SURUM = '1.99';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -134,7 +134,8 @@ function sekmeSec(sayfa) {
 
 let yerindeKal = false;
 document.addEventListener('click', (e) => {
-  if (e.target.closest('a[data-yerinde]')) yerindeKal = true;
+  const a = e.target.closest('a[data-yerinde]');
+  if (a && a.hash !== location.hash) yerindeKal = true; // seçili olana dokununca sayfa değişmez
 });
 
 // Sayfalar sırayla çizilir: hızlı geçişte yavaş yüklenen eski sayfa, yenisinin üstüne yazmasın.
@@ -146,6 +147,33 @@ function yonlendir() {
   cizimSirasi = cizimSirasi.then(() => (no === sonGecis ? sayfayiCiz() : undefined));
   return cizimSirasi;
 }
+
+function cizilemedi(e) {
+  console.error(e);
+  ana.innerHTML = `<p class="hata">Bir şeyler ters gitti: ${esc(e.message)}</p>
+    <button class="buton" type="button">Yeniden dene</button>`;
+  ana.querySelector('button').addEventListener('click', () => location.reload());
+}
+
+// Açık sayfanın kendini yeniden çizmesi de sıraya girer: bu arada başka sayfaya geçildiyse üstüne yazılmaz
+function yerindeCiz(ciz) {
+  const adres = location.hash;
+  cizimSirasi = cizimSirasi.then(() => (location.hash === adres ? ciz() : undefined)).catch(cizilemedi);
+  return cizimSirasi;
+}
+
+// Bir düğmenin kaydı telefona yazılamadıysa (yer dolu gibi) sessiz kalınmaz: nedeni söylenir, sayfa kayıtlı hâliyle yeniden çizilir
+window.addEventListener('unhandledrejection', (e) => {
+  if (!e.reason?.yazilamadi) return;
+  e.preventDefault();
+  console.warn(e.reason);
+  document.getElementById('yazilamadi')?.remove();
+  document.body.insertAdjacentHTML('beforeend', `<div id="yazilamadi" role="alert"><p>${esc(e.reason.message)}</p><button class="buton" type="button">Tamam</button></div>`);
+  const kutu = document.getElementById('yazilamadi');
+  kutu.querySelector('button').addEventListener('click', () => kutu.remove());
+  if (!['yeni', 'duzenle', 'program', 'gunluk', 'ayarlar'].includes(acikSayfa()) && !document.querySelector('dialog[open]')
+    && !document.activeElement?.matches('input, textarea')) yerindeCiz(sayfayiCiz);
+});
 
 async function sayfayiCiz() {
   const adres = location.hash;
@@ -212,13 +240,12 @@ async function sayfayiCiz() {
       case 'gunluk':
         return await gunlukSayfasi();
       case 'ayarlar':
-        return await ayarlarSayfasi();
+        return id === 'gelismis' ? await gelismisSayfasi() : await ayarlarSayfasi();
       default:
         location.hash = '#/';
     }
   } catch (e) {
-    console.error(e);
-    ana.innerHTML = `<p class="hata">Bir şeyler ters gitti: ${esc(e.message)}</p>`;
+    cizilemedi(e);
   } finally {
     bugunRozeti();
   }
@@ -231,7 +258,7 @@ async function bugunRozeti() {
     const sorular = await db.hepsi('sorular');
     const { fotolu, girilmeyen, eklenmemis, sureli, nedensiz } = await eksikleriOku(sorular);
     const { yapilacak, program } = await planOku();
-    const n = yapilacak.length + (program.haftaSor ? 1 : 0) + (!program.donuk && tekrarListesi(sorular, await konulariOku()).bugun.length ? 1 : 0)
+    const n = yapilacak.length + (program.haftaSor ? 1 : 0) + (!program.donuk && tekrarListesi(sorular, await tekrarKonulari()).bugun.length ? 1 : 0)
       + fotolu.length + girilmeyen.length + eklenmemis.length + sureli.length + nedensiz.length;
     const r = document.getElementById('bugunSayi');
     r.textContent = n > 99 ? '99+' : String(n);
@@ -327,6 +354,8 @@ function hosgeldinSayfasi() {
     ['Yapamadığın soruları ekle', 'Fotoğrafını çek, konusunu seç.'],
     ['Eksiğini gör', 'Net kaybettiren konuların çıkar, soruları yeniden çözersin.'],
   ];
+  // iPhone'da ana ekrandaki uygulamanın, uygulama içi tarayıcıda da asıl tarayıcının verisi ayrıdır: orada başlamadan eklenmeli
+  const onceEkle = kurulumGerek() && (iosMu || icTarayici);
   ustCubuk('Optik Kaydı');
   ana.innerHTML = `
     <section class="bugun-alan"><p class="hosgeldin-soz">Netini en çok hangi konular götürüyor?</p></section>
@@ -334,11 +363,12 @@ function hosgeldinSayfasi() {
       <ol class="hosgeldin-adimlar">${adimlar.map(([ad, yazi], i) => `<li><span aria-hidden="true">${balon(i + 1)}</span>
         <div><b>${ad}</b><p class="soluk">${yazi}</p></div></li>`).join('')}</ol>
     </section>
-    ${kurulumAlani()}
-    <button class="buton ${kurulumGerek() ? '' : 'birincil'} genis" type="button" data-basla="#/yeni">${kurulumGerek() ? 'Şimdilik burada başla' : 'İlk denemeni gir'}</button>
+    ${onceEkle ? kurulumAlani() : ''}
+    <button class="buton ${onceEkle ? '' : 'birincil'} genis" type="button" data-basla="#/yeni">${onceEkle ? 'Şimdilik burada başla' : 'İlk denemeni gir'}</button>
     <p class="hosgeldin-gec"><button class="baglanti-dugme" type="button" data-basla="#/">Önce uygulamaya bak</button></p>
     ${hesap.GOOGLE_KIMLIK && hesap.HERKESE_ACIK ? '<p class="hosgeldin-gec"><button class="baglanti-dugme" type="button" data-basla="#/ayarlar">Hesabım var, giriş yap</button></p>' : ''}
-    <p class="soluk kucuk hosgeldin-gec">Üyelik gerekmez. Denemelerin ve fotoğrafların bu cihazda durur. <a href="#/gizlilik/tanitim">Gizlilik</a></p>`;
+    <p class="soluk kucuk hosgeldin-gec">Üyelik gerekmez. Denemelerin ve fotoğrafların bu cihazda durur. <a href="#/gizlilik/tanitim">Gizlilik</a></p>
+    ${onceEkle ? '' : kurulumAlani()}`;
   kurulumCiz();
   ana.querySelectorAll('[data-basla]').forEach((d) => d.addEventListener('click', () => {
     localStorage.setItem(TANITIM, '1');
@@ -400,7 +430,7 @@ async function anaSayfa() {
   const bulutTamam = calisiyor(b) || (h?.oturum && calisiyor(h));
   let hatirlatma = '';
   if (b?.cakisma || b?.hata?.kalici) {
-    hatirlatma = `<a class="kart yedek-hatirlatma" href="#/ayarlar">
+    hatirlatma = `<a class="kart yedek-hatirlatma" href="#/ayarlar/gelismis">
       <b>Otomatik kayıt durdu.</b>
       ${b.cakisma ? 'Bulutta başka bir cihazın verisi var.' : esc(b.hata.mesaj)} Ayarlar'dan düzelt.</a>`;
   } else if ((h?.oturum && h.soru) || h?.hata?.kalici) {
@@ -453,7 +483,6 @@ const geriBildirimKutusu = (ayarlarda) => `<section class="kutu" id="geriBildiri
     <p class="soluk kucuk" role="status">Yazın adın olmadan bize gelir.${ayarlarda ? " Cevap istiyorsan Instagram'dan yaz." : ''}</p>
     <div class="satir"><button class="buton birincil" type="button" data-gonder>Gönder</button>
       ${ayarlarda ? instagramDugmesi : '<button class="buton" type="button" data-kapat>Şimdi değil</button>'}</div>
-    ${ayarlarda ? '<a class="kisayol" href="#/gizlilik">Gizlilik</a>' : ''}
   </section>`;
 
 let geriBildirimYazisi = ''; // sayfa yeniden çizilince yazılan kaybolmasın
@@ -556,6 +585,14 @@ async function konulariOku(sinav) {
   return konuTekrarlari(await kocPlani(), [...kendi, ...programDurumu(await programKayitlari(), biten, bugun()).tekrarlar], biten);
 }
 
+// Tekrar listesi için: her soru yalnızca kendi sınavının işlerini bekler
+async function tekrarKonulari() {
+  const tur = new Map((await db.hepsi('denemeler')).map((d) => [d.id, d.tur]));
+  const konular = new Map();
+  for (const t of Object.keys(SINAVLAR)) konular.set(t, await konulariOku(t));
+  return (s) => konular.get(tur.get(s.denemeId) ?? s.tur) ?? null;
+}
+
 function sureYaz(dk) {
   const sa = Math.floor(dk / 60);
   return [sa && `${sa} saat`, dk % 60 && `${dk % 60} dk`].filter(Boolean).join(' ');
@@ -582,12 +619,12 @@ function balon(no, dolu, yeni) {
 const EKSIK_SINIRI = 3;
 
 // Kullanıcının tamamlaması gerekenler: takvimde günü geçmiş ama girilmemiş denemeler, yapamadığı soruları eklenmemiş denemeler, süresi yetmeyip henüz evde
-// çözülmemiş sorular ve neden kaçtığı işaretlenmemiş sorular (nedeni olmayan soru Tekrar'a giremez). nedensiz: [{ kaynak, sorular }], en yeni önce; test soruları da dahil
+// çözülmemiş sorular ve neden kaçtığı işaretlenmemiş sorular (nedeni olmayan soru Tekrar'a giremez; fotoğrafsız soru zaten girmez, onda sorulmaz). nedensiz: [{ kaynak, sorular }], en yeni önce; test soruları da dahil
 async function eksikleriOku(sorular) {
   const denemeler = await db.hepsi('denemeler');
   const denemeMap = new Map(denemeler.map((d) => [d.id, d]));
   const gruplar = new Map();
-  for (const s of sorular.filter((x) => !x.hataTuru).sort((a, b) => a.olusturma - b.olusturma)) {
+  for (const s of sorular.filter((x) => x.foto && !x.hataTuru).sort((a, b) => a.olusturma - b.olusturma)) {
     const kaynak = kaynakBul(s, denemeMap);
     if (!kaynak) continue;
     const g = gruplar.get(kaynak.id) ?? { sorular: [] };
@@ -694,7 +731,7 @@ function siradakiDeneme({ siradaki, kalan }, denemeler, sorular) {
   }).join('');
   const adlar = siradaki.map((x) => x.ad).filter(Boolean).map(esc);
   return `<section class="kutu eksikler" aria-labelledby="takvimBaslik">
-      <h2 id="takvimBaslik">${yaklasanGun(siradaki[0].tarih, kalan)} ${turler.map((t) => esc(sinavAdi(t))).join(' ve ')}${kalan ? `, ${kalan} gün kaldı` : ' denemen var'}</h2>
+      <h2 id="takvimBaslik">${yaklasanGun(siradaki[0].tarih, kalan)} ${turler.map((t) => esc(sinavAdi(t))).join(' ve ')}${kalan > 1 ? `, ${kalan} gün kaldı` : ' denemen var'}</h2>
       ${adlar.length ? `<p class="soluk kucuk">${adlar.join(', ')}</p>` : ''}
       ${ozet}
       ${kalan ? '' : siradaki.map((x) => `<a class="buton genis" href="#/yeni/${esc(x.id)}">${siradaki.length > 1 ? `${esc(denemeAdi(x))}: sonucu gir` : 'Bitince sonucunu gir'}</a>`).join('')}
@@ -778,7 +815,7 @@ async function takvimSayfasi(sonTur = 'TYT', uyari = '') {
       gelecek.length > okunan.length && `${gelecek.length - okunan.length} deneme zaten var ya da listede iki kez yazılmış.`].filter(Boolean);
     document.getElementById('topluSonuc').innerHTML = `
       ${notlar.map((x) => `<p class="soluk kucuk">${x}</p>`).join('')}
-      ${okunamayan.length ? `<p class="hata kucuk">Bu satırlar okunamadı; tarihi ve TYT ya da AYT yazdığını kontrol et:</p>
+      ${okunamayan.length ? `<p class="hata kucuk">Bu satırlar okunamadı; tarihin yılıyla (3.1.2027 gibi) ve TYT ya da AYT'nin yazdığını kontrol et:</p>
         <ul class="kucuk">${okunamayan.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       ${okunan.length ? `<p><b>${okunan.length} deneme bulundu.</b> Tarihlere göz at, doğruysa ekle.</p>
         <ul class="kucuk">${okunan.map((x) => `<li><b>${tarihYaz(x.tarih)}</b>, ${esc(sinavAdi(x.tur))}, ${esc(x.ad)}</li>`).join('')}</ul>
@@ -864,9 +901,10 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
   const konuSor = konuSorusu?.gun === bugun() && program.cevap && konuDurumu(program.cevap, konuSorusu.anahtar, konuSorusu.konu) !== 2 ? konuSorusu : null;
   const sorular = await db.hepsi('sorular');
   const eksikler = { ...await eksikleriOku(sorular), oneAlinacak: program.hafta ? oneAlinacaklar(await programGirdisi(), bugun()).slice(0, 1) : [] };
+  const yarimVar = Object.values(eksikler).some((x) => x.length);
   const takvim = await db.denemeTakvimi();
   const takvimBilgi = takvimDurumu(takvim, bugun());
-  const tekrar = tekrarListesi(sorular, await konulariOku());
+  const tekrar = tekrarListesi(sorular, await tekrarKonulari());
   const tekrarVar = tekrar.bugun.length > 0 && !program.donuk;
   // Bugün tekrar çözüldü ve sırada soru kalmadıysa o da biten bir iş
   const tekrarBitti = !tekrar.bugun.length && sorular.some((x) => x.tekrar?.son && yerelGun(x.tekrar.son) === bugun());
@@ -932,7 +970,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
     </section>` : `
     <section class="kutu siradaki">
       <h2 class="orta">${toplam ? 'Hepsi bu kadar' : program.hafta ? 'Bugün dinlenme günün' : 'Bugün için görev yok'}</h2>
-      <p class="soluk">${toplam ? 'Bugünün işlerini tamamladın. İyi dinlen.' : program.hafta ? 'Programında bugün iş yok.' : planVar ? 'Planına yeni iş eklenince burada görünür.'
+      <p class="soluk">${toplam ? `Bugünün işlerini tamamladın. ${yarimVar ? 'İstersen aşağıdaki yarım kalanlara bak.' : 'İyi dinlen.'}` : program.hafta ? 'Programında bugün iş yok.' : planVar ? 'Planına yeni iş eklenince burada görünür.'
         : 'Alanını ve boş saatlerini söyle, haftanı kuralım. Bugün ne çalışacağın her gün burada yazsın.'}</p>
       ${toplam || program.hafta || planVar ? '' : '<div class="siradaki-dugmeler"><a class="buton birincil" href="#/program">Haftalık programını kur</a></div>'}
     </section>`;
@@ -968,7 +1006,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
     <a class="buton genis soru-ekle" href="#/sorular">Soru ekle</a>
     <p class="soluk kucuk soru-ekle-not">Test çözerken yapamadığın, tekrar çözmeye değer sorular</p>
     <div class="katlananlar">
-    ${bitenler.length ? katlanan('bitenler', `Bitenler (${bitenler.length})`, liste(bitenler)) : ''}
+    ${bitenler.length ? katlanan('bitenler', `Bitenler (${bitenSayi})`, liste(bitenler) + (tekrarBitti ? '<p class="soluk kucuk">Bugünün tekrar soruları da bitti.</p>' : '')) : ''}
     ${sonraki.length ? katlanan('sonrakiGunler', 'Sonraki günler', sonraki.map((g) => `<h3 class="gorev-baslik">${
       esc(new Date(g.tarih + 'T00:00:00').toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' }))
     }</h3>${liste(g.gorevler)}`).join('')) : ''}
@@ -1126,11 +1164,11 @@ async function programaYansit(...tarihler) {
 }
 
 // Kayıt yazılamadı (telefonda yer kalmamış olabilir): düğmeler yeniden açılır, nedeni öğenin altında yazar
-function yazilamadi(dugmeler, oge, err) {
+function yazilamadi(dugmeler, oge, err, ne = 'Kaydedilemedi') {
   console.error(err);
   dugmeler.forEach((d) => { d.disabled = false; });
   if (oge.nextElementSibling?.matches('.hata')) oge.nextElementSibling.remove();
-  oge.insertAdjacentHTML('afterend', `<p class="hata kucuk" role="alert">Kaydedilemedi: ${esc(err.message)}</p>`);
+  oge.insertAdjacentHTML('afterend', `<p class="hata kucuk" role="alert">${ne}: ${esc(err.message)}</p>`);
 }
 
 const YUK_CEVAPLARI = [['az', 'Azdı'], ['tam', 'Tamdı'], ['cok', 'Çoktu']];
@@ -1287,16 +1325,24 @@ const GUNLER = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 const GUN_ADLARI = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
 const ZOR_SINIRI = 3;
 
+const PROGRAM_TASLAK = 'programTaslagi'; // localStorage: { temel: üstüne yazıldığı kayıt, c: kaydedilmemiş cevaplar }
 async function programSayfasi() {
   if (await kocPlani()) return location.replace('#/bugun');
   const eski = (await db.program()).find((k) => k.id === CEVAP);
   const denemeler = await db.hepsi('denemeler');
   if (!location.hash.startsWith('#/program')) return; // bu arada başka sayfaya geçildi
   const sonAlan = [...denemeler].sort((a, b) => b.tarih.localeCompare(a.tarih)).find((d) => d.tur !== 'TYT')?.tur;
+  const temel = JSON.stringify(eski ?? null);
   const c = structuredClone(eski) ?? { id: CEVAP, alan: ALANLAR[sonAlan] ? sonAlan : '', saat: [2, 2, 2, 2, 2, 4, 4], bitis: {}, zor: [], tarz: 'karisik', denemeGunleri: [], carpan: 1 };
   if (!c.sinif) for (const k in c.bitis) c.bitis[k] ||= 1; // v1.89'da 0 "Az" demekti
   c.durum ??= {};
   c.one ??= [];
+  // Kaydedilmeden sayfadan çıkılırsa işaretlenenler durur; bu arada program değiştiyse taslak geçersizdir
+  const ilkHali = JSON.stringify(c);
+  let taslak = null;
+  try { taslak = JSON.parse(localStorage.getItem(PROGRAM_TASLAK)); } catch { /* bozuksa yok say */ }
+  if (taslak?.temel === temel) Object.assign(c, taslak.c);
+  else taslak = null;
   const acik = !!eski && !eski.kapali;
   ustCubuk('Haftalık program', '#/bugun');
   const cip = (ad, alan, deger, secili, etiket = '') =>
@@ -1307,6 +1353,7 @@ async function programSayfasi() {
     <p class="soluk">${donuk ? 'Cevaplarını değiştirip kaydedersen program döneceğin günden başlayarak yeniden kurulur.'
       : acik ? 'Cevaplarını değiştirip kaydedersen program bugünden başlayarak yeniden kurulur. Bitirdiğin işler durur.'
       : 'Altı soru, yaklaşık bir dakika. Her gün ne çalışacağın Bugün\'de yazar.'}</p>
+    ${taslak ? '<p class="oneri" id="taslakNot">Kaydetmediğin cevapların duruyor. <button class="baglanti-dugme" type="button">Baştan al</button></p>' : ''}
     <form id="programForm" novalidate>
       <section class="kutu"><h3>1. Alanın ne?</h3>
         <div class="cipler" id="alanlar">${Object.entries(ALANLAR).map(([k, ad]) => cip(ad, 'alan', k, k === c.alan)).join('')}</div>
@@ -1355,8 +1402,11 @@ async function programSayfasi() {
   // 3 ve 4 alana göre değişir
   function dersleriCiz() {
     const [bitisKutu, zorKutu] = ['bitisKutu', 'zorKutu'].map((x) => document.getElementById(x));
-    bitisKutu.hidden = zorKutu.hidden = !c.alan;
-    if (!c.alan) return;
+    zorKutu.hidden = !c.alan;
+    if (!c.alan) {
+      bitisKutu.innerHTML = '<h3>3 ve 4. Derslerin</h3><p class="soluk kucuk">Alanını seçince konularının ne kadarının bittiği ve zorlandığın dersler burada sorulur.</p>';
+      return;
+    }
     const liste = programDersleri(c.alan);
     const turler = programTurleri(c.alan);
     bitisKutu.innerHTML = `<h3>3. Konuların ne kadarı bitti?</h3>
@@ -1379,6 +1429,7 @@ async function programSayfasi() {
   form.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
+    if (b.type === 'button') hata.hidden = true; // seçim değişti, eski uyarı kalmasın
     const v = b.dataset;
     if (v.alan) {
       c.alan = v.alan;
@@ -1433,6 +1484,19 @@ async function programSayfasi() {
     c.one = c.one.filter((k) => !k.startsWith(`${ders}|`));
     if (e.target.value) c.one.unshift(e.target.value);
   });
+  document.querySelector('#taslakNot button')?.addEventListener('click', () => {
+    localStorage.removeItem(PROGRAM_TASLAK);
+    yerindeCiz(programSayfasi);
+  });
+  const sakla = () => {
+    c.saat = GUNLER.map((_, i) => Number(form.elements[`saat${i}`].value));
+    try {
+      if (JSON.stringify(c) === ilkHali) localStorage.removeItem(PROGRAM_TASLAK);
+      else localStorage.setItem(PROGRAM_TASLAK, JSON.stringify({ temel, c }));
+    } catch { /* yer yoksa taslak saklanmaz */ }
+  };
+  form.addEventListener('click', sakla); // yukarıdakilerden sonra çalışır
+  form.addEventListener('change', sakla);
   const eksikBul = () => {
     c.saat = GUNLER.map((_, i) => Number(form.elements[`saat${i}`].value));
     return !c.alan ? 'Önce alanını seç.' : !c.sinif ? '12. sınıf mı mezun mu olduğunu seç.' : !c.saat.some(Boolean) && !c.denemeGunleri.length ? 'En az bir güne çalışma saati yaz.' : '';
@@ -1518,7 +1582,7 @@ function vitrinCiz(denemeler) {
   document.querySelectorAll('#vitrin [data-siralama-gir]').forEach((d) =>
     d.addEventListener('click', () => {
       const deneme = denemeler.find((x) => x.id === d.dataset.siralamaGir);
-      siralamaFormuAc(d.closest('[data-siralama-yeri]'), deneme, () => anaSayfa());
+      siralamaFormuAc(d.closest('[data-siralama-yeri]'), deneme, () => yerindeCiz(anaSayfa));
     })
   );
 }
@@ -1763,7 +1827,7 @@ function denemeFormu(mevcut, soruSayisi = 0, takvimden = null) {
   document.getElementById('sil')?.addEventListener('click', async () => {
     if (!confirm('Bu deneme ve ona eklenen sorular silinsin mi? Geri alınamaz.')) return;
     await db.denemeSil(mevcut.id);
-    location.hash = '#/';
+    location.replace('#/'); // geri tuşu silinmiş denemeye dönmesin
   });
 
   const form = document.getElementById('form');
@@ -1972,7 +2036,8 @@ function denemeFormu(mevcut, soruSayisi = 0, takvimden = null) {
     if (!bolumler) hata = 'Kırmızı bölümleri düzelt.';
     else if (!mevcut && !bolumler.some((b) => b.d || b.y)) hata = 'Önce doğru ve yanlış sayılarını yaz.';
     else if (kacan.hata) hata = kacan.hata;
-    else if (!tarih) hata = 'Tarih seç.';
+    else if (!/^2\d{3}-\d\d-\d\d$/.test(tarih)) hata = tarih ? 'Tarihin yılını kontrol et.' : 'Tarih seç.';
+    else if (tarih > bugun()) hata = 'Denemenin tarihi ileride olamaz.';
     else if (siralamaHatasi) hata = siralamaHatasi;
     hataYeri.textContent = hata;
     hataYeri.hidden = !hata;
@@ -2013,12 +2078,12 @@ function denemeFormu(mevcut, soruSayisi = 0, takvimden = null) {
       try {
         const ayniTur = (await db.denemeTakvimi()).filter((x) => x.tur === tur);
         const ayniGun = ayniTur.filter((x) => x.tarih === tarih);
-        const girilen = ayniTur.find((x) => x.id === takvimId) ?? ayniGun.find((x) => x.ad === kayit.ad) ?? ayniGun[0];
+        const girilen = ayniTur.find((x) => x.id === takvimId) ?? ayniGun.find((x) => x.ad === kayit.ad) ?? (ayniGun.length === 1 ? ayniGun[0] : null); // hangisi olduğu belli değilse ikisi de kalır
         if (girilen) await db.takvimdenSil(girilen.id);
       } catch (err) { console.error(err); } // deneme kaydedildi; takvimde kalan elle kaldırılır
       kullanimiSay();
     }
-    location.hash = mevcut ? `#/deneme/${kayit.id}` : `#/kart/${kayit.id}`;
+    location.replace(mevcut ? `#/deneme/${kayit.id}` : `#/kart/${kayit.id}`); // geri tuşu boş forma dönmesin
   });
 
   bolumleriCiz();
@@ -2110,7 +2175,7 @@ async function denemeDetay(id) {
       behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   });
   document.getElementById('siralamaDegistir').addEventListener('click', () =>
-    siralamaFormuAc(document.getElementById('detaySiralama'), d, () => denemeDetay(d.id)));
+    siralamaFormuAc(document.getElementById('detaySiralama'), d, () => yerindeCiz(() => denemeDetay(d.id))));
   paylasDugmesi(document.getElementById('netPaylas'), ({ netKarti }) => netKarti(d, sinavAdi(d.tur), tarihYaz(d.tarih)), {
     ad: `optik-kaydi-${d.tarih}.png`, baslik: 'Netlerini paylaş', alt: 'Toplam netin ve derslerinin netleri',
     ipucu: 'Kartta yalnızca netlerin var, konuların yazmaz.',
@@ -2433,6 +2498,7 @@ async function konuTekrariCiz(sorular, kaynak) {
     const a = `${sinavi(s)}|${konuAnahtari(s)}`;
     const g = gruplar.get(a) ?? { sinav: sinavi(s), ders: s.ders, konu: s.konu, soru: 0, bilgi: 0, anlamadim: 0 };
     g.soru++;
+    if (s.foto && s.hataTuru === 'bilgi') g.sorulacak = true; // fotoğrafsız soru Tekrar'a girmez
     if (s.hataTuru in g) g[s.hataTuru]++;
     gruplar.set(a, g);
   }
@@ -2464,10 +2530,10 @@ async function konuTekrariCiz(sorular, kaynak) {
   const ilk = Math.max(0, ILK_KONULAR - eklenecek.length - ekliler.length);
   const kalan = diger.slice(ilk);
   const gruplu = [[eklenecek.every(([, g]) => g.bilgi) ? 'Konu eksiğin olanlar' : 'Ekleyebileceklerin', eklenecek], ['Eklenenler', ekliler], ['Diğer konular', diger.slice(0, ilk)]].filter(([, l]) => l.length);
-  yer.innerHTML = `<h2>Yanlış yapılan konular</h2>
+  yer.innerHTML = `<h2>Yapamadığın konular</h2>
     <p class="soluk kucuk">${liste.some(([, g]) => g.bilgi)
-      ? `Konu eksiğin olan konuyu eklersen Bugün'e iş olarak gelir; sorusu, onu bitirdikten bir gün sonra sorulur. ${
-        [...durumlar.values()].some((d) => d.koc) ? 'Eklemezsen plandaki konu tekrarını bekler.' : `Eklemezsen soru ${ARALIK.ilk} gün sonra gelir.`}`
+      ? `Konu eksiğin olan konuyu eklersen Bugün'e iş olarak gelir${!liste.some(([, g]) => g.sorulacak) ? '.' : `; sorusu, onu bitirdikten bir gün sonra sorulur. ${
+        [...durumlar.values()].some((d) => d.koc) ? 'Eklemezsen plandaki konu tekrarını bekler.' : `Eklemezsen soru ${ARALIK.ilk} gün sonra gelir.`}`}`
       : 'Bir soruyu "Konu eksiği" diye işaretlersen konusuna buradan tekrar ekleyebilirsin.'}</p>
     ${eklenecek.length > 1 ? `<button class="buton birincil genis" type="button" id="hepsineTekrar">${
       eklenecek.every(([, g]) => g.is === 'tekrar') ? 'Hepsine tekrar ekle' : 'Hepsini ekle'} (${eklenecek.length} konu)</button>` : ''}
@@ -2850,6 +2916,8 @@ function soruKesme(sayfalar, not = '', secilen = 0, { devam = false, sakla = nul
       const sinirla = (v) => Math.min(1000, Math.max(0, v));
       return { x: sinirla((e.clientX - r.left) / r.width * 1000), y: sinirla((e.clientY - r.top) / r.height * 1000), px: 1000 / r.width, py: 1000 / r.height };
     };
+    // Parmak hızlı kaldırılınca tarayıcı bunu kaydırma sayıp ardından gelen "Yanlış / Boş" dokunuşunu yutuyordu
+    alan.addEventListener('touchstart', (e) => { if (e.touches.length === 1) e.preventDefault(); }, { passive: false });
     alan.addEventListener('pointerdown', (e) => {
       if (cizim) return cizimiGeriAl(); // ikinci parmak: çizmek değil, yakınlaştırmak istedi
       if (mesgul || !e.isPrimary || e.button) return;
@@ -3108,7 +3176,10 @@ async function soruBolumu(deneme, t) {
   // Yalnızca true dönerse (sorular eklendi ya da kullanıcı vazgeçti) kayıt silinir; öbür durumlarda kullanıcı yeniden deneyebilir.
   async function fotoEkle(dosyalar, tur, yarimId, devam) {
     const resimler = [...dosyalar].filter((f) => f.type.startsWith('image/') || f.type === '');
-    if (!resimler.length) return true;
+    if (!resimler.length) {
+      durumGoster('Seçtiğin dosya fotoğraf değil.', 'hata');
+      return true;
+    }
     const ayarlar = await ayarlariOku();
     const kalan = yarimId && await db.kesimGetir(yarimId); // kutular çizilirken yarım kaldıysa kesmeye oradan devam edilir
     const sayfalar = []; // her fotoğraf: { sira: resimler'deki yeri, sayfa, adaylar, bolundu: AI sorulara ayırdı mı }
@@ -3611,7 +3682,7 @@ async function soruSayfasi(id) {
     const hata = document.getElementById('analizHata');
     hata.textContent = geciciHata || soru.analizHata || '';
     hata.hidden = !hata.textContent;
-    document.getElementById('analizBilgi').textContent = !soru.foto ? '' : soru.elle
+    document.getElementById('analizBilgi').textContent = !soru.foto || !aiVar ? '' : soru.elle
       ? 'Elle düzeltildi.'
       : soru.analizTarihi ? `AI analizi (${soru.model ?? ''}).` : '';
     analizDugme.textContent = soru.analizTarihi || soru.konu ? 'AI ile yeniden analiz et' : 'AI ile analiz et';
@@ -3649,7 +3720,7 @@ async function soruSayfasi(id) {
       konu: ders ? soru.konu : '',
       ilgiliKonular: ders ? ilgiliKonulariDuzelt(yeni, soru.ilgiliKonular, soru.konu) : [],
     });
-    if (e.target.isConnected) soruSayfasi(id);
+    if (e.target.isConnected) yerindeCiz(() => soruSayfasi(id));
   });
 
   dersSec.addEventListener('change', () => {
@@ -3706,7 +3777,7 @@ async function soruSayfasi(id) {
   async function tekrarNotuYaz() {
     document.getElementById('evdeYer').innerHTML = evdeSorulurMu(soru) ? evdeHtml(soru) : '';
     const not = document.getElementById('tekrarNot');
-    const d = tekrarDurumu(soru, await konulariOku());
+    const d = tekrarDurumu(soru, await tekrarKonulari());
     not.hidden = !d;
     if (!d) return;
     not.textContent = d.asama === 'ogrenildi'
@@ -3772,7 +3843,7 @@ async function soruSayfasi(id) {
   document.getElementById('soruSil').addEventListener('click', async () => {
     if (!confirm('Bu soru silinsin mi?')) return;
     await db.soruSil(soru.id);
-    location.hash = sonraki ? `#/soru/${sonraki.id}` : onceki ? `#/soru/${onceki.id}` : kaynakYolu(deneme);
+    location.replace(sonraki ? `#/soru/${sonraki.id}` : onceki ? `#/soru/${onceki.id}` : kaynakYolu(deneme));
   });
 
   formuDoldur();
@@ -3865,7 +3936,8 @@ async function nedenlerSayfasi(id) {
       yer.innerHTML = '<p class="kucuk soluk">Bu konu işlerinde var.</p>';
       return false;
     }
-    yer.innerHTML = `<button type="button" class="buton birincil genis" data-tekrar="${is}">${KONU_ISLERI[is].dugme}: ${esc(s.konu)}</button>`;
+    yer.innerHTML = `<button type="button" class="buton birincil genis" data-tekrar="${is}">${KONU_ISLERI[is].dugme}: ${esc(s.konu)}</button>
+      <p class="kucuk soluk">Eklemeyeceksen kaydırıp geç.</p>`;
     return true;
   }
 
@@ -3921,11 +3993,13 @@ async function nedenlerSayfasi(id) {
     konularYaz();
     await devam(bolum, soru);
   });
+  let sonNeden = {};
   kap.addEventListener('click', async (e) => {
     const bolum = e.target.closest('.kaydir-soru');
     const soru = sorular.find((s) => s.id === bolum?.dataset.id);
     if (!soru) return;
-    if (e.target.closest('.kaydir-foto img')) return fotoBuyut(bolum.querySelector('img').src);
+    // detail 0: klavye ya da ekran okuyucu düğmenin kendisine basar
+    if (e.target.closest('.kaydir-foto img') || (e.target.matches('.kaydir-foto') && e.detail === 0)) return fotoBuyut(bolum.querySelector('img').src);
     const tekrar = e.target.closest('[data-tekrar]');
     if (tekrar) {
       tekrar.disabled = true; // çift dokunuşta iki iş eklenmesin
@@ -3944,6 +4018,10 @@ async function nedenlerSayfasi(id) {
     }
     const dugme = e.target.closest('[data-neden]');
     if (!dugme) return;
+    // Çift dokunuş seçileni geri almasın
+    const ayni = sonNeden.dugme === dugme && e.timeStamp - sonNeden.an < 450;
+    sonNeden = { dugme, an: e.timeStamp };
+    if (ayni) return;
     const kod = soru.hataTuru === dugme.dataset.neden ? '' : dugme.dataset.neden;
     await soruAlanlariniKaydet(soru, { hataTuru: kod });
     if (!bolum.isConnected) return;
@@ -4519,11 +4597,14 @@ async function tekrarSayfasi(mod) {
   ustCubuk('Tekrar', '#/bugun');
   const [tumSorular, denemeler] = await Promise.all([db.hepsi('sorular'), db.hepsi('denemeler')]);
   const denemeMap = new Map(denemeler.map((d) => [d.id, d]));
-  const konular = await konulariOku();
+  const konular = await tekrarKonulari();
+  const kocVar = !!(await kocPlani());
   const cevap = (await programKayitlari()).find((k) => k.id === CEVAP);
   const l = tekrarListesi(tumSorular.filter((s) => kaynakBul(s, denemeMap)), konular);
   const erken = mod === 'erken';
-  const sira = erken ? [...l.bugun, ...l.bekleyen.map((x) => x.soru), ...l.konuBekleyen] : l.bugun;
+  // Erken tekrarda bugün cevaplanan soru yeniden sorulmaz: arka arkaya iki "Çözdüm" öğrenildi sayılmasın
+  const erkenler = [...l.bekleyen.map((x) => x.soru), ...l.konuBekleyen].filter((s) => !s.tekrar?.son || yerelGun(s.tekrar.son) !== bugun());
+  const sira = erken ? [...l.bugun, ...erkenler] : l.bugun;
   const mesaj = tekrarMesaji;
   const teklif = tekrarTeklifi;
   tekrarMesaji = '';
@@ -4532,7 +4613,7 @@ async function tekrarSayfasi(mod) {
   const aciklama = `
     <p class="soluk kucuk tekrar-aciklama">Buraya fotoğrafını ekleyip nedenini seçtiğin sorular gelir. Soru eklendikten ${ARALIK.ilk} gün sonra
       konusu gizli olarak sorulur. Konu eksiği olan soruya tekrar eklediysen önce konu tekrarını bitirmen beklenir${
-        konular.koc ? '; eklemediysen plandaki konu tekrarını bekler' : ''}.
+        kocVar ? '; eklemediysen plandaki konu tekrarını bekler' : ''}.
       Çözemezsen ${ARALIK.cozemedim} gün sonra yeniden gelir; çözersen ${ARALIK.cozdum} gün sonra bir kez daha, ikinci kez
       de çözersen öğrenildi sayılır.</p>`;
 
@@ -4563,8 +4644,7 @@ async function tekrarSayfasi(mod) {
         ${l.bekleyen.length ? `<p class="soluk kucuk">Sıradaki soru ${gunYaz(yerelGun(l.bekleyen[0].sonraki))} günü gelecek.
           Sınav yaklaştıysa beklemeden de çözebilirsin.</p>` : ''}
         ${konuHtml}
-        ${l.bekleyen.length + l.konuBekleyen.length ? `<a class="buton" href="#/tekrar/erken">Erken tekrar et (${
-          l.bekleyen.length + l.konuBekleyen.length} soru)</a>` : ''}
+        ${erkenler.length ? `<a class="buton" href="#/tekrar/erken">Erken tekrar et (${erkenler.length} soru)</a>` : ''}
       </div>${aciklama}`;
     teklifBagla(teklif);
     return;
@@ -4596,7 +4676,7 @@ async function tekrarSayfasi(mod) {
       </button>
       ${s.konu || s.ipucu ? `
       <details class="tekrar-ipucu">
-        <summary>Konuyu ve ipucunu göster</summary>
+        <summary>${s.ipucu ? 'Konuyu ve ipucunu göster' : 'Konusunu göster'}</summary>
         ${s.konu ? `<p><b>${esc(s.ders)}: ${esc(s.konu)}</b>${s.altKonu ? `, <span class="soluk">${esc(s.altKonu)}</span>` : ''}</p>` : ''}
         ${s.ipucu ? `<p class="kucuk">${esc(s.ipucu)} <span class="soluk">(AI ipucu, yanlış olabilir)</span></p>` : ''}
       </details>` : ''}
@@ -4624,7 +4704,7 @@ async function tekrarSayfasi(mod) {
     tekrarMesaji = metin;
     tekrarTeklifi = yeniTeklif;
     window.scrollTo(0, 0);
-    await tekrarSayfasi(mod);
+    await yerindeCiz(() => tekrarSayfasi(mod));
     bugunRozeti();
   }
 
@@ -4668,14 +4748,10 @@ async function sonYedegiYaz() {
   const son = await db.ayarGetir('sonYedek');
   const h = await hesap.durum();
   const bulutVar = !!(await db.ayarGetir('bulut'))?.son || !!(h?.oturum && h.son); // otomatik kayıt açıksa uyarı rengi gerekmez
-  if (!son) {
-    yer.textContent = 'Bu cihazda henüz yedek alınmadı.';
-    yer.className = 'kucuk ' + (bulutVar ? 'soluk' : 'uyari');
-    return;
-  }
-  const gun = gunFarki(son);
-  yer.textContent = `Son yedek: ${new Date(son).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })}${gun === 0 ? ' (bugün)' : ` (${gun} gün önce)`}`;
-  yer.className = 'kucuk ' + (!bulutVar && gun >= YEDEK_HATIRLATMA_GUN ? 'uyari' : 'soluk');
+  const gun = son ? Math.round((Date.parse(bugun()) - Date.parse(yerelGun(Date.parse(son)))) / 86400000) : Infinity; // takvim günü
+  yer.textContent = !son ? 'Henüz yedek almadın'
+    : `Son yedek: ${new Date(son).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })}${gun <= 0 ? ' (bugün)' : ` (${gun} gün önce)`}`;
+  yer.classList.toggle('eski', !bulutVar && gun >= YEDEK_HATIRLATMA_GUN);
 }
 
 // Otomatik kayıt kutusu: bağlı değilse kurulum adımları, bağlıysa durum
@@ -4920,7 +4996,7 @@ async function gizlilikSayfasi(nereden) {
   ana.innerHTML = `<section class="kutu gizlilik">
       <p><b>Kısaca: ${hesapVar ? 'Denemelerin, netlerin ve fotoğrafların bu cihazda durur. Giriş yapmadıkça bize gelmez.' : 'üyelik yok. Denemelerin, netlerin ve fotoğrafların bu cihazda durur, bize gelmez.'}${gelismis ? ' Sonradan açılan iki özellik aşağıda ayrıca yazıyor.' : ''}</b></p>
       <h3>Neler kaydedilir?</h3>
-      <p>Girdiğin denemeler, eklediğin soru fotoğrafları, seçtiğin konular, haftalık programın, bitirdiğini işaretlediğin konular, hedef netin, günlük paragraf ve problem sonuçların ve ayarların. Hepsi bu cihazdaki tarayıcının içinde saklanır.</p>
+      <p>Girdiğin denemeler, eklediğin soru fotoğrafları, seçtiğin konular, deneme takvimin, haftalık programın, bitirdiğini işaretlediğin konular, hedef netin, günlük paragraf ve problem sonuçların ve ayarların. Hepsi bu cihazdaki tarayıcının içinde saklanır.</p>
       <h3>Kim görebilir?</h3>
       <p>${hesapVar ? 'Giriş yapmadıysan denemelerini' : 'Denemelerini'}, netlerini, konularını ve fotoğraflarını biz göremeyiz. Reklam ve seni izleyen bir araç yok. Bu cihazı kullanan başka biri uygulamayı açarsa kayıtlarını görebilir.</p>
       <h3>Cihazından ne çıkar?</h3>
@@ -4935,28 +5011,140 @@ async function gizlilikSayfasi(nereden) {
         (<a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub'ın gizlilik metni</a>) ulaşır.</p>
       ${hesapYazisi}${ek}
       <h3>Nasıl silerim?</h3>
-      <p>Bir denemeyi Düzenle ekranının altından silersin. Hepsini silmek için tarayıcının ayarlarından bu sitenin verilerini sil.
-        iPhone'da ana ekrana eklediysen oradaki uygulamayı da sil. Yedeğin yoksa geri gelmez.</p>
+      <p>Bir denemeyi Düzenle ekranının altından, hepsini Ayarlar'daki <b>Bütün verilerimi sil</b>'den silersin. Yedeğin yoksa geri gelmez.</p>
       <h3>Sorun olursa</h3>
       <p>Instagram'da <a href="${GERI_BILDIRIM}" target="_blank" rel="noopener">@optikkaydi</a> hesabına yaz.</p>
-      <p class="soluk kucuk">Son değişiklik: 23 Aralık 2026</p>
+      <p class="soluk kucuk">Son değişiklik: 24 Aralık 2026</p>
     </section>`;
 }
 
+// Ayarlar'daki dokunulan satır: ad, altında kısa açıklama, sağda ok
+const ayarSatiri = (ad, alt = '') => `<span><b>${ad}</b>${alt}</span>${simge('sag')}`;
+
 async function ayarlarSayfasi() {
+  const [denemeSayisi, soruSayisi] = [(await db.hepsi('denemeler')).length, (await db.hepsi('sorular')).length];
+  const b = await db.ayarGetir('bulut');
+  // Gemini ve GitHub yeni kullanıcıya görünmez; kurmuş olan ya da sürüm yazısına 7 kez dokunan görür
+  const gelismis = !!(await db.ayarGetir('geminiAnahtar')) || localStorage.getItem(AI_AYARI) === '1' || !!b;
+
+  ustCubuk('Ayarlar');
+  const hesapKutu = (await hesapGorunur()) ? '<section class="kutu" id="hesapKutu"></section>' : '';
+  const gorunum = `
+    <section class="kutu">
+      <h3 id="temaBaslik">Tema</h3>
+      <div class="segment" role="radiogroup" aria-labelledby="temaBaslik">
+        ${[['', 'Otomatik'], ['acik', 'Açık'], ['koyu', 'Koyu']].map(([k, ad]) =>
+          `<button type="button" role="radio" data-tema-sec="${k}">${ad}</button>`).join('')}
+      </div>
+      <p class="soluk kucuk" id="temaNot"></p>
+    </section>`;
+  const veriler = `
+    <section class="kutu">
+      <h3>Verilerin</h3>
+      <p class="soluk kucuk">${denemeSayisi || soruSayisi ? `${[denemeSayisi && `${denemeSayisi} deneme`, soruSayisi && `${soruSayisi} soru`].filter(Boolean).join(' ve ')} bu cihazda kayıtlı. ` : 'Girdiğin her şey bu cihazda saklanır. '}<span id="veriYeri"></span></p>
+      <div class="ayar-liste">
+        <button class="ayar-satir" type="button" id="yedekAl">${ayarSatiri('Yedek al', '<small id="sonYedek"></small>')}</button>
+        <label class="ayar-satir">${ayarSatiri('Yedekten geri yükle', '<small>Daha önce aldığın yedek dosyasını seç</small>')}
+          <input type="file" id="yedekDosya" accept="application/json,.json" class="gizli-dosya">
+        </label>
+        <button class="ayar-satir tehlike" type="button" id="hepsiniSil" aria-expanded="false" aria-controls="silOnay">${ayarSatiri('Bütün verilerimi sil')}</button>
+      </div>
+      <p class="kucuk" id="yedekMesaj" role="status" hidden></p>
+      <div id="silOnay" hidden>
+        <p id="silMetin"></p>
+        <div class="satir">
+          <button class="buton" type="button" id="silVazgec">Vazgeç</button>
+          <button class="buton tehlike" type="button" id="silEvet">Hepsini sil</button>
+        </div>
+      </div>
+    </section>`;
+  const hakkinda = `
+    <section class="kutu ayar-liste">
+      <a class="ayar-satir" href="#/gizlilik">${ayarSatiri('Gizlilik', '<small>Neler kaydedilir, kim görebilir</small>')}</a>
+      ${gelismis ? `<a class="ayar-satir" href="#/ayarlar/gelismis">${ayarSatiri('Geliştirici ayarları',
+        `<small>${b?.cakisma || b?.hata ? 'Otomatik kayıtta sorun var' : 'Pro / Ücretsiz, Gemini, GitHub'}</small>`)}</a>` : ''}
+    </section>`;
+  ana.innerHTML = hesapKutu + kurulumAlani() + gorunum + veriler + geriBildirimKutusu(true) + hakkinda
+    + `<p class="surum">Optik Kaydı, sürüm ${SURUM}</p>`;
+  let dokunma = 0;
+  ana.querySelector('.surum').addEventListener('click', () => {
+    if (++dokunma < 7) return;
+    localStorage.setItem(AI_AYARI, '1');
+    yonlendir();
+  });
+  geriBildirimBagla(denemeSayisi);
+  kurulumCiz();
+  temaSecimi();
+  sonYedegiYaz();
+  hesapCiz();
+  yedekDugmeleri();
+  silDugmeleri();
+}
+
+// Hesaptaki kopyadan söz eden iki yazı; hesap açılınca, kapanınca ya da silinince yenilenir
+async function kopyaYazilari() {
+  const h = await hesap.durum();
+  const b = await bulut.durum();
+  const [yer, metin] = ['veriYeri', 'silMetin'].map((id) => document.getElementById(id));
+  if (!yer) return;
+  const hesapta = h?.oturum && h.gonderilen && !h.soru && !h.hata;
+  yer.textContent = hesapta ? 'Denemelerin hesabında da duruyor.'
+    : 'Tarayıcının verilerini silersen ya da telefon değiştirirsen kaybolur; ara sıra yedek al.';
+  metin.innerHTML = `Denemelerin, soruların, fotoğrafların, programın ve ayarların bu cihazdan silinir. Geri getirilemez; istersen önce yedek al.${
+    h?.oturum ? ` Hesabından da çıkılır.${hesapta ? ' Hesabındaki kopya durur; onu da silmek istiyorsan önce yukarıdan <b>Hesabımı sil</b>.' : ''}` : ''}${
+    b?.gonderilen && !b.hata && !b.cakisma ? ' GitHub\'daki kopya durur.' : ''}`;
+}
+window.addEventListener('hesap', kopyaYazilari);
+window.addEventListener('bulut', kopyaYazilari);
+
+function silDugmeleri() {
+  kopyaYazilari();
+  const ac = document.getElementById('hepsiniSil');
+  const onay = document.getElementById('silOnay');
+  const goster = (acik) => {
+    onay.hidden = !acik;
+    ac.setAttribute('aria-expanded', String(acik));
+    if (acik) onay.scrollIntoView({ block: 'nearest' });
+  };
+  ac.addEventListener('click', () => goster(onay.hidden));
+  document.getElementById('silVazgec').addEventListener('click', () => goster(false));
+  document.getElementById('silEvet').addEventListener('click', async () => {
+    const dugmeler = onay.querySelectorAll('button');
+    dugmeler.forEach((d) => (d.disabled = true));
+    try {
+      // Önce bağlantılar kesilir: silinenler hesaptaki ve GitHub'daki kopyadan da silinmesin
+      const [girili, bagli] = [!!(await hesap.durum())?.oturum, !!(await bulut.durum())];
+      if (girili) await hesap.esitle();
+      if (bagli) await bulut.esitle();
+      const [h, b] = [await hesap.durum(), await bulut.durum()];
+      const gitmeyen = [girili && (h?.hata || h?.soru || !h?.gonderilen) && 'hesabına', bagli && (b?.hata || b?.cakisma || !b?.gonderilen) && 'GitHub\'a'].filter(Boolean);
+      if (gitmeyen.length && !confirm(`Bu cihazdakiler ${gitmeyen.join(' ve ')} gönderilemedi, silersen kaybolabilir. Yine de silinsin mi?`)) {
+        dugmeler.forEach((d) => (d.disabled = false));
+        return;
+      }
+      if (h?.oturum) await hesap.cikis();
+      if (bagli) await bulut.baglantiyiKes();
+      await db.herSeyiSil();
+      [TASLAK, PROGRAM_TASLAK, TANITIM, GERI_BILDIRIM_SORULDU, AI_AYARI, UCRETSIZ_DENE, 'testTuru'].forEach((k) => localStorage.removeItem(k));
+      history.replaceState(null, '', './');
+      location.reload(); // bellekte kalan hiçbir şey geri yazılmasın
+    } catch (err) {
+      yazilamadi(dugmeler, onay, err, 'Silinemedi');
+    }
+  });
+}
+
+// Pro / Ücretsiz, GitHub'a otomatik kayıt ve Gemini anahtarı: yalnızca kurmuş olan ya da 7 dokunuşla açan görür
+async function gelismisSayfasi() {
   const anahtar = (await db.ayarGetir('geminiAnahtar')) ?? '';
   const model = (await db.ayarGetir('geminiModel')) ?? VARSAYILAN_MODEL;
   const isaretModeli = (await db.ayarGetir('isaretModeli')) ?? ISARET_VARSAYILAN;
   const ayirma = await db.ayarGetir('soruAyirma');
+  const acildi = localStorage.getItem(AI_AYARI) === '1';
+  if (!anahtar && !acildi && !(await db.ayarGetir('bulut'))) return location.replace('#/ayarlar');
 
-  const denemeSayisi = (await db.hepsi('denemeler')).length;
-
-  ustCubuk('Ayarlar');
-  const aiAyari = !!anahtar || localStorage.getItem(AI_AYARI) === '1';
-  // GitHub'a otomatik kayıt yeni kullanıcıya görünmez; kurmuş olan ya da sürüm yazısına 7 kez dokunan görür
-  const bulutGoster = aiAyari || !!(await db.ayarGetir('bulut'));
-  const hesapGoster = await hesapGorunur();
-  const deneme = !aiAyari ? '' : `
+  ustCubuk('Geliştirici ayarları', '#/ayarlar');
+  ana.innerHTML = `
     <section class="kutu">
       <h3 id="halBaslik">Hangi hali denensin?</h3>
       <div class="segment" role="radiogroup" aria-labelledby="halBaslik" id="hal">
@@ -4964,8 +5152,8 @@ async function ayarlarSayfasi() {
           `<button type="button" role="radio" data-hal="${k}" aria-checked="${k === (localStorage.getItem(UCRETSIZ_DENE) ?? '')}">${ad}</button>`).join('')}
       </div>
       <p class="soluk kucuk">Denemelerin ikisinde de aynı kalır, anahtarın silinmez. Pro için aşağıda Gemini anahtarı kayıtlı olmalı.</p>
-    </section>`;
-  const gemini = !aiAyari ? '' : `
+    </section>
+    <section class="kutu" id="bulutKutu"></section>
     <section class="kutu">
       <h3>Gemini (AI analizi)</h3>
       <ol class="adimlar kucuk">
@@ -5005,44 +5193,7 @@ async function ayarlarSayfasi() {
         <span class="basari kucuk" id="modelMesaj" hidden>Kaydedildi</span>
       </details>
     </section>
-  `;
-  const yedek = `
-    <section class="kutu">
-      <h3>Dosyaya yedek</h3>
-      <p class="soluk kucuk">
-        ${hesapGoster ? 'Giriş yapmadıysan verilerin' : bulutGoster ? 'Otomatik kayıt kapalıysa verilerin' : 'Verilerin'} yalnızca bu cihazda, bu tarayıcıda durur; tarayıcı verisini
-        silersen ya da telefon değiştirirsen kaybolur. ${bulutGoster || hesapGoster ? 'O zaman ara' : 'Ara'} sıra yedek al.
-      </p>
-      <div class="satir">
-        <button class="buton" type="button" id="yedekAl">Yedek al</button>
-        <label class="buton">Yedekten geri yükle
-          <input type="file" id="yedekDosya" accept="application/json,.json" class="gizli-dosya">
-        </label>
-      </div>
-      <p class="kucuk" id="sonYedek"></p>
-      <p class="kucuk" id="yedekMesaj" role="status" hidden></p>
-    </section>
-  `;
-  const hesapKutu = hesapGoster ? '<section class="kutu" id="hesapKutu"></section>' : '';
-  const bulutKutu = bulutGoster ? '<section class="kutu" id="bulutKutu"></section>' : '';
-  const gorunum = `
-    <section class="kutu">
-      <h3 id="temaBaslik">Tema</h3>
-      <div class="segment" role="radiogroup" aria-labelledby="temaBaslik">
-        ${[['', 'Otomatik'], ['acik', 'Açık'], ['koyu', 'Koyu']].map(([k, ad]) =>
-          `<button type="button" role="radio" data-tema-sec="${k}">${ad}</button>`).join('')}
-      </div>
-      <p class="soluk kucuk" id="temaNot"></p>
-    </section>`;
-  ana.innerHTML = deneme + hesapKutu + gorunum + kurulumAlani() + bulutKutu + yedek + geriBildirimKutusu(true) + gemini
-    + `<p class="surum" title="Uygulama sürümü">v${SURUM}</p>`;
-  let dokunma = 0;
-  ana.querySelector('.surum').addEventListener('click', () => {
-    if (++dokunma < 7) return;
-    localStorage.setItem(AI_AYARI, '1');
-    yonlendir();
-  });
-  geriBildirimBagla(denemeSayisi);
+    ${acildi && !anahtar ? '<button class="buton genis" type="button" id="gelismisKapat">Bu sayfayı yeniden gizle</button>' : ''}`;
   document.getElementById('hal')?.addEventListener('click', (e) => {
     const b = e.target.closest('[data-hal]');
     if (!b) return;
@@ -5050,13 +5201,13 @@ async function ayarlarSayfasi() {
     else localStorage.removeItem(UCRETSIZ_DENE);
     document.querySelectorAll('#hal [data-hal]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
   });
-  kurulumCiz();
-  temaSecimi();
-  sonYedegiYaz();
-  hesapCiz();
+  document.getElementById('gelismisKapat')?.addEventListener('click', () => {
+    localStorage.removeItem(AI_AYARI);
+    localStorage.removeItem(UCRETSIZ_DENE);
+    location.replace('#/ayarlar');
+  });
   bulutCiz();
-  yedekDugmeleri();
-  if (aiAyari) aiAyarlari(anahtar, model, isaretModeli);
+  aiAyarlari(anahtar, model, isaretModeli);
 }
 
 function aiAyarlari(anahtar, model, isaretModeli) {
@@ -5164,8 +5315,9 @@ function yedekDugmeleri() {
     a.remove();
     // Telefonda indirme yavaş başlayabilir; adresi hemen bırakma
     setTimeout(() => URL.revokeObjectURL(url), 60000);
-    await db.ayarKaydet('sonYedek', new Date().toISOString());
-    mesaj(`${yedek.denemeSayisi} deneme ve ${yedek.soruSayisi} soru yedek dosyasına yazıldı. İndirilenler klasöründe olduğuna bir bak; yoksa yeniden al.`);
+    await db.ayarKaydet('sonYedek', new Date().toISOString()).catch((e) => console.error(e)); // telefon doluysa tarih yazılamaz, dosya yine indi
+    mesaj(`${yedek.denemeSayisi} deneme ve ${yedek.soruSayisi} soru yedek dosyasına yazıldı. İndirilenler klasöründe olduğuna bir bak; yoksa yeniden al.${
+      yedek.okunamayan ? ` ${yedek.okunamayan} sorunun fotoğrafı okunamadı, o sorular fotoğrafsız yazıldı.` : ''}`);
     sonYedegiYaz();
   });
 
@@ -5174,13 +5326,15 @@ function yedekDugmeleri() {
     e.target.value = '';
     if (!dosya) return;
     try {
-      const veri = JSON.parse(await dosya.text());
-      const n = veri.denemeler?.length ?? 0;
+      mesaj('Dosya okunuyor…');
+      const veri = await db.yedekOku(dosya);
+      db.yedekDenetle(veri); // yanlış dosyada soru sorulmadan söylensin
+      const n = veri.denemeler.length;
       const girili = !!(await hesap.durum())?.oturum;
       if (girili) await hesap.esitle(); // yerine yenisi gelmeden son değişiklikler hesaba gitsin
       const gitmeyen = girili && (await hesap.durum())?.hata ? ' Bu cihazda olup hesabına henüz gitmeyen değişiklikler silinecek.' : '';
       if (!confirm(girili ? `Yedekteki ${n} deneme hesabındakilerle birleşecek.${gitmeyen} Devam edilsin mi?`
-        : `Bu cihazdaki denemelerin yerine yedekteki ${n} deneme gelecek. Devam edilsin mi?`)) return;
+        : `Bu cihazdaki denemelerin yerine yedekteki ${n} deneme gelecek. Devam edilsin mi?`)) return mesaj('Vazgeçtin, bir şey değişmedi.');
       await hesap.kayitDegisirken(() => db.yedektenYukle(veri));
       hesap.esitle();
       mesaj('Yedek geri yüklendi.');
@@ -5222,5 +5376,13 @@ kullanimiSay();
 navigator.storage?.persisted?.().then((kalici) => kalici || navigator.storage.persist()).catch(() => {});
 
 if ('serviceWorker' in navigator) {
+  let dokunuldu = false; // userActivation eski iPhone'larda yok
+  for (const olay of ['pointerdown', 'keydown']) addEventListener(olay, () => { dokunuldu = true; }, { once: true, capture: true });
+  // Yeni sürüm arkada indi. Uygulama daha yeni açıldıysa ve bir şeye dokunulmadıysa hemen ona geçilir; yoksa sonraki açılışta
+  navigator.serviceWorker.addEventListener('controllerchange', async () => {
+    const no = Number(SURUM.split('.')[1]); // 1.99 → yks-analiz-v99
+    const eskiyim = (await caches.keys()).some((ad) => Number(ad.match(/^yks-analiz-v(\d+)$/)?.[1]) > no);
+    if (eskiyim && !giris && performance.now() < 20000 && !dokunuldu && bosta()) location.reload();
+  });
   navigator.serviceWorker.register('sw.js').catch(() => { /* yerelde http ile çalışırken olmayabilir */ });
 }

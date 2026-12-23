@@ -8,7 +8,11 @@
 // Cevapsız süre sorusu ilk denemede çözülürse sorun süreymiş: listeden çıkar. Çözülemezse diğerleri
 // gibi iki kez üst üste çözülene kadar gelir.
 
+import { yerelGun } from './program.js';
+
 const GUN = 86400000;
+// Günü geldi mi: saate değil takvim gününe bakılır; akşam eklenen soru, günü gelince sabahtan sorulur
+const geldi = (ms, simdi) => yerelGun(ms) <= yerelGun(simdi);
 export const ARALIK = {
   ilk: 3,      // soru eklendikten kaç gün sonra ilk kez sorulsun
   cozemedim: 3, // çözemediysen kaç gün sonra yeniden
@@ -69,9 +73,10 @@ export function konuTekrarlari(plan, kendi, biten) {
 }
 
 // { asama: 'bugun' | 'bekliyor' | 'konu' | 'ogrenildi', sonraki } ya da tekrar listesinde değilse null.
-// 'konu': önce konu tekrar edilecek. konular: konuTekrarlari() sonucu.
+// 'konu': önce konu tekrar edilecek. konular: konuTekrarlari() sonucu ya da soruya göre onu veren işlev.
 export function tekrarDurumu(s, konular = null, simdi = Date.now()) {
   if (!s.foto || !tekrarlikMi(s)) return null; // fotoğrafsız soru yeniden çözülemez
+  if (typeof konular === 'function') konular = konular(s);
   const t = s.tekrar;
   if (t?.ogrenildi) return { asama: 'ogrenildi' };
   const konuBekler = konular && s.hataTuru === 'bilgi' && s.konu && t?.sonuc !== 'cozdum';
@@ -80,7 +85,7 @@ export function tekrarDurumu(s, konular = null, simdi = Date.now()) {
     if (kendi?.acik) return { asama: 'konu' };
     if (kendi && kendi.bitti > (t?.son ?? s.olusturma ?? 0)) { // son denemeden sonra çalışıldı
       const sonraki = kendi.bitti + ARALIK.konudan * GUN;
-      return { asama: sonraki <= simdi ? 'bugun' : 'bekliyor', sonraki };
+      return { asama: geldi(sonraki, simdi) ? 'bugun' : 'bekliyor', sonraki };
     }
   }
   if (konuBekler && konular.koc) {
@@ -94,7 +99,7 @@ export function tekrarDurumu(s, konular = null, simdi = Date.now()) {
   }
   const gun = !t ? ARALIK.ilk : t.sonuc === 'cozdum' ? ARALIK.cozdum : ARALIK.cozemedim;
   const sonraki = (t?.son ?? s.olusturma ?? 0) + gun * GUN;
-  return { asama: sonraki <= simdi ? 'bugun' : 'bekliyor', sonraki };
+  return { asama: geldi(sonraki, simdi) ? 'bugun' : 'bekliyor', sonraki };
 }
 
 // Soruları gruplar: bugün çözülecekler (en eski önce), bekleyenler (en yakın önce),
