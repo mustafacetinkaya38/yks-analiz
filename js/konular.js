@@ -1,6 +1,6 @@
 // Sabit YKS konu listesi. AI yalnızca buradan seçer, konu uydurmaz.
 // "bolum": dersin denemedeki bölümü (sinavlar.js'teki bölüm adı); rapor bunu kullanacak.
-// Bir sınav türü içinde konu adları tekrar etmemeli.
+// Bir sınav türü içinde konu adları tekrar etmemeli. Sıra önemli: haftalık program konuları bu sırayla yazar (program.js siradakiKonu).
 
 export const DERSLER = {
   TYT: [
@@ -101,9 +101,9 @@ export const DERSLER = {
       konular: [
         'Temel Kavramlar ve Sayılar', 'Bölme - Bölünebilme ve EBOB - EKOK', 'Üslü ve Köklü Sayılar',
         'Mutlak Değer', 'Çarpanlara Ayırma', 'Kümeler ve Kartezyen Çarpım', 'Mantık',
-        'Fonksiyonlar', 'Polinomlar', '2. Dereceden Denklemler', 'Eşitsizlikler', 'Parabol',
-        'Permütasyon - Kombinasyon - Binom', 'Olasılık', 'Trigonometri', 'Logaritma', 'Diziler',
-        'Limit ve Süreklilik', 'Türev', 'İntegral', 'Karmaşık Sayılar', 'Toplam ve Çarpım Sembolü',
+        'Fonksiyonlar', 'Polinomlar', '2. Dereceden Denklemler', 'Karmaşık Sayılar', 'Eşitsizlikler', 'Parabol',
+        'Permütasyon - Kombinasyon - Binom', 'Olasılık', 'Trigonometri', 'Logaritma',
+        'Toplam ve Çarpım Sembolü', 'Diziler', 'Limit ve Süreklilik', 'Türev', 'İntegral',
       ],
     },
     {

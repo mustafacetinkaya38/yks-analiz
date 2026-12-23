@@ -828,6 +828,17 @@ a.gorev-ad { padding: 2px 0; }
 .ders-bitis .segment { gap: 2px; padding: 3px; border-radius: 12px; background: var(--yuzey); }
 .ders-bitis .segment button { padding: 10px 0; border-radius: 10px; font-size: 13px; }
 .ders-bitis .segment button[aria-pressed="true"] { background: var(--dolgu); color: var(--dolgu-yazi); }
+.sinif { margin: 12px 0 8px; }
+.konu-yeri { grid-column: 1 / -1; }
+.konu-yeri:empty { display: none; }
+.ders-konular { padding: 0 0 10px; font-weight: 400; }
+.ders-konular summary { padding: 6px 0; font-size: 14px; font-weight: 600; }
+.ders-konular select { margin-top: 4px; }
+.ders-konular label { display: block; margin: 12px 0; font-weight: 600; }
+.konu-durum { display: grid; grid-template-columns: minmax(0, 1fr) 200px; align-items: center; gap: 10px; margin-top: 6px; font-size: 14px; overflow-wrap: anywhere; }
+.konu-durum .segment button { font-size: 12px; }
+.konu-sor + .siradaki { margin-top: 12px; }
+.teklif-yazi { margin-top: 0; }
 .program-kapat { margin-top: 10px; }
 .siradaki-dugmeler.esit .buton { flex: 1; }
 .kacan-isler { margin-top: 14px; }

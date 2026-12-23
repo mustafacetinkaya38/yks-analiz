@@ -2,7 +2,7 @@
 // Konu eksiği, yapamadım ve süre işaretli sorular girer. Dikkat hatasında (işlem hatası da odur) aynı soruyu
 // tekrar çözmek pek bir şey katmaz.
 // Konu eksiği sorusunun konusuna "Tekrar ekle" dendiyse soru, tekrar bittikten bir gün sonra sorulur (konu
-// bilinmeden sormak boşuna). Haftalık programın (program.js) yazdığı konu tekrarı da böyledir. Koçun planı varsa plandaki konu tekrarını bekler, bitince hemen sorulur.
+// bilinmeden sormak boşuna). Koçun planı varsa plandaki konu tekrarını bekler, bitince hemen sorulur.
 // Süre sorusunda "Sonradan çözebildin mi?" sorulur (evdeCozdu): çözdüyse listeye hiç girmez, çözemediyse diğerleri
 // gibi iki kez üst üste çözülene kadar gelir. Cevap verilmediyse bir kez sorulur.
 // Cevapsız süre sorusu ilk denemede çözülürse sorun süreymiş: listeden çıkar. Çözülemezse diğerleri
@@ -36,8 +36,20 @@ export function fotoGerekli(s) {
 
 export const konuAnahtari = (x) => `${x.ders}|${x.konu}`;
 
+// Bir konu için Bugün'e eklenebilecek işler
+export const KONU_ISLERI = {
+  konu: { ad: 'Konu çalışması', dugme: 'Konu çalışması ekle' },
+  tekrar: { ad: 'Konu tekrarı', dugme: 'Tekrar ekle' },
+  soru: { ad: 'Soru çözümü', dugme: 'Soru çözümü ekle' },
+};
+// Soruya teklif edilen iş. durum: program.js konuDurumu; işaretlenmemişse (null) yalnızca konu eksiğine tekrar
+export function onerilecekIs(neden, durum) {
+  if (neden !== 'bilgi' && (neden !== 'anlamadim' || durum === null)) return null;
+  return durum !== null && durum < 2 ? 'konu' : neden === 'bilgi' ? 'tekrar' : 'soru';
+}
+
 // Konu tekrarı işlerinin durumu. koc: plandakiler (konu adıyla; plan yoksa null),
-// kendi: kullanıcının "Tekrar ekle" ile ekledikleri ve haftalık programınkiler (ders ve konuyla).
+// kendi: kullanıcının ekledikleri ve v1.89'un haftalık programınkiler (ders ve konuyla); soru çözümü sayılmaz, soruyu bekletmez.
 // Her biri: { acik: bitmemiş iş var mı, bitti: en son ne zaman bitirildi (ms) }
 export function konuTekrarlari(plan, kendi, biten) {
   const topla = (gorevler, anahtar) => {
@@ -52,7 +64,7 @@ export function konuTekrarlari(plan, kendi, biten) {
   };
   return {
     koc: plan && topla(plan.gunler.flatMap((x) => x.gorevler).filter((g) => g.tur === 'tekrar' && g.konu), (g) => g.konu),
-    kendi: topla(kendi, konuAnahtari),
+    kendi: topla(kendi.filter((g) => g.tur !== 'calis'), konuAnahtari),
   };
 }
 
@@ -66,7 +78,7 @@ export function tekrarDurumu(s, konular = null, simdi = Date.now()) {
   if (konuBekler) {
     const kendi = konular.kendi.get(konuAnahtari(s));
     if (kendi?.acik) return { asama: 'konu' };
-    if (!t && kendi && kendi.bitti > (s.olusturma ?? 0)) {
+    if (kendi && kendi.bitti > (t?.son ?? s.olusturma ?? 0)) { // son denemeden sonra çalışıldı
       const sonraki = kendi.bitti + ARALIK.konudan * GUN;
       return { asama: sonraki <= simdi ? 'bugun' : 'bekliyor', sonraki };
     }

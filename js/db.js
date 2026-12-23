@@ -7,7 +7,8 @@
 //             konuTekrarlari: kullanıcının yazdığı konu tekrarı işleri, denemeTakvimi: gelecek denemeler, program: haftalık program (program.js);
 //             yarim-<id> ve yarimkesim-<id>: eklenmesi bitmemiş fotoğraflar, yalnızca bu cihazda, yedeğe girmez)
 
-import { kayitlariEkle, programGecerliMi } from './program.js';
+import { CEVAP, kayitlariEkle, programGecerliMi } from './program.js';
+import { KONU_ISLERI } from './tekrar.js';
 
 const DB_ADI = 'yks-analiz';
 const DB_SURUMU = 1;
@@ -154,14 +155,15 @@ export const gorevKaydet = (id, kayit) => ayarDegistir('gorevler', (gorevler = {
   return kayit ? { ...kalan, [id]: kayit } : kalan;
 });
 
-// Kullanıcının "Tekrar ekle" dediği konular: [{ id, tur: 'tekrar', ders, konu, ad, eklendi }].
+// Kullanıcının eklediği konular: [{ id, tur: 'tekrar' | 'calis' (soru çözümü), sinav?, ders, konu, ad, eklendi }].
 // Bugün'de iş olarak görünür; bitince 'gorevler'e yazılır, plandaki işler gibi.
 export async function kendiTekrarlari() {
   return (await ayarGetir('konuTekrarlari')) ?? [];
 }
 
-export const konuTekrariEkle = (ders, konu) => ayarDegistir('konuTekrarlari', (liste = []) => [...liste,
-  { id: `konu-${yeniId()}`, tur: 'tekrar', ders, konu, ad: `Konu tekrarı: ${konu}`, eklendi: new Date().toISOString() }]);
+// is: KONU_ISLERI'nden biri
+export const konuTekrariEkle = (is, { sinav, ders, konu }) => ayarDegistir('konuTekrarlari', (liste = []) => [...liste,
+  { id: `konu-${yeniId()}`, tur: is === 'soru' ? 'calis' : 'tekrar', sinav, ders, konu, ad: `${KONU_ISLERI[is].ad}: ${konu}`, eklendi: new Date().toISOString() }]);
 
 export const konuTekrariSil = (id) => ayarDegistir('konuTekrarlari', (liste = []) => liste.filter((g) => g.id !== id));
 
@@ -179,6 +181,8 @@ export async function program() {
 }
 
 export const programYaz = (...yeni) => ayarDegistir('program', (l = []) => kayitlariEkle(l, yeni));
+// Yalnızca cevapları değiştirir: "Konu bitti mi?", "Öne al"
+export const programCevabi = (degistir) => ayarDegistir('program', (l = []) => l.map((k) => (k.id === CEVAP ? degistir(k) : k)));
 
 // v1.41'de "İşlem hatası", v1.51'de "Bir detayı kaçırdım" kaldırıldı; ikisi de "Dikkat" ile birleşti. Eski kayıtlar çevrilir.
 const DIKKAT_OLANLAR = ['islem', 'detay'];
