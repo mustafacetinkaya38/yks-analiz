@@ -1,5 +1,5 @@
 // Otomatik kayıt: denemeler ve sorular kullanıcının kendi GitHub hesabındaki GİZLİ depoya yazılır.
-//  veri.json          bütün denemeler, sorular, biten işler, konu tekrarları, takvim ve haftalık program (fotoğrafların yerinde dosya yolu durur)
+//  veri.json          bütün denemeler, sorular, biten işler, konu tekrarları, takvim, haftalık program ve hedef netler (fotoğrafların yerinde dosya yolu durur)
 //  plan.json          koçun yazdığı günlük görevler; uygulama yalnızca okur (biten görevler veri.json'da)
 //  fotolar/<id>.jpg   soru fotoğrafları (bir kez gönderilir, sonra değişmez)
 // Asıl veri yine cihazdadır; bulut kopyadır. Depo gizli değilse hiçbir şey gönderilmez.
@@ -130,8 +130,9 @@ async function yereldekiler() {
   const gorevler = (await db.ayarGetir('gorevler')) ?? {};
   const takvim = await db.denemeTakvimi();
   const program = await db.program();
+  const hedefNetler = await db.hedefNetler();
   // Boşken yazılmaz: takvim kullanmayan cihaz, veri değişmediği halde yeniden göndermesin
-  const veri = { denemeler, sorular, gorevler, konuTekrarlari: await db.kendiTekrarlari(), ...(takvim.length && { denemeTakvimi: takvim }), ...(program.length && { program }) };
+  const veri = { denemeler, sorular, gorevler, konuTekrarlari: await db.kendiTekrarlari(), ...(takvim.length && { denemeTakvimi: takvim }), ...(program.length && { program }), ...(hedefNetler.length && { hedefNetler }) };
   return { veri, fotolar, metin: JSON.stringify(veri) };
 }
 
@@ -281,7 +282,7 @@ export async function buluttanGetir(ilerleme = () => {}) {
       sorular.push({ ...s, foto: new Blob([await y.arrayBuffer()], { type: tur }) });
     }
     await db.yedektenYukle({ ...u.veri, sorular, gorevler: u.veri.gorevler ?? {}, konuTekrarlari: u.veri.konuTekrarlari ?? [],
-      denemeTakvimi: u.veri.denemeTakvimi ?? [], program: u.veri.program ?? [] });
+      denemeTakvimi: u.veri.denemeTakvimi ?? [], program: u.veri.program ?? [], hedefNetler: u.veri.hedefNetler ?? [] });
     const { metin, fotolar } = await yereldekiler();
     await durumYaz({
       ...b, sha: u.sha, gonderilen: metin, fotolar: [...new Set([...b.fotolar, ...fotolar.keys()])],

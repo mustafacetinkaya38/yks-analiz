@@ -5,6 +5,7 @@
 //             Deneme dışı test soruları: denemeId 'test', sınav türü sorunun kendi 'tur' alanında
 //  ayarlar:   anahtar → değer (Gemini anahtarı, model, bulut ve hesap bağlantısı; gorevler: biten işler,
 //             konuTekrarlari: kullanıcının yazdığı konu tekrarı işleri, denemeTakvimi: gelecek denemeler, program: haftalık program (program.js);
+//             hedefNetler: sınav türü başına hedef net;
 //             yarim-<id> ve yarimkesim-<id>: eklenmesi bitmemiş fotoğraflar, yalnızca bu cihazda, yedeğe girmez)
 
 import { CEVAP, kayitlariEkle, programGecerliMi } from './program.js';
@@ -175,6 +176,14 @@ export async function denemeTakvimi() {
 export const takvimeEkle = (...yeni) => ayarDegistir('denemeTakvimi', (l = []) => [...l, ...yeni.map(({ tarih, tur, ad }) => ({ id: yeniId(), tarih, tur, ad }))]);
 export const takvimdenSil = (id) => ayarDegistir('denemeTakvimi', (l = []) => l.filter((x) => x.id !== id));
 
+// Hedef net: [{ id: sınav türü, net }]
+export async function hedefNetler() {
+  return (await ayarGetir('hedefNetler')) ?? [];
+}
+
+// net null ise hedef silinir
+export const hedefYaz = (tur, net) => ayarDegistir('hedefNetler', (l = []) => [...l.filter((x) => x.id !== tur), ...(net ? [{ id: tur, net }] : [])]);
+
 // Haftalık program: cevaplar ve haftalar, biçimi program.js'te. Aynı kimlikli kaydın yerine yenisi geçer.
 export async function program() {
   return (await ayarGetir('program')) ?? [];
@@ -264,7 +273,7 @@ export async function yedekDosyasi() {
   const parcalar = [
     `{"uygulama":"yks-analiz","yedekSurumu":${YEDEK_SURUMU},"tarih":${JSON.stringify(new Date().toISOString())},`,
     `"denemeler":${JSON.stringify(denemeler)},"gorevler":${JSON.stringify((await ayarGetir('gorevler')) ?? {})},`,
-    `"konuTekrarlari":${JSON.stringify(await kendiTekrarlari())},"denemeTakvimi":${JSON.stringify(await denemeTakvimi())},"program":${JSON.stringify(await program())},"sorular":[`,
+    `"konuTekrarlari":${JSON.stringify(await kendiTekrarlari())},"denemeTakvimi":${JSON.stringify(await denemeTakvimi())},"program":${JSON.stringify(await program())},"hedefNetler":${JSON.stringify(await hedefNetler())},"sorular":[`,
   ];
   for (let i = 0; i < sorular.length; i++) {
     const s = sorular[i];
@@ -294,7 +303,7 @@ export function yedekDenetle(veri) {
     if (![d.siralama, d.katilimci, d.dikkat, d.sure, d.sureCozemedi].every((x) => x == null || sayiMi(x))) throw bozuk();
   }
   if (veri.sorular !== undefined && !Array.isArray(veri.sorular)) throw bozuk();
-  // v1.50'den eski yedekte ilk ikisi, v1.60'tan eskisinde takvim, v1.89'dan eskisinde program yoktur; o zaman cihazdakiler kalır
+  // v1.50'den eski yedekte ilk ikisi, v1.60'tan eskisinde takvim, v1.89'dan eskisinde program, v1.91'den eskisinde hedef yoktur; o zaman cihazdakiler kalır
   const { gorevler, konuTekrarlari, denemeTakvimi: takvim } = veri;
   const tarihMi = (x) => typeof x === 'string' && !Number.isNaN(Date.parse(x));
   if (gorevler !== undefined && !(gorevler && typeof gorevler === 'object' && !Array.isArray(gorevler)
@@ -304,6 +313,8 @@ export function yedekDenetle(veri) {
   if (takvim !== undefined && !(Array.isArray(takvim) && takvim.every((x) => x && x.id
     && [x.id, x.tur, x.ad].every((y) => typeof y === 'string') && /^\d{4}-\d\d-\d\d$/.test(x.tarih) && tarihMi(x.tarih)))) throw bozuk();
   if (veri.program !== undefined && !programGecerliMi(veri.program)) throw bozuk();
+  if (veri.hedefNetler !== undefined && !(Array.isArray(veri.hedefNetler) && veri.hedefNetler.every((x) => x && typeof x.id === 'string'
+    && Number.isFinite(x.net) && x.net > 0))) throw bozuk();
   for (const s of veri.sorular || []) {
     if (!s || typeof s.id !== 'string' || !s.id || typeof s.denemeId !== 'string') throw bozuk();
     if (s.tekrar?.sayi != null && !sayiMi(s.tekrar.sayi)) throw bozuk();
@@ -345,6 +356,7 @@ export async function yedektenYukle(veri) {
     if (konuTekrarlari) tx.objectStore('ayarlar').put(konuTekrarlari, 'konuTekrarlari');
     if (takvim) tx.objectStore('ayarlar').put(takvim, 'denemeTakvimi');
     if (veri.program) tx.objectStore('ayarlar').put(veri.program, 'program');
+    if (veri.hedefNetler) tx.objectStore('ayarlar').put(veri.hedefNetler, 'hedefNetler');
   } catch (e) {
     // Bir kayıt yazılamazsa işlem geri alınır: silme (clear) de iptal olur, eski veriler kalır.
     tx.abort();
@@ -364,7 +376,7 @@ export async function birlestirerekYaz(sec) {
   const istekler = {
     denemeler: tx.objectStore('denemeler').getAll(), sorular: tx.objectStore('sorular').getAll(),
     gorevler: ayarlar.get('gorevler'), konuTekrarlari: ayarlar.get('konuTekrarlari'), denemeTakvimi: ayarlar.get('denemeTakvimi'),
-    program: ayarlar.get('program'),
+    hedefNetler: ayarlar.get('hedefNetler'), program: ayarlar.get('program'),
   };
   let hata;
   istekler.program.onsuccess = () => { // istekler sırayla biter, bu sonuncusu
@@ -380,6 +392,7 @@ export async function birlestirerekYaz(sec) {
       ayarlar.put(Object.fromEntries(yeni.gorevler), 'gorevler');
       ayarlar.put([...yeni.konuTekrarlari.values()], 'konuTekrarlari');
       ayarlar.put([...yeni.denemeTakvimi.values()], 'denemeTakvimi');
+      ayarlar.put([...yeni.hedefNetler.values()], 'hedefNetler');
       ayarlar.put([...yeni.program.values()], 'program');
     } catch (e) {
       hata = e;

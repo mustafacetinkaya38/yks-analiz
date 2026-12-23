@@ -297,6 +297,10 @@ main > :is(.vitrin, .bugun-alan) { margin-top: -16px; }
 .grafik-eksen { position: relative; flex: none; height: 150px; margin-top: 8px; font-size: 11px; color: var(--soluk); font-variant-numeric: tabular-nums; }
 .grafik-eksen span { position: absolute; right: 0; transform: translateY(-50%); white-space: nowrap; }
 .grafik .kilavuz { stroke: var(--cizgi); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
+.grafik .hedef { stroke: var(--yazi); stroke-width: 1.5; stroke-dasharray: 8 5; vector-effect: non-scaling-stroke; }
+.hedef-satiri { margin-top: 12px; font-size: 14px; }
+.hedef-satiri .siralama-mini { max-width: 320px; }
+.hedef-isareti { display: inline-block; width: 21px; margin-right: 6px; border-top: 2px dashed var(--yazi); vertical-align: middle; }
 .grafik > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .grafik polyline { fill: none; stroke: var(--grafik-renk); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .grafik .alan-dolgu { fill: var(--sari); opacity: .38; stroke: none; }
@@ -310,6 +314,7 @@ main > :is(.vitrin, .bugun-alan) { margin-top: -16px; }
   position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%);
   font-size: 13px; font-weight: 700; white-space: nowrap; color: var(--yazi);
 }
+.grafik:has(.hedef) .nokta-deger { padding: 0 3px; border-radius: 4px; background: var(--nokta-zemin); } /* hedef çizgisi yazının üstünden geçmesin */
 .nokta-deger.sag { left: auto; right: 10px; transform: none; }
 .nokta-deger.sol { left: 10px; transform: none; }
 .grafik-tarihler { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--soluk); }
@@ -636,6 +641,7 @@ details ul { margin: 6px 0; padding-left: 20px; }
 /* ---------- Net kartı, gizlilik ---------- */
 .kart-ekrani { overflow: hidden; }
 .kart-ekrani img { flex: 1; min-height: 0; margin: 0 16px; object-fit: contain; }
+#ozetGonder { margin-top: 8px; }
 .gizlilik h3 { margin: 20px 0 4px; }
 .gizlilik p { margin: 0 0 8px; }
 
@@ -758,7 +764,8 @@ details ul { margin: 6px 0; padding-left: 20px; }
 
 /* ---------- Bugün ---------- */
 .bugun-alan { padding-bottom: 60px; }
-.bugun-tarih { margin: 0; font-size: 17px; font-weight: 500; color: var(--serit-soluk); }
+.bugun-tarih { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; margin: 0; font-size: 17px; font-weight: 500; color: var(--serit-soluk); }
+.bugun-tarih span { font-weight: 600; }
 .ilerleme p { margin: 10px 0 0; outline: none; }
 .ilerleme b { display: block; font-size: 17px; font-weight: 700; }
 .ilerleme span { font-size: 15px; color: var(--serit-soluk); }

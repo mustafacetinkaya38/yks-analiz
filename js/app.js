@@ -1,11 +1,11 @@
-import { SINAVLAR, SOSYAL, HATA_TURLERI, bolumBul, grafikBolumleri, hataTuruAdi, listeOzeti, netHesapla, sayiYaz, takvimOku, toplamlar } from './sinavlar.js';
+import { SINAVLAR, SOSYAL, HATA_TURLERI, bolumBul, enCokNet, grafikBolumleri, hataTuruAdi, listeOzeti, netHesapla, sayiYaz, sinavaKalan, takvimOku, toplamlar } from './sinavlar.js';
 import * as db from './db.js';
 import * as bulut from './bulut.js';
 import * as hesap from './hesap.js';
 import { dondur, kirp, sayfaHazirla } from './foto.js';
 import { dersler, dersBul, konununDersi } from './konular.js';
 import { AiHatasi, VARSAYILAN_MODEL, ISARET_VARSAYILAN, ILGILI_SINIRI, ilgiliKonulariDuzelt, soruyuAnalizEt, sayfayiAyir, modelleriGetir } from './ai.js';
-import { cozulmemis, denemeOncesi, denemeRaporu, duzeltilenler, eklemeDurumu, eksikDenemeler, gecmisRaporu, gidisat, kacanDagilimi, nedenDokumu, optikKart, sureBekleyenler, takvimDurumu, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
+import { cozulmemis, denemeOncesi, denemeOzeti, denemeRaporu, duzeltilenler, eklemeDurumu, eksikDenemeler, gecmisRaporu, gidisat, kacanDagilimi, nedenDokumu, optikKart, sureBekleyenler, takvimDurumu, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
 import { ARALIK, KONU_ISLERI, onerilecekIs, sureMi, tekCozumYeterMi, konuAnahtari, konuTekrarlari, tekrarDurumu, tekrarListesi, cozdumSonucu, cozemedimSonucu } from './tekrar.js';
 import { mesajGonder, say } from './sayac.js';
 import { ALANLAR, BITIS, CEVAP, haftaKur, haftayiToparla, konuDurumu, konuIsaretle, oneAl, oneAlinacaklar, programDersleri, programDurumu, programTurleri, siradakiKonu, takvimiYansit, yerelGun, yukAyarla, zorDersler } from './program.js';
@@ -13,7 +13,7 @@ import { ALANLAR, BITIS, CEVAP, haftaKur, haftayiToparla, konuDurumu, konuIsaret
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.90';
+const SURUM = '1.91';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -917,7 +917,8 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
 
   yer.innerHTML = `
     <section class="bugun-alan">
-      <p class="bugun-tarih">${new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' })}</p>
+      <p class="bugun-tarih">${new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' })}
+        <span>${sinavaKalan(bugun())}</span></p>
       ${ilerleme}
     </section>
     ${konuSor ? `<section class="kutu siradaki konu-sor" aria-labelledby="konuSorAd">
@@ -1424,20 +1425,20 @@ function siralamaFormuAc(yer, deneme, sonra) {
 // Çizgi grafik: SVG çizgi + üstüne dokunulabilir HTML noktalar (her nokta bir denemeyi açar).
 // noktalar: [{deger, id, baslik, rekor}] (eskiden yeniye). tersine: küçük değer yukarıda (sıralama).
 // Değer etiketi yalnızca son noktada ve rekor noktasında yazar.
+// hedef: verilirse o değere kesik çizgi çekilir, ölçek ona göre açılır.
 // altYazi: grafiğin altına (eksen sütunu hariç) konacak HTML. Solda en yüksek / en düşük değer yazar.
-function cizgiGrafik(noktalar, { sinif = '', etiket = '', tersine = false, yaz = sayiYaz, altYazi = '' } = {}) {
-  const degerler = noktalar.map((n) => n.deger);
+function cizgiGrafik(noktalar, { sinif = '', etiket = '', tersine = false, yaz = sayiYaz, altYazi = '', hedef = null } = {}) {
+  const degerler = [...noktalar.map((n) => n.deger), ...(hedef === null ? [] : [hedef])];
   const enAz = Math.min(...degerler);
   const enCok = Math.max(...degerler);
   const aralik = enCok - enAz;
   const n = noktalar.length;
-  const konum = noktalar.map((p, i) => {
-    const x = n === 1 ? 50 : (i / (n - 1)) * 100;
-    let oran = aralik ? (p.deger - enAz) / aralik : 0.5; // 0 = en düşük, 1 = en yüksek
+  const yukseklik = (deger) => {
+    let oran = aralik ? (deger - enAz) / aralik : 0.5; // 0 = en düşük, 1 = en yüksek
     if (tersine) oran = 1 - oran;
-    const y = 88 - oran * 64; // üstte etikete, altta boşluğa yer kalsın
-    return { x, y };
-  });
+    return 88 - oran * 64; // üstte etikete, altta boşluğa yer kalsın
+  };
+  const konum = noktalar.map((p, i) => ({ x: n === 1 ? 50 : (i / (n - 1)) * 100, y: yukseklik(p.deger) }));
   const cizgi = konum.map((k) => `${k.x.toFixed(2)},${k.y.toFixed(2)}`).join(' ');
   const noktaHtml = noktalar.map((p, i) => {
     const { x, y } = konum[i];
@@ -1464,6 +1465,7 @@ function cizgiGrafik(noktalar, { sinif = '', etiket = '', tersine = false, yaz =
           <line class="kilavuz" x1="0" x2="100" y1="${eksenYazilari[0][0]}" y2="${eksenYazilari[0][0]}"/>
           ${aralik ? `<line class="kilavuz" x1="0" x2="100" y1="88" y2="88"/>` : ''}
           <polygon class="alan-dolgu" points="0,100 ${cizgi} 100,100"/>
+          ${hedef === null ? '' : `<line class="hedef" x1="0" x2="100" y1="${yukseklik(hedef)}" y2="${yukseklik(hedef)}"/>`}
           <polyline points="${cizgi}"/>
         </svg>
         ${noktaHtml}
@@ -1897,6 +1899,8 @@ async function denemeDetay(id) {
     </table>
     <button class="buton genis" type="button" id="netPaylas">Netlerini paylaş</button>
     <p class="kucuk hata" id="paylasHata" role="status" hidden></p>
+    <button class="buton genis" type="button" id="ozetGonder">Öğretmenine özet gönder</button>
+    <p class="kucuk hata" role="status" hidden></p>
 
     <section class="kutu" id="raporOzet"></section>
 
@@ -1936,8 +1940,25 @@ async function denemeDetay(id) {
     ad: `optik-kaydi-${d.tarih}.png`, baslik: 'Netlerini paylaş', alt: 'Toplam netin ve derslerinin netleri',
     ipucu: 'Kartta yalnızca netlerin var, konuların yazmaz.',
   });
+  paylasDugmesi(document.getElementById('ozetGonder'), ({ ozetResmi }) => ozetCiz(d.id, ozetResmi), {
+    ad: `deneme-ozeti-${d.tarih}.png`, baslik: 'Öğretmenine özet gönder', alt: 'Netlerin, en çok net götüren konular ve nedenleri',
+    ipucu: 'Netlerin, konuların ve nedenler yazar. Göndermeden önce bir bak.',
+  });
 
   await soruBolumu(d, t);
+}
+
+// Dokunulunca yeniden okunur: sorular ve nedenler sayfa açıkken değişmiş olabilir
+async function ozetCiz(id, ozetResmi) {
+  const [d, denemeler, sorular] = [await db.getir('denemeler', id), await db.hepsi('denemeler'), await db.hepsi('sorular')];
+  const o = denemeOzeti(d, denemeler, sorular, DONEM_SINIRI);
+  const hedef = (await db.hedefNetler()).find((x) => x.id === d.tur)?.net;
+  const fark = o.onceki === null ? 0 : o.net - o.onceki;
+  return ozetResmi(d, sinavAdi(d.tur), tarihYaz(d.tarih), o, [
+    o.onceki !== null && `Önceki deneme ${sayiYaz(o.onceki)} net${fark ? ` (${fark > 0 ? '+' : '−'}${sayiYaz(Math.abs(fark))})` : ''}`,
+    hedef && `Hedef ${sayiYaz(hedef)} net`,
+    d.siralama && `Sıralama ${siralamaYaz(d)}`,
+  ].filter(Boolean));
 }
 
 // Özel denemelerde güzel bir şey söylenir; net düştüyse ondan söz edilmez. Resme de yazıldığı için hitapsızdır
@@ -4078,7 +4099,7 @@ async function gecmisSayfasi(turParam, donemParam) {
     ana.innerHTML = ust + sekmeler + `<p class="bos">Bu türde henüz deneme yok.</p>` + testBolumu(tumSorular, tur);
     return;
   }
-  const g = gidisat(denemeler, tur);
+  const g = { ...gidisat(denemeler, tur), hedef: (await db.hedefNetler()).find((x) => x.id === tur)?.net };
   const gidisatBolumu = gidisatCiz(g, tur);
   const donemSecici = r.toplamDeneme > DONEM_SINIRI ? `
     <nav class="segment donem" aria-label="Hangi denemeler hesaba girsin">
@@ -4168,6 +4189,7 @@ function netGrafigiHtml(g, tur, bolum) {
   const baslik = (x) => `${tarihYaz(x.tarih)}${x.ad ? ` · ${x.ad}` : ''}: ${sayiYaz(deger(x))} net${bolumAdi ? ` (${bolumAdi})` : ''}`;
   return cizgiGrafik(liste.map((x) => ({ deger: deger(x), id: x.id, rekor: x === rekor, baslik: baslik(x) })), {
     etiket: `${ad} ${bolumAdi ? bolumAdi + ' ' : ''}netleri, eskiden yeniye`,
+    hedef: bolumAdi ? null : g.hedef ?? null,
     altYazi: `<div class="grafik-tarihler"><span>${tarihYaz(liste[0].tarih)}</span><span>${tarihYaz(liste[liste.length - 1].tarih)}</span></div>`,
   });
 }
@@ -4180,6 +4202,57 @@ function gidisatOlaylari(g, tur) {
       document.querySelectorAll('[data-grafik-bolum]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
     })
   );
+  document.querySelector('#hedefNet button').addEventListener('click', () => hedefFormuAc(g, tur));
+}
+
+// Grafiğin altındaki satır: hedef toplam nettir, ders seçilince de değişmez
+function hedefHtml(g) {
+  if (!g.hedef) return '<button type="button" class="siralama-gir">+ Hedef net yaz</button>';
+  const kalan = g.hedef - g.son.net;
+  return `<i class="hedef-isareti" aria-hidden="true"></i>Toplam hedefin <b>${sayiYaz(g.hedef)} net</b>
+    <span class="soluk">· son denemende ${kalan > 0 ? `${sayiYaz(kalan)} net kaldı` : kalan ? 'hedefini geçtin' : 'hedefine ulaştın'}</span>
+    <button type="button" class="baglanti-dugme">Değiştir</button>`;
+}
+
+function hedefFormuAc(g, tur) {
+  const yer = document.getElementById('hedefNet');
+  const enCok = enCokNet(tur);
+  const kapat = () => {
+    yer.innerHTML = hedefHtml(g);
+    yer.querySelector('button').addEventListener('click', () => hedefFormuAc(g, tur));
+    yer.querySelector('button').focus();
+  };
+  yer.innerHTML = `
+    <form class="siralama-mini" novalidate>
+      <label>${esc(sinavAdi(tur))} hedefin, toplam net<input type="text" inputmode="decimal" name="net" maxlength="6" placeholder="En çok ${enCok}" value="${g.hedef ? sayiYaz(g.hedef) : ''}"></label>
+      ${g.hedef ? '<p class="soluk kucuk">Silmek için kutuyu boşaltıp kaydet.</p>' : ''}
+      <p class="hata kucuk" role="alert" hidden></p>
+      <div class="satir">
+        <button class="buton birincil" type="submit">Kaydet</button>
+        <button class="buton" type="button" data-vazgec>Vazgeç</button>
+      </div>
+    </form>`;
+  const form = yer.querySelector('form');
+  form.elements.net.focus();
+  form.querySelector('[data-vazgec]').addEventListener('click', kapat);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const hataYeri = form.querySelector('.hata');
+    const hataYaz = (hata) => { hataYeri.textContent = hata; hataYeri.hidden = !hata; };
+    const metin = form.elements.net.value.trim().replace(',', '.');
+    const net = /^\d+(\.\d{1,2})?$/.test(metin) ? Number(metin) : 0;
+    const siliniyor = !metin && g.hedef;
+    if (!siliniyor && !(net > 0 && net <= enCok)) return hataYaz(`Hedefin 0'dan büyük, en çok ${enCok} olabilir.`);
+    try {
+      await db.hedefYaz(tur, siliniyor ? null : net);
+    } catch (err) {
+      return hataYaz('Kaydedilemedi: ' + err.message);
+    }
+    if (!form.isConnected) return; // bu arada başka sayfaya geçildi
+    g.hedef = siliniyor ? undefined : net;
+    if (g.liste.length >= 2) document.getElementById('netGrafik').innerHTML = netGrafigiHtml(g, tur, grafikBolumu[tur] ?? -1);
+    kapat();
+  });
 }
 
 // Geçmişin üstü: net grafiği, rekor / son / ortalama / en iyi sıralama, varsa sıralama grafiği
@@ -4243,6 +4316,7 @@ function gidisatCiz(g, tur) {
     <div class="kutu">
       ${bolumSecici}
       <div id="netGrafik">${netGrafigi}</div>
+      <div class="hedef-satiri" id="hedefNet">${hedefHtml(g)}</div>
     </div>
     ${rakamHtml}
     ${siralamaBolumu}`;
@@ -4665,7 +4739,7 @@ async function gizlilikSayfasi(nereden) {
   const hesapYazisi = !hesapVar ? '' : `
       <h3>Giriş yaparsan</h3>
       <p>Giriş isteğe bağlı, uygulama hesapsız da aynı çalışır. Google'dan yalnızca hesabının numarasını alırız; adını, e-postanı ve şifreni almayız.</p>
-      <p>Girince denemelerin, netlerin, eklediğin soruların konuları ve nedenleri, bitirdiğin işler, konu tekrarların, deneme takvimin, haftalık programın ve bitirdiğini işaretlediğin konular Cloudflare'daki
+      <p>Girince denemelerin, netlerin, eklediğin soruların konuları ve nedenleri, bitirdiğin işler, konu tekrarların, deneme takvimin, haftalık programın, bitirdiğini işaretlediğin konular ve hedef netin Cloudflare'daki
         sunucumuza kopyalanır. Soru fotoğrafların da belli bir sayıya kadar kopyalanır; dolunca en eskiler sunucudan silinir, cihazında kalır.</p>
       <p>Bu kopyayı kimseyle paylaşmayız, reklam için kullanmayız. Sunucuyu biz yönettiğimiz için kopyaya erişebiliriz.</p>
       <p>Ayarlar'daki <b>Hesabımı sil</b> düğmesi sunucudaki her şeyi siler. Cloudflare'ın kendi yedeğinde birkaç gün daha kalabilir. Çıkış yapmak kopyayı silmez.</p>`;
@@ -4680,11 +4754,11 @@ async function gizlilikSayfasi(nereden) {
   ana.innerHTML = `<section class="kutu gizlilik">
       <p><b>Kısaca: ${hesapVar ? 'Denemelerin, netlerin ve fotoğrafların bu cihazda durur. Giriş yapmadıkça bize gelmez.' : 'üyelik yok. Denemelerin, netlerin ve fotoğrafların bu cihazda durur, bize gelmez.'}${gelismis ? ' Sonradan açılan iki özellik aşağıda ayrıca yazıyor.' : ''}</b></p>
       <h3>Neler kaydedilir?</h3>
-      <p>Girdiğin denemeler, eklediğin soru fotoğrafları, seçtiğin konular, haftalık programın, bitirdiğini işaretlediğin konular ve ayarların. Hepsi bu cihazdaki tarayıcının içinde saklanır.</p>
+      <p>Girdiğin denemeler, eklediğin soru fotoğrafları, seçtiğin konular, haftalık programın, bitirdiğini işaretlediğin konular, hedef netin ve ayarların. Hepsi bu cihazdaki tarayıcının içinde saklanır.</p>
       <h3>Kim görebilir?</h3>
       <p>${hesapVar ? 'Giriş yapmadıysan denemelerini' : 'Denemelerini'}, netlerini, konularını ve fotoğraflarını biz göremeyiz. Reklam ve seni izleyen bir araç yok. Bu cihazı kullanan başka biri uygulamayı açarsa kayıtlarını görebilir.</p>
       <h3>Cihazından ne çıkar?</h3>
-      <p>Netlerini, optik kartını ya da yedek dosyanı paylaşırsan o çıkar.</p>
+      <p>Netlerini, optik kartını, deneme özetini ya da yedek dosyanı paylaşırsan o çıkar. Deneme özetinde konuların ve soruların neden kaçtığı da yazar.</p>
       <p>Kaç kişinin kullandığını bilmek için uygulama bize şunları sayı olarak bildirir: ilk kez açıldı, bu ay açıldı, ilk deneme girildi,
         üçüncü deneme girildi. Kim olduğun, netin ya da konuların gitmez; bizde yalnızca o günün toplamı durur.</p>
       <p>Uygulamadan bize yazarsan yazdığın metin, tarih ve uygulamanın sürümü gelir, adın gelmez. Yazına adını ya da numaranı ekleme.

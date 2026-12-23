@@ -276,6 +276,37 @@ export function gidisat(denemeler, tur) {
   };
 }
 
+// Öğretmene gönderilen deneme özeti (kart.js ozetResmi çizer).
+//  onceki: aynı türde bir önceki denemenin neti; konular: en çok net götüren önce, denemeSayisi: bu deneme dahil
+//  son sonN denemenin kaçında çıktığı (bakilan: bunların kaçına soru eklenmiş); konusuz: konusu seçilmemiş soru sayısı
+export function denemeOzeti(deneme, denemeler, sorular, sonN) {
+  const g = gidisat(denemeler, deneme.tur);
+  const sira = g.liste.findIndex((x) => x.id === deneme.id);
+  const buraya = new Set(g.liste.slice(0, sira + 1).map((x) => x.id)); // sonraki denemeler karışmaz
+  const gecmis = gecmisRaporu(denemeler.filter((d) => buraya.has(d.id)), sorular, deneme.tur, sonN);
+  const kac = new Map(gecmis.konular.map((k) => [`${k.ders}|${k.konu}`, k.denemeSayisi]));
+  const kendi = sorular.filter((s) => s.denemeId === deneme.id);
+  const r = denemeRaporu(kendi);
+  const nedenler = new Map();
+  for (const { kod, ad, soru, kayip } of nedenDokumu([deneme], kendi)) {
+    const yazi = kod === 'sureCozdu' ? 'Süre yetmedi, evde çözüldü' : kod === 'sureBekliyor' ? hataTuruAdi('sure') : ad || 'Nedeni seçilmemiş';
+    const x = nedenler.get(yazi) ?? { ad: yazi, soru: 0, kayip: 0 };
+    nedenler.set(yazi, { ...x, soru: x.soru + soru, kayip: x.kayip + kayip });
+  }
+  return {
+    net: toplamlar(deneme).net,
+    onceki: g.liste[sira - 1]?.net ?? null,
+    bakilan: gecmis.sorusuOlan,
+    konular: r.konular.map((k) => ({
+      ders: k.ders, konu: k.konu, yanlis: k.yanlis, bos: k.bos, denemeSayisi: kac.get(`${k.ders}|${k.konu}`),
+      nedenler: HATA_TURLERI.map((h) => ({ ad: h.ad, soru: k.sorular.filter((s) => s.hataTuru === h.kod).length })).filter((x) => x.soru),
+    })),
+    konusuz: r.konusuz.soru,
+    nedenler: [...nedenler.values()],
+    ...eklemeDurumu(deneme, kendi),
+  };
+}
+
 // Optik kartın: girilen her deneme bir balon. Yalnızca sayıya bakar; herkesin deneme programı farklı olduğu için
 // tarih ve ara verme hesaba girmez. Her şey kayıtlı denemelerden çıkar, ayrıca saklanmaz.
 //  durak: 5, 10, 20, 40 ve sonra her 20 denemede bir (o zaman artis, cozulen, dogru gösterilir)

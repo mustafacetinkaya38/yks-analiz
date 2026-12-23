@@ -157,6 +157,17 @@ export function sayiYaz(n) {
   return n.toLocaleString('tr-TR', { maximumFractionDigits: 2 });
 }
 
+// Türün en çok yapılabilecek neti: TYT 120, AYT ve YDT 80
+export const enCokNet = (tur) => SINAVLAR[tur].bolumler.reduce((t, b) => t + b.soru, 0);
+
+// 2027-YKS: TYT 19, AYT ve YDT 20 Haziran (ÖSYM takvimi, 28 Ekim 2026). Yeni yılın tarihi açıklanınca burası değişir.
+const YKS = ['2027-06-19', '2027-06-20'];
+// Bugün'ün üstündeki yazı; sınav bitince boş. gun: "YYYY-AA-GG"
+export function sinavaKalan(gun) {
+  if (gun >= YKS[0]) return { [YKS[0]]: 'Bugün TYT günü', [YKS[1]]: 'Bugün AYT ve YDT günü' }[gun] ?? '';
+  return `YKS'ye ${Math.round((Date.parse(YKS[0]) - Date.parse(gun)) / 86400000)} gün`;
+}
+
 // Bir denemenin bütün bölümlerinin toplamı
 export function toplamlar(deneme) {
   const t = { d: 0, y: 0, b: 0, net: 0 };

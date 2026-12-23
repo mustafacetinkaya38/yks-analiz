@@ -1,5 +1,5 @@
-// Paylaşılan kartlar (Instagram hikâyesi boyu, 1080×1920): net kartı ve optik kart.
-// Yanlış konular bilerek yazılmaz. Resim telefonda çizilir.
+// Paylaşılan kartlar (Instagram hikâyesi boyu, 1080×1920): net kartı ve optik kart. Yanlış konular bunlara bilerek yazılmaz.
+// Öğretmene giden özet ayrıdır: beyaz, konular ve nedenler yazar. Resim telefonda çizilir.
 import { netHesapla, sayiYaz, sosyaliTopla, toplamlar } from './sinavlar.js';
 
 const G = 1080;
@@ -9,12 +9,12 @@ const GRAFIT = '#1e2026';
 const BASLIK = "'Gabarito', sans-serif";
 const YAZI = "'Figtree', sans-serif";
 
-async function tuvalAc() {
+async function tuvalAc(zeminRengi = SARI, boy = Y) {
   // Yazı tipleri çizimden önce yüklenmeli; "ış" Türkçe harflerin dosyasını da getirir. İnternet yoksa yedek yazı tipiyle çizilir
   await Promise.allSettled([`800 100px ${BASLIK}`, `600 40px ${YAZI}`].map((f) => document.fonts.load(f, 'aış')));
   const canvas = document.createElement('canvas');
   canvas.width = G;
-  canvas.height = Y;
+  canvas.height = boy;
   const c = canvas.getContext('2d');
   const yaz = (metin, x, y, font, { renk = GRAFIT, hiza = 'left', en = G - 160 } = {}) => {
     c.font = font;
@@ -22,8 +22,8 @@ async function tuvalAc() {
     c.textAlign = hiza;
     c.fillText(metin, x, y, en);
   };
-  c.fillStyle = SARI;
-  c.fillRect(0, 0, G, Y);
+  c.fillStyle = zeminRengi;
+  c.fillRect(0, 0, G, canvas.height);
   return { canvas, c, yaz };
 }
 
@@ -39,6 +39,10 @@ function zemin(c, ust, boy, renk) {
 async function bitir({ canvas, yaz }, alt) {
   yaz('Optik Kaydı', 80, alt, `800 56px ${BASLIK}`);
   yaz('@optikkaydi', G - 80, alt, `600 40px ${YAZI}`, { hiza: 'right' });
+  return dosyaYap(canvas);
+}
+
+async function dosyaYap(canvas) {
   const blob = await new Promise((coz) => canvas.toBlob(coz, 'image/png'));
   if (!blob) throw new Error('Resim oluşturulamadı.');
   return blob;
@@ -85,6 +89,89 @@ export async function netKarti(deneme, sinav, tarih) {
   });
 
   return bitir(tuval, kartUst + kartBoyu + 100);
+}
+
+// Öğretmene gönderilen özet: netler, konular, nedenler. o: rapor.js denemeOzeti(); ustSatirlar: netin yanındaki kısa satırlar
+export async function ozetResmi(deneme, sinav, tarih, o, ustSatirlar) {
+  const GRI = '#6b6f7a';
+  const KIRMIZI = '#c32d18';
+  const sol = 70;
+  const sag = G - 70;
+  // WhatsApp resmi küçültür; daha uzun olursa yazı okunmaz. Sığmayan konular sayıyla söylenir.
+  const EN_BOY = 2400;
+  const dersler = deneme.bolumler;
+  const tabloBoyu = 60 + (dersler.length + (dersler.length > 1 ? 1 : 0)) * 50;
+  const nedenBoyu = o.nedenler.length ? 90 + Math.ceil(o.nedenler.length / 2) * 50 : 0;
+  const notlar = [
+    !o.konular.length && 'Bu denemede konusu belli soru yok.',
+    o.eklenen < o.beklenen && `Yapılamayan ${o.beklenen} sorudan ${o.eklenen} tanesi eklendi.`,
+    o.konusuz && `${o.konusuz} sorunun konusu seçilmedi.`,
+  ].filter(Boolean);
+  const adBoyu = deneme.ad ? 56 : 0; // ad kendi satırında: 60 harfe kadar olabilir
+  const sabit = 320 + adBoyu + tabloBoyu + 100 + notlar.length * 44 + nedenBoyu + 110;
+  let sigan = Math.floor((EN_BOY - sabit) / 92);
+  if (o.konular.length > sigan) sigan = Math.floor((EN_BOY - sabit - 44) / 92);
+  const konular = o.konular.slice(0, sigan);
+  const kalan = o.konular.length - konular.length;
+  if (kalan) notlar.unshift(`ve ${kalan} konu daha`);
+
+  const tuval = await tuvalAc('#fff', sabit + konular.length * 92 + (kalan ? 44 : 0));
+  const { canvas, c, yaz } = tuval;
+  const cizgi = (y) => { c.fillStyle = '#e3e5ea'; c.fillRect(sol, y, sag - sol, 2); };
+  c.fillStyle = SARI;
+  c.fillRect(0, 0, G, 20);
+
+  yaz(`${sinav} denemesi`, sol, 105, `800 48px ${BASLIK}`, { en: 620 });
+  if (deneme.ad) yaz(deneme.ad, sol, 155, `600 34px ${YAZI}`, { en: sag - sol });
+  yaz(tarih, sag, 103, `600 34px ${YAZI}`, { renk: GRI, hiza: 'right', en: 300 });
+  const net = sayiYaz(o.net);
+  const netAlt = 255 + adBoyu;
+  yaz(net, sol - 4, netAlt, `800 140px ${BASLIK}`);
+  const netSag = sol + c.measureText(net).width + 14;
+  yaz('net', netSag, netAlt, `700 48px ${BASLIK}`);
+  const bos = sag - netSag - c.measureText('net').width - 30; // büyük nete değmesin
+  ustSatirlar.forEach((s, i) => yaz(s, sag, netAlt - (ustSatirlar.length - 1 - i) * 44, `600 32px ${YAZI}`, { hiza: 'right', en: bos }));
+
+  let y = netAlt + 85;
+  const satir = (ad, d, yanlis, b, n, kalin, renk) => {
+    const font = `${kalin ? 700 : 500} 32px ${YAZI}`;
+    yaz(ad, sol, y, font, { renk, en: 440 });
+    [[d, 600], [yanlis, 720], [b, 840], [n, sag]].forEach(([x, yer]) => yaz(String(x), yer, y, font, { renk, hiza: 'right' }));
+    y += 50;
+  };
+  satir('Ders', 'D', 'Y', 'B', 'Net', false, GRI);
+  cizgi(y - 32);
+  y += 10;
+  for (const b of dersler) satir(b.ad, b.d, b.y, b.b, sayiYaz(netHesapla(b.d, b.y)), false);
+  if (dersler.length > 1) {
+    const t = toplamlar(deneme);
+    satir('Toplam', t.d, t.y, t.b, sayiYaz(t.net), true);
+  }
+
+  const baslik = (ad) => {
+    y += 40;
+    yaz(ad, sol, y, `800 40px ${BASLIK}`);
+    y += 60;
+  };
+  baslik('En çok net götüren konular');
+  for (const k of konular) {
+    yaz(k.konu, sol, y, `700 34px ${YAZI}`, { en: 640 });
+    yaz([k.yanlis && `${k.yanlis} yanlış`, k.bos && `${k.bos} boş`].filter(Boolean).join(', '), sag, y, `700 32px ${YAZI}`, { renk: KIRMIZI, hiza: 'right', en: 280 });
+    yaz([k.ders, ...k.nedenler.map((n) => `${n.ad} ${n.soru}`), k.denemeSayisi > 1 && `${k.denemeSayisi} / ${o.bakilan} denemede çıktı`].filter(Boolean).join(' · '),
+      sol, y + 40, `500 28px ${YAZI}`, { renk: GRI, en: sag - sol });
+    y += 92;
+  }
+  for (const n of notlar) {
+    yaz(n, sol, y, `500 28px ${YAZI}`, { renk: GRI, en: sag - sol });
+    y += 44;
+  }
+  if (o.nedenler.length) {
+    y -= 10;
+    baslik('Neden kaçtı?');
+    o.nedenler.forEach((n, i) => yaz(`${n.ad}: ${n.soru} soru`, i % 2 ? G / 2 + 20 : sol, y + Math.floor(i / 2) * 50, `500 32px ${YAZI}`, { en: G / 2 - 90 }));
+  }
+  yaz('Optik Kaydı', sag, canvas.height - 40, `700 30px ${BASLIK}`, { renk: GRI, hiza: 'right' });
+  return dosyaYap(canvas);
 }
 
 // Uygulamadaki optik kartın resmi. satir: özel denemelerde yazılan cümle; karalama: balonun SVG yolu (32×32)
