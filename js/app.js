@@ -14,7 +14,7 @@ import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gunEkle, h
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.96';
+const SURUM = '1.97';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -98,7 +98,7 @@ const sinavKisa = (tur) => SINAVLAR[tur]?.kisa ?? tur;
 
 // Telefonun durum çubuğu sayfanın zeminiyle aynı renkte olsun
 function durumCubugu() {
-  const maviZemin = ['denemeler', 'bugun'].includes(document.documentElement.dataset.sayfa);
+  const maviZemin = ['denemeler', 'bugun', 'gecmis', 'ayarlar'].includes(document.documentElement.dataset.sayfa);
   const koyu = document.documentElement.dataset.tema === 'koyu' || document.body.classList.contains('kaydir-sayfasi');
   document.querySelector('meta[name="theme-color"]').content =
     koyu ? '#000000' : maviZemin ? '#f1f4fb' : '#ffffff';
@@ -4282,10 +4282,10 @@ async function gecmisSayfasi(turParam, donemParam) {
 
   let tekrarBolumu;
   if (r.tekrarEdenler.length) {
-    tekrarBolumu = r.tekrarEdenler.map((g, i) => konuKarti(g, i, {
+    tekrarBolumu = `<div class="kutu">${r.tekrarEdenler.map((g, i) => konuKarti(g, i, {
       altSatir: `${esc(g.ders)}, ${g.soru} soru`,
       ekSatir: `<span class="soluk">${g.denemeSayisi} / ${r.sorusuOlan} denemede çıktı, son ${gunYaz(g.sonTarih)}</span>`,
-    })).join('');
+    })).join('')}</div>`;
   } else if (r.sorusuOlan < TEKRAR_ESIGI) {
     tekrarBolumu = `<p class="soluk kucuk kutu">Tekrar eden hataları görmek için en az ${TEKRAR_ESIGI} denemeye soru ekle.</p>`;
   } else {
@@ -4306,11 +4306,11 @@ async function gecmisSayfasi(turParam, donemParam) {
 
   ana.innerHTML = ust + sekmeler + gidisatBolumu + `
     <h3 class="baslik">Konular</h3>
-    ${donemSecici}
+    <div class="kutu">${donemSecici}
     <p>Eklediğin ${r.toplam.soru} soru toplam
       <b>${sayiYaz(r.toplam.kayip)} net</b> götürdü.</p>
     ${r.sorusuOlan < r.denemeSayisi ? `<p class="soluk kucuk">${r.denemeSayisi - r.sorusuOlan} denemeye henüz soru eklenmedi; onlar hesaba girmedi.</p>` : ''}
-    ${r.konusuz.soru ? `<p class="uyari kucuk">${r.konusuz.soru} sorunun konusu belli değil (${kayipYaz(r.konusuz.kayip)}), konu listesine girmedi.</p>` : ''}
+    ${r.konusuz.soru ? `<p class="uyari kucuk">${r.konusuz.soru} sorunun konusu belli değil (${kayipYaz(r.konusuz.kayip)}), konu listesine girmedi.</p>` : ''}</div>
 
     <h3 class="baslik">Tekrar eden hatalar</h3>
     <p class="soluk kucuk">En az ${TEKRAR_ESIGI} denemede soru kaçırdığın konular</p>
@@ -4475,7 +4475,7 @@ function gidisatCiz(g, tur) {
   }
 
   return `
-    <h3 class="gizli-yazi">Net gidişatı</h3>
+    <section class="gidisat-yuzey"><h3 class="gizli-yazi">Net gidişatı</h3>
     <a class="buyuk-net" href="#/deneme/${esc(g.son.id)}"><strong${sayiYaz(g.son.net).length > 4 ? ' class="uzun"' : ''}>${sayiYaz(g.son.net)}</strong> <span class="gizli-yazi">net</span>
       <span>${degisimYaz(fark)}<span class="soluk">${gunYaz(g.son.tarih)} denemen</span></span></a>
     <div class="gidisat">
@@ -4483,7 +4483,7 @@ function gidisatCiz(g, tur) {
       ${bolumSecici}
       <div class="hedef-satiri" id="hedefNet">${hedefHtml(g)}</div>
     </div>
-    ${rakamHtml}
+    ${rakamHtml}</section>
     ${siralamaBolumu}`;
 }
 
