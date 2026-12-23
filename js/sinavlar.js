@@ -55,6 +55,8 @@ export const SINAVLAR = {
 // v1.44'ten önce TYT sosyal tek bölümdü; o denemelerde hâlâ bu adla durur.
 export const SOSYAL = { ad: 'Sosyal Bilimler', kisa: 'Sos', soru: 20 };
 const SOSYAL_DERSLER = ['Tarih', 'Coğrafya', 'Felsefe', 'Din Kültürü'];
+const FEN = { ad: 'Fen Bilimleri', kisa: 'Fen' };
+const FEN_DERSLER = ['Fizik', 'Kimya', 'Biyoloji'];
 
 // Verilen dersleri tek bölümde toplar, ilkinin yerine koyar
 function topla(bolumler, dersler, bolum) {
@@ -71,11 +73,13 @@ function topla(bolumler, dersler, bolum) {
 export const sosyaliTopla = (bolumler) => topla(bolumler, SOSYAL_DERSLER, SOSYAL);
 // Denemeler listesinde TYT'nin fizik, kimya ve biyolojisi de tek satırdır; AYT'de soru sayıları çok, ayrı durur (kullanıcı kararı)
 export const listeOzeti = ({ tur, bolumler }) => (tur === 'TYT'
-  ? topla(sosyaliTopla(bolumler), ['Fizik', 'Kimya', 'Biyoloji'], { ad: 'Fen Bilimleri', kisa: 'Fen' }) : sosyaliTopla(bolumler));
+  ? topla(sosyaliTopla(bolumler), FEN_DERSLER, FEN) : sosyaliTopla(bolumler));
 
-// Grafikte seçilebilen bölümler: sosyalin toplamı, ardından dersleri
+// Grafikte seçilebilen bölümler. Düğmeler yana kaydığı için TYT'de önce dört ana bölüm, sonra sosyalin ve fenin dersleri
 export function grafikBolumleri(tur) {
-  return SINAVLAR[tur].bolumler.flatMap((b) => (b.ad === SOSYAL_DERSLER[0] ? [SOSYAL, b] : [b]));
+  const { bolumler } = SINAVLAR[tur];
+  const ozet = listeOzeti({ tur, bolumler });
+  return [...ozet, ...bolumler.filter((b) => !ozet.some((o) => o.ad === b.ad))];
 }
 
 // Dershanenin deneme listesi (yapıştırılan yazı) → { denemeler: [{ tarih, tur, ad }], okunamayan: [satır] }.
@@ -125,6 +129,7 @@ export function takvimOku(metin, aytTuru = 'AYT') {
 
 // Denemenin adı verilen bölümü; o ad denemede yoksa (eski denemede Tarih gibi) undefined
 export function bolumBul(bolumler, ad) {
+  if (ad === FEN.ad) return topla(bolumler, FEN_DERSLER, FEN).find((b) => b.ad === ad);
   return (ad === SOSYAL.ad ? sosyaliTopla(bolumler) : bolumler).find((b) => b.ad === ad);
 }
 
