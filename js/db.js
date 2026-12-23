@@ -4,7 +4,8 @@
 //  sorular:   { id, denemeId, foto: Blob, durum: 'yanlis' | 'bos', hataTuru, ders, konu, tekrar?, evdeCozdu? (süre sorusu: true | false), olusturma }
 //             Deneme dışı test soruları: denemeId 'test', sınav türü sorunun kendi 'tur' alanında
 //  ayarlar:   anahtar → değer (Gemini anahtarı, model, bulut ve hesap bağlantısı; gorevler: biten işler,
-//             konuTekrarlari: kullanıcının yazdığı konu tekrarı işleri, denemeTakvimi: gelecek denemeler)
+//             konuTekrarlari: kullanıcının yazdığı konu tekrarı işleri, denemeTakvimi: gelecek denemeler;
+//             yarim-<id> ve yarimkesim-<id>: eklenmesi bitmemiş fotoğraflar, yalnızca bu cihazda, yedeğe girmez)
 
 const DB_ADI = 'yks-analiz';
 const DB_SURUMU = 1;
@@ -177,6 +178,55 @@ export async function eskiHatalariCevir() {
   for (const s of await hepsi('sorular')) {
     if (DIKKAT_OLANLAR.includes(s.hataTuru)) await kaydet('sorular', hatayiGuncelle(s));
   }
+}
+
+// ---- Yarım kalan fotoğraflar ----
+// Seçilen fotoğraflar, soruları kaydedilene kadar burada bekler: sayfa yenilenirse ya da telefon tarayıcıyı kapatırsa
+// kaldığı yerden devam edilir. yarim: { id, denemeId, tur, dosyalar: [Blob], olusturma }; kesim: çizilen kutular (app.js soruKesme),
+// fotoğraflar her kutuda yeniden yazılmasın diye ayrı durur.
+const YARIM = 'yarim-';
+const KESIM = 'yarimkesim-';
+
+export async function yarimKaydet(yarim) {
+  const tx = (await ac()).transaction('ayarlar', 'readwrite');
+  tx.objectStore('ayarlar').put(yarim, YARIM + yarim.id);
+  await bitince(tx);
+}
+
+export async function yarimlar() {
+  const l = await bekle((await depo('ayarlar')).getAll(IDBKeyRange.bound(YARIM, YARIM + '\uffff')));
+  return l.sort((a, b) => a.olusturma - b.olusturma); // çekildikleri sırayla
+}
+
+export async function yarimSil(id) {
+  const tx = (await ac()).transaction('ayarlar', 'readwrite');
+  tx.objectStore('ayarlar').delete(YARIM + id);
+  tx.objectStore('ayarlar').delete(KESIM + id);
+  await bitince(tx);
+}
+
+export const kesimGetir = (id) => ayarGetir(KESIM + id);
+export const kesimKaydet = (id, kesim) => ayarKaydet(KESIM + id, kesim);
+
+// Soruların hepsi birden kaydedilir ve yarım kayıt aynı işlemde silinir: yarıda kesilirse ne eksik kalır ne iki kez eklenir.
+// kalanDosyalar: açılamayan ya da kesilemeyen fotoğraflar; varsa kayıt silinmez, yalnızca bunlarla kalır.
+export async function sorulariEkle(sorular, yarimId, kalanDosyalar = []) {
+  const tx = (await ac()).transaction(['sorular', 'ayarlar'], 'readwrite');
+  let yok = false;
+  const ayarlar = tx.objectStore('ayarlar');
+  const istek = ayarlar.get(YARIM + yarimId);
+  istek.onsuccess = () => {
+    if (!istek.result) {
+      yok = true;
+      return tx.abort();
+    }
+    if (kalanDosyalar.length) ayarlar.put({ ...istek.result, dosyalar: kalanDosyalar }, YARIM + yarimId);
+    else ayarlar.delete(YARIM + yarimId);
+    ayarlar.delete(KESIM + yarimId);
+    sorular.forEach((s) => tx.objectStore('sorular').put(s));
+  };
+  await bitince(tx).catch((e) => { throw yok ? new Error('Bu fotoğraflar başka bir sekmede eklenmiş ya da silinmiş.') : e; });
+  degisti();
 }
 
 // ---- Yedek ----
