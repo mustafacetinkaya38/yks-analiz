@@ -848,11 +848,11 @@ a.gorev-ad { padding: 2px 0; }
 .teklif-yazi { margin-top: 0; }
 .program-kapat { margin-top: 10px; }
 .dondur { margin-bottom: 16px; }
-.dondur h3, #gunlukForm h3:first-child { margin-top: 0; }
+.dondur h3, #gunlukForm .alan { margin-top: 0; }
 .dondur summary { padding: 4px 0; font-weight: 600; }
 .dondur section, .dondur details { margin-top: 12px; }
 .dondur .alan { margin: 14px 0; }
-#gunlukForm .cipler { margin-bottom: 18px; }
+#gunlukForm .iki-alan { align-items: end; margin-bottom: 16px; }
 .gorev-sonuc p { flex-basis: 100%; margin: 0; }
 .gunluk-gidisat h4 { margin: 0 0 6px; }
 .gunluk-gidisat ul { list-style: none; margin: 0 0 16px; padding: 0; }

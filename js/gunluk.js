@@ -8,8 +8,7 @@
 import { gunEkle } from './program.js';
 
 export const GUNLUK = { paragraf: { ad: 'Paragraf', dk: 1.5 }, problem: { ad: 'Problem', dk: 2 } }; // dk: bir sorunun yaklaşık süresi
-export const GUNLUK_SAYILAR = [0, 10, 20, 30];
-const EN_COK = 200;
+export const EN_COK = 200; // günde
 
 const sayiMi = (x) => Number.isInteger(x) && x > 0 && x <= EN_COK;
 const adedi = (ayar, tur) => ayar.find((x) => x.id === tur)?.adet ?? 0;

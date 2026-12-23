@@ -8,13 +8,13 @@ import { AiHatasi, VARSAYILAN_MODEL, ISARET_VARSAYILAN, ILGILI_SINIRI, ilgiliKon
 import { cozulmemis, denemeOncesi, denemeOzeti, denemeRaporu, duzeltilenler, eklemeDurumu, eksikDenemeler, gecmisRaporu, gidisat, kacanDagilimi, nedenDokumu, optikKart, sureBekleyenler, takvimDurumu, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
 import { ARALIK, KONU_ISLERI, onerilecekIs, sureMi, tekCozumYeterMi, konuAnahtari, konuTekrarlari, tekrarDurumu, tekrarListesi, cozdumSonucu, cozemedimSonucu } from './tekrar.js';
 import { mesajGonder, say } from './sayac.js';
-import { GUNLUK, GUNLUK_SAYILAR, gunlukGidisat, gunlukIsler, gunlukSuresi } from './gunluk.js';
+import { EN_COK as GUNLUK_EN_COK, GUNLUK, gunlukGidisat, gunlukIsler, gunlukSuresi } from './gunluk.js';
 import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gunEkle, haftaKur, haftayiToparla, konuDurumu, konuIsaretle, oneAl, oneAlinacaklar, programDersleri, programDurumu, programGunu, programTurleri, siradakiKonu, takvimiYansit, yerelGun, yukAyarla, zorDersler } from './program.js';
 
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.92';
+const SURUM = '1.93';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -1230,21 +1230,18 @@ async function gunlukSayfasi() {
   const gidisat = await gunlukBolumu();
   if (!location.hash.startsWith('#/gunluk')) return; // bu arada başka sayfaya geçildi
   ustCubuk('Paragraf ve problem', '#/bugun');
-  const secili = Object.fromEntries(Object.keys(GUNLUK).map((tur) => [tur, ayar.find((x) => x.id === tur)?.adet ?? 0]));
-  const sayilar = (n) => [...new Set([...GUNLUK_SAYILAR, n])].sort((a, b) => a - b);
   ana.innerHTML = `
-    <p class="soluk">Günde kaç soru çözeceğini seç, Bugün'deki işlerin arasında çıksın. Çözmediğin gün ertesi güne eklenmez.</p>
+    <p class="soluk">Günde kaç soru çözeceğini yaz, Bugün'deki işlerin arasında çıksın. İstemediğini boş bırak. Çözmediğin gün ertesi güne eklenmez.</p>
     <form class="kutu" id="gunlukForm">
-      ${Object.entries(GUNLUK).map(([tur, { ad }]) => `<h3>${ad}</h3>
-        <div class="cipler" role="group" aria-label="Günde kaç ${ad.toLocaleLowerCase('tr')}">${sayilar(secili[tur]).map((n) =>
-          `<button type="button" class="cip" data-tur="${tur}" data-adet="${n}" aria-pressed="${n === secili[tur]}">${n || 'Yok'}</button>`).join('')}</div>`).join('')}
+      <div class="iki-alan">${Object.entries(GUNLUK).map(([tur, { ad }]) => `<label class="alan">Günde kaç ${ad.toLocaleLowerCase('tr')}?
+        <input type="number" name="${tur}" min="0" max="${GUNLUK_EN_COK}" inputmode="numeric" value="${ayar.find((x) => x.id === tur)?.adet ?? ''}"></label>`).join('')}</div>
       ${program.acik ? `<p class="soluk kucuk">Süresi programındaki çalışma saatinden düşülür, dinlenme günlerinde çıkmaz.${program.hafta || program.donuk
         ? ` Sayıyı değiştirirsen programın ${program.donuk ? 'döneceğin günden' : 'bugünden'} başlayan yeni yedi gün olarak kurulur: bitirdiklerin durur, önceki günlerden kalanlar silinir.` : ''}</p>
       <p class="uyari kucuk" id="gunlukUyari" role="status" hidden></p>` : ''}
       <button class="buton birincil genis">Kaydet</button>
     </form>${gidisat}`;
   const form = document.getElementById('gunlukForm');
-  const secilen = () => Object.entries(secili).filter(([, adet]) => adet).map(([id, adet]) => ({ id, adet }));
+  const secilen = () => Object.keys(GUNLUK).map((id) => ({ id, adet: Math.trunc(Number(form.elements[id].value)) })).filter((x) => x.adet > 0);
   const uyar = () => {
     const yer = document.getElementById('gunlukUyari');
     const n = program.acik ? derssizGun(program.cevap, gunlukSuresi(secilen())) : 0;
@@ -1253,13 +1250,7 @@ async function gunlukSayfasi() {
     yer.textContent = n ? `Bu kadar soru günde ${sureYaz(gunlukSuresi(secilen()))} sürer; haftanın ${n} gününde derslere yer kalmaz.` : '';
   };
   uyar();
-  form.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-tur]');
-    if (!b) return;
-    secili[b.dataset.tur] = Number(b.dataset.adet);
-    form.querySelectorAll(`[data-tur="${b.dataset.tur}"]`).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    uyar();
-  });
+  form.addEventListener('input', uyar);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const dugme = form.querySelector('.genis');
