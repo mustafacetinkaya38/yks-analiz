@@ -14,7 +14,7 @@ import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gunEkle, h
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.95';
+const SURUM = '1.96';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -98,10 +98,10 @@ const sinavKisa = (tur) => SINAVLAR[tur]?.kisa ?? tur;
 
 // Telefonun durum çubuğu sayfanın zeminiyle aynı renkte olsun
 function durumCubugu() {
-  const denemeler = document.documentElement.dataset.sayfa === 'denemeler';
+  const maviZemin = ['denemeler', 'bugun'].includes(document.documentElement.dataset.sayfa);
   const koyu = document.documentElement.dataset.tema === 'koyu' || document.body.classList.contains('kaydir-sayfasi');
   document.querySelector('meta[name="theme-color"]').content =
-    koyu ? '#000000' : (denemeler ? '#f1f4fb' : '#ffffff');
+    koyu ? '#000000' : maviZemin ? '#f1f4fb' : '#ffffff';
 }
 window.addEventListener('tema', durumCubugu);
 
