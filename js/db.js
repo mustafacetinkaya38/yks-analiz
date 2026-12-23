@@ -53,9 +53,10 @@ function bekle(istek) {
 
 function bitince(tx) {
   return new Promise((coz, reddet) => {
+    let neden = null;
     tx.oncomplete = () => coz();
-    tx.onerror = () => reddet(tx.error);
-    tx.onabort = () => reddet(tx.error);
+    tx.onerror = (e) => { neden = e.target.error; }; // ardından onabort gelir; tx.error burada henüz boştur
+    tx.onabort = () => reddet(new Error('Telefona kaydedilemedi. Gizli sekmedeysen uygulamayı normal sekmede aç; değilsen telefonda yer kalmamış olabilir.', { cause: neden ?? tx.error }));
   });
 }
 

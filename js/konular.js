@@ -180,29 +180,31 @@ const AYT_TARIH = {
     'Yumuşama Dönemi ve Sonrası', 'Küreselleşen Dünya',
   ],
 };
-const COGRAFYA_1 = [
-  'Coğrafi Konum', 'Harita Bilgisi', 'İklim Bilgisi', "Türkiye'nin İklimi ve Bitki Örtüsü", 'Yer Şekilleri',
-  'Nüfus ve Yerleşme', "Türkiye'de Nüfus ve Yerleşme", 'Ekonomik Faaliyetler', 'Türkiye Ekonomisi',
-  'Çevre ve Toplum', 'Doğal Afetler',
-];
-const COGRAFYA_2 = [
-  'Ekosistem ve Madde Döngüleri', 'Doğadaki Ekstrem Olaylar', 'Nüfus Politikaları', 'Göç ve Şehirleşme',
-  'Küresel Ticaret', "Türkiye'de Tarım ve Hayvancılık", "Türkiye'de Sanayi", "Türkiye'de Ulaşım",
-  'Enerji Kaynakları ve Taşımacılığı', 'Ülkeler Arası Etkileşim ve Örgütler', 'Bölgesel Kalkınma Projeleri',
-  "Türkiye'nin Jeopolitik Konumu", 'Çevre Sorunları ve Doğal Kaynaklar',
-];
+// Coğrafya-1 ile Coğrafya-2 de aynı konulardan sorar (Coğrafya-1'de ekosistem, turizm, örgütler de çıktı); ikisi tek listedir.
+const AYT_COGRAFYA = {
+  ad: 'Coğrafya', bolum: 'Coğrafya-1',
+  konular: [
+    'Coğrafi Konum', 'Harita Bilgisi', 'İklim Bilgisi', "Türkiye'nin İklimi ve Bitki Örtüsü", 'Yer Şekilleri',
+    'Nüfus ve Yerleşme', "Türkiye'de Nüfus ve Yerleşme", 'Ekonomik Faaliyetler', 'Türkiye Ekonomisi',
+    'Çevre ve Toplum', 'Doğal Afetler',
+    'Ekosistem ve Madde Döngüleri', 'Doğadaki Ekstrem Olaylar', 'Nüfus Politikaları', 'Göç ve Şehirleşme',
+    'Küresel Ticaret', "Türkiye'de Tarım ve Hayvancılık", "Türkiye'de Sanayi", "Türkiye'de Ulaşım",
+    'Enerji Kaynakları ve Taşımacılığı', 'Ülkeler Arası Etkileşim ve Örgütler', 'Bölgesel Kalkınma Projeleri',
+    "Türkiye'nin Jeopolitik Konumu", 'Çevre Sorunları ve Doğal Kaynaklar', 'Turizm', 'Kültür Bölgeleri',
+  ],
+};
 
 DERSLER['AYT-EA'] = [
   EDEBIYAT,
   AYT_TARIH,
-  { ad: 'Coğrafya', bolum: 'Coğrafya-1', konular: COGRAFYA_1 },
+  AYT_COGRAFYA,
   ...DERSLER.AYT.filter((d) => d.bolum === 'Matematik'), // aynı matematik testi
 ];
 
 DERSLER['AYT-SOZ'] = [
   EDEBIYAT,
   AYT_TARIH,
-  { ad: 'Coğrafya', bolum: 'Coğrafya-1', konular: [...COGRAFYA_1, ...COGRAFYA_2] },
+  AYT_COGRAFYA,
   {
     ad: 'Felsefe', bolum: 'Felsefe Grubu',
     konular: [

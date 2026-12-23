@@ -12,7 +12,7 @@ import { mesajGonder, say } from './sayac.js';
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.87';
+const SURUM = '1.88';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -1977,7 +1977,7 @@ const fotoAlani = () => `
         <label class="buton birincil">Sayfa çek
           <input type="file" id="kamera" accept="image/*" capture="environment" class="gizli-dosya">
         </label>
-        <label class="buton">Galeriden seç
+        <label class="buton">Fotoğraf seç
           <input type="file" id="galeri" accept="image/*" multiple class="gizli-dosya">
         </label>
       </div>
