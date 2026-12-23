@@ -56,16 +56,21 @@ export const SINAVLAR = {
 export const SOSYAL = { ad: 'Sosyal Bilimler', kisa: 'Sos', soru: 20 };
 const SOSYAL_DERSLER = ['Tarih', 'Coğrafya', 'Felsefe', 'Din Kültürü'];
 
-// Sosyal derslerini tek bölümde toplar (ana sayfadaki kısa özet için); eski denemeler olduğu gibi kalır
-export function sosyaliTopla(bolumler) {
-  const ilk = bolumler.findIndex((b) => SOSYAL_DERSLER.includes(b.ad));
+// Verilen dersleri tek bölümde toplar, ilkinin yerine koyar
+function topla(bolumler, dersler, bolum) {
+  const ilk = bolumler.findIndex((b) => dersler.includes(b.ad));
   if (ilk < 0) return bolumler;
-  const t = { ...SOSYAL, d: 0, y: 0, b: 0 };
-  for (const b of bolumler) if (SOSYAL_DERSLER.includes(b.ad)) { t.d += b.d; t.y += b.y; t.b += b.b; }
-  const kalan = bolumler.filter((b) => !SOSYAL_DERSLER.includes(b.ad));
+  const t = { ...bolum, d: 0, y: 0, b: 0 };
+  for (const b of bolumler) if (dersler.includes(b.ad)) { t.d += b.d; t.y += b.y; t.b += b.b; }
+  const kalan = bolumler.filter((b) => !dersler.includes(b.ad));
   kalan.splice(ilk, 0, t);
   return kalan;
 }
+
+// Kısa özetler için; eski denemeler olduğu gibi kalır
+export const sosyaliTopla = (bolumler) => topla(bolumler, SOSYAL_DERSLER, SOSYAL);
+// Denemeler listesinde fizik, kimya ve biyoloji de tek satırdır (kullanıcı isteği)
+export const listeOzeti = (bolumler) => topla(sosyaliTopla(bolumler), ['Fizik', 'Kimya', 'Biyoloji'], { ad: 'Fen Bilimleri', kisa: 'Fen' });
 
 // Grafikte seçilebilen bölümler: sosyalin toplamı, ardından dersleri
 export function grafikBolumleri(tur) {
