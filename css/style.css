@@ -479,6 +479,7 @@ select:disabled { color: var(--soluk); opacity: 1; }
 .hata-etiket { display: block; margin-top: 2px; font-size: 14px; font-weight: 400; color: var(--soluk); }
 .hata-etiket b { color: var(--ana-renk); }
 .ilgili-sayi { padding: 0 6px; border-radius: 99px; font-size: 12px; background: var(--yuzey); color: var(--soluk); vertical-align: 1px; }
+#elleAc { margin-top: 10px; }
 .elle-form { margin-top: 4px; }
 .elle-form .cipler { margin: 0 0 20px; }
 .neden-ac, .ai-dugme { margin-top: 14px; }

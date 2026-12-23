@@ -14,7 +14,7 @@ import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gunEkle, h
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.97';
+const SURUM = '1.98';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -2512,7 +2512,7 @@ const fotoAlani = () => `
         </label>
       </div>
       <div class="oneri" id="yarimFoto" hidden></div>
-      <button type="button" class="baglanti-dugme elle-ac" id="elleAc" aria-expanded="false" aria-controls="elleForm" hidden>Fotoğrafsız ekle</button>
+      <button type="button" class="buton genis" id="elleAc" aria-expanded="false" aria-controls="elleForm" hidden>Fotoğrafsız ekle</button>
       <form class="elle-form" id="elleForm" hidden></form>
       <p class="kucuk" id="fotoDurum" role="status" hidden></p>
       <button type="button" class="buton genis ai-dugme" id="analizEt" hidden></button>
