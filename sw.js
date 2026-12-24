@@ -2,7 +2,7 @@
 // Dosyalar hep yüklü sürümün kayıtlı kopyasından verilir; yeni sürüm arkada bütün olarak iner, sonra hepsi birden değişir.
 // (v1.99'dan önce tek tek internetten geliyordu: zayıf internette eski ve yeni dosyalar karışıp uygulama açılmıyordu.)
 // Sürüm: js/app.js'teki SURUM ile birlikte artırılır (1.19 → v19)
-const ONBELLEK = 'yks-analiz-v101';
+const ONBELLEK = 'yks-analiz-v102';
 const DOSYALAR = [
   './',
   'index.html',
@@ -22,6 +22,7 @@ const DOSYALAR = [
   'js/rapor.js',
   'js/tekrar.js',
   'js/sayac.js',
+  'js/hatirlatma.js',
   'manifest.webmanifest',
   'icons/logo-192.png',
   'icons/logo-512.png',
@@ -47,9 +48,36 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((adlar) => Promise.all(adlar.filter((a) => a !== ONBELLEK).map((a) => caches.delete(a))))
+      .then((adlar) => Promise.all(adlar.filter((a) => a !== ONBELLEK && a !== 'hatirlatma').map((a) => caches.delete(a))))
       .then(() => self.clients.claim())
   );
+});
+
+// Hatırlatma (js/hatirlatma.js): bildirimin içi boş gelir, kaç soru olduğu bu cihazdaki listeden sayılır
+self.addEventListener('push', (e) => {
+  e.waitUntil((async () => {
+    let n = 0;
+    try {
+      const gunler = await (await (await caches.open('hatirlatma')).match('gunler')).json();
+      const d = new Date();
+      d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+      n = gunler.filter((g) => g <= d.toISOString().slice(0, 10)).length;
+    } catch { /* liste yoksa sayı yazılmaz */ }
+    await self.registration.showNotification('Optik Kaydı', {
+      body: n ? `Bugün yeniden çözeceğin ${n} soru var.` : 'Bugün tekrar günün.', icon: 'icons/logo-192.png', tag: 'tekrar', renotify: true, lang: 'tr',
+    });
+  })());
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    // Aynı adreste başka uygulamalar da var, yalnızca bizim sayfa
+    const acik = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).find((p) => p.url.startsWith(self.registration.scope));
+    if (!acik) return self.clients.openWindow('./#/tekrar');
+    acik.postMessage('tekrar');
+    return acik.focus();
+  })());
 });
 
 self.addEventListener('fetch', (e) => {

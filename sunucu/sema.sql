@@ -10,3 +10,6 @@ CREATE INDEX IF NOT EXISTS oturum_hesap ON oturum (hesap);
 CREATE TABLE IF NOT EXISTS kota (hesap INTEGER PRIMARY KEY, foto INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS kayit (hesap INTEGER PRIMARY KEY, surum INTEGER NOT NULL, veri TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS foto (hesap INTEGER NOT NULL, id TEXT NOT NULL, veri TEXT NOT NULL, PRIMARY KEY (hesap, id));
+-- Hatırlatma açanlar. adres: telefonun bildirim adresi; kimin olduğu, kaç sorusu olduğu yazılmaz. kac: uygulama açılmadan üst üste giden bildirim
+CREATE TABLE IF NOT EXISTS hatirlat (adres TEXT PRIMARY KEY, gun TEXT NOT NULL, saat INTEGER NOT NULL, kac INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS hatirlat_gun ON hatirlat (gun, saat);

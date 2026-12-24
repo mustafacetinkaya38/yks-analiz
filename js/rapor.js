@@ -58,6 +58,22 @@ export function eklemeDurumu(deneme, sorular) {
   return { eklenen: sayilanSorular(sorular, g).length, beklenen: g.yapamadi };
 }
 
+// Yanlışından ya da boşundan çok soru eklenmiş bölümler: [{ ad, y, b, yanlis, bos }] (y, b: denemede yazılan; yanlis, bos: eklenen).
+// Hiçbir bölüm aşılmamış ama toplam aşılmışsa (dersi seçilmemiş sorular) tek satır, ad boş.
+export function fazlaSorular(deneme, sorular) {
+  const say = (l) => ({ yanlis: l.filter((s) => s.durum !== 'bos').length, bos: l.filter((s) => s.durum === 'bos').length });
+  const asan = (x) => x.yanlis > x.y || x.bos > x.b;
+  // Geometri, Temel Matematik'in içindedir; eski denemelerde sosyal dersler tek bölümde durur
+  const bolumu = (s) => {
+    const ad = dersBul(deneme.tur, s.ders)?.bolum;
+    return ad && (deneme.bolumler.find((b) => b.ad === ad) ?? deneme.bolumler.find((b) => ALT_DERSLER[b.ad]?.includes(ad)));
+  };
+  const fazla = deneme.bolumler.map((b) => ({ ad: b.ad, y: b.y, b: b.b, ...say(sorular.filter((s) => bolumu(s) === b)) })).filter(asan);
+  if (fazla.length) return fazla;
+  const { y, b } = toplamlar(deneme);
+  return [{ ad: '', y, b, ...say(sorular) }].filter(asan);
+}
+
 const enYeniOnce = (a, b) => b.deneme.tarih.localeCompare(a.deneme.tarih) || b.deneme.olusturma - a.deneme.olusturma;
 
 // Yapılamayan sorularının hepsi eklenmemiş denemeler, en yeni önce: [{ deneme, eklenen, beklenen }]

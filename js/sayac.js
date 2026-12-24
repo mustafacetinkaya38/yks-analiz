@@ -1,9 +1,9 @@
-// Kendi küçük sunucumuza (kodu sunucu/ klasöründe) giden kullanan sayacı ve geri bildirim. Hesap ayrı: hesap.js.
+// Kendi küçük sunucumuza (kodu sunucu/ klasöründe) giden kullanan sayacı ve geri bildirim. Hesap ayrı: hesap.js, hatırlatma: hatirlatma.js.
 // Kimlik, net ya da konu gitmez. Gönderilenler değişirse app.js gizlilikSayfasi de değişmeli.
 export const SUNUCU = 'https://optik-kaydi.pages.dev';
 const SAYAC = 'sayac'; // localStorage: { ay, olaylar } bu cihazdan daha önce sayılanlar
 
-async function yolla(yol, veri) {
+export async function yolla(yol, veri) {
   // timeout eski iPhone'larda (iOS 15) yok, orada süre sınırı olmadan gider.
   // Gövde düz metin gider; JSON başlığı eklenirse tarayıcı her istekten önce bir de izin isteği atar
   const yanit = await fetch(SUNUCU + yol, { method: 'POST', body: JSON.stringify(veri), credentials: 'omit', signal: AbortSignal.timeout?.(15000) });

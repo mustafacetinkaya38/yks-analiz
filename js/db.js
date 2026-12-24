@@ -6,6 +6,7 @@
 //  ayarlar:   anahtar → değer (Gemini anahtarı, model, bulut ve hesap bağlantısı; gorevler: biten işler,
 //             konuTekrarlari: kullanıcının yazdığı konu tekrarı işleri, denemeTakvimi: gelecek denemeler, program: haftalık program (program.js);
 //             hedefNetler: sınav türü başına hedef net; gunlukSoru: her gün paragraf ve problem (gunluk.js);
+//             hatirlatma: bildirim saati (hatirlatma.js), yalnızca bu cihazda, yedeğe girmez;
 //             yarim-<id> ve yarimkesim-<id>: eklenmesi bitmemiş fotoğraflar, yalnızca bu cihazda, yedeğe girmez)
 
 import { gunlukGecerliMi } from './gunluk.js';
@@ -157,6 +158,12 @@ export async function ayarGetir(anahtar) {
 export async function ayarKaydet(anahtar, deger) {
   const tx = await islem('ayarlar', 'readwrite');
   tx.objectStore('ayarlar').put(deger, anahtar);
+  await bitince(tx);
+}
+
+export async function ayarSil(anahtar) {
+  const tx = await islem('ayarlar', 'readwrite');
+  tx.objectStore('ayarlar').delete(anahtar);
   await bitince(tx);
 }
 
