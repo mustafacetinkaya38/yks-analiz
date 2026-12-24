@@ -1,6 +1,6 @@
 // Deneme raporu: konu başına net kaybı ve tekrar önerisi.
 // Yanlış 1,25 net götürür (1 doğru + 1/4 ceza), boş 1 net.
-import { HATA_TURLERI, SINAVLAR, hataTuruAdi, toplamlar } from './sinavlar.js';
+import { ALT_DERSLER, HATA_TURLERI, SINAVLAR, bolumBul, hataTuruAdi, listeOzeti, netHesapla, toplamlar } from './sinavlar.js';
 import { dersBul } from './konular.js';
 
 export const KAYIP = { yanlis: 1.25, bos: 1 };
@@ -211,8 +211,11 @@ export function gecmisRaporu(denemeler, sorular, tur, sonN = null) {
     .filter((g) => g.denemeSayisi >= TEKRAR_ESIGI)
     .sort((a, b) => b.denemeSayisi - a.denemeSayisi || b.kayip - a.kayip || a.konu.localeCompare(b.konu, 'tr'));
 
-  // En az bir sorusu olan deneme sayısı (analizin kapsamı)
-  const sorusuOlan = new Set(ilgili.map((s) => s.denemeId)).size;
+  // Sorusu olan denemeler (analizin kapsamı), eskiden yeniye. g.cikti: konu bunların hangilerinde çıktı
+  const sorulular = new Set(ilgili.map((s) => s.denemeId));
+  const sirali = secili.filter((d) => sorulular.has(d.id)).sort((a, b) => a.tarih.localeCompare(b.tarih) || a.olusturma - b.olusturma);
+  for (const g of r.konular) g.cikti = sirali.map((d) => g.sorular.some((s) => s.denemeId === d.id));
+  const sorusuOlan = sorulular.size;
 
   return { ...r, nedenler: nedenDokumu(secili, ilgili), denemeSayisi: secili.length, toplamDeneme, sorusuOlan, tekrarEdenler, ortakEksikler: ortakEksikler(ilgili) };
 }
@@ -274,6 +277,31 @@ export function gidisat(denemeler, tur) {
     disarida: sirali.length - siraliListe.length,
     enIyiSiralama: siraliListe.length ? siraliListe.reduce((a, b) => (deger(b) < deger(a) ? b : a)) : null,
   };
+}
+
+// Son denemelerin ortalaması ve ondan önceki aynı sayıda denemeninki: tek deneme şansa bağlıdır, ortalama gidişi gösterir.
+// k: kaç deneme (dört denemeden azsa 1, yani son deneme ile bir önceki). onceki: karşılaştıracak deneme yoksa null
+export const kacDeneme = (n) => (n < 4 ? 1 : Math.min(5, Math.floor(n / 2)));
+const ort = (l) => (l.length ? l.reduce((t, x) => t + x, 0) / l.length : null);
+export function sonOrtalama(degerler, k = kacDeneme(degerler.length)) {
+  return { k, son: ort(degerler.slice(-k)), onceki: ort(degerler.slice(-2 * k, -k)) };
+}
+
+// Derslerin son durumu, sınavdaki sırayla: [{ ad, soru, son, onceki, alt: [{ ad, soru, son }] }]. liste: gidisat().liste
+// Çözülmemiş bölüm ortalamaya girmez. Son k denemede hiç çözülmemiş ders listede olmaz; önceki k denemenin birinde bile çözülmemişse fark yazılmaz (null).
+export function dersGidisati(liste, tur) {
+  const k = kacDeneme(liste.length);
+  const ders = (ad) => {
+    const cozulen = (l) => l.map((x) => bolumBul(x.bolumler, ad)).filter((b) => b && !cozulmemis(b));
+    const son = cozulen(liste.slice(-k));
+    const onceki = cozulen(liste.slice(-2 * k, -k));
+    if (!son.length) return null;
+    const net = (l) => ort(l.map((x) => netHesapla(x.d, x.y)));
+    const b = son.at(-1);
+    return { ad, soru: b.d + b.y + b.b, son: net(son), onceki: onceki.length === k ? net(onceki) : null };
+  };
+  return listeOzeti({ tur, bolumler: SINAVLAR[tur].bolumler.map((b) => ({ ...b, d: 0, y: 0, b: 0 })) }).map((b) => ders(b.ad)).filter(Boolean)
+    .map((x) => ({ ...x, alt: tur === 'TYT' ? (ALT_DERSLER[x.ad] ?? []).map(ders).filter(Boolean) : [] }));
 }
 
 // Öğretmene gönderilen deneme özeti (kart.js ozetResmi çizer).

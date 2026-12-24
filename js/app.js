@@ -5,16 +5,16 @@ import * as hesap from './hesap.js';
 import { dondur, kirp, sayfaHazirla } from './foto.js';
 import { dersler, dersBul, konununDersi } from './konular.js';
 import { AiHatasi, VARSAYILAN_MODEL, ISARET_VARSAYILAN, ILGILI_SINIRI, ilgiliKonulariDuzelt, soruyuAnalizEt, sayfayiAyir, modelleriGetir } from './ai.js';
-import { cozulmemis, denemeOncesi, denemeOzeti, denemeRaporu, duzeltilenler, eklemeDurumu, eksikDenemeler, gecmisRaporu, gidisat, kacanDagilimi, nedenDokumu, optikKart, sureBekleyenler, takvimDurumu, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
+import { cozulmemis, denemeOncesi, denemeOzeti, denemeRaporu, dersGidisati, duzeltilenler, eklemeDurumu, eksikDenemeler, gecmisRaporu, gidisat, kacanDagilimi, kacDeneme, nedenDokumu, optikKart, sonOrtalama, sureBekleyenler, takvimDurumu, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
 import { ARALIK, KONU_ISLERI, onerilecekIs, sureMi, tekCozumYeterMi, konuAnahtari, konuTekrarlari, tekrarDurumu, tekrarListesi, cozdumSonucu, cozemedimSonucu } from './tekrar.js';
 import { mesajGonder, say } from './sayac.js';
 import { EN_COK as GUNLUK_EN_COK, GUNLUK, gunlukGidisat, gunlukIsler, gunlukSuresi } from './gunluk.js';
-import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gunEkle, haftaKur, haftayiToparla, konuDurumu, konuIsaretle, oneAl, oneAlinacaklar, programDersleri, programDurumu, programGunu, programTurleri, siradakiKonu, takvimiYansit, yerelGun, yukAyarla, zorDersler } from './program.js';
+import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gunEkle, haftaKur, haftayiToparla, konuDurumu, konuIsaretle, okulYili, oneAl, oneAlinacaklar, programDersleri, programDurumu, programGunu, programTurleri, sinifiGuncelle, siradakiKonu, takvimiYansit, yerelGun, yukAyarla, zorDersler } from './program.js';
 
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.99';
+const SURUM = '1.100';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -113,13 +113,15 @@ function ustCubuk(baslik, geri = null, sag = null) {
   if (geri) geriDugme.href = geri;
   const sagYer = document.getElementById('ustSag');
   sagYer.innerHTML = sag ? `<a href="${esc(sag.href)}">${esc(sag.yazi)}</a>` : '';
-  // Ana sekmelerde (geri düğmesi yokken) başlık sola yaslı
+  // Dört ana sekmede başlık büyük ve sola yaslı
   const buyuk = !geri && !sag;
   document.querySelector('.ust').classList.toggle('buyuk', buyuk);
+  document.querySelector('.ust').classList.toggle('marka', baslik === 'Optik Kaydı'); // sekme değil: hoş geldin ve açılmakta olan sayfa
   durumCubugu();
   document.title = baslik === 'Optik Kaydı' ? baslik : `${baslik} · Optik Kaydı`;
 }
 
+const SEKME_ADLARI = { '': 'Denemeler', bugun: 'Bugün', gecmis: 'Geçmiş', ayarlar: 'Ayarlar' };
 const SEKMELER = { bugun: 'bugun', tekrar: 'bugun', sorular: 'bugun', takvim: 'bugun', program: 'bugun', gunluk: 'bugun', '': 'denemeler', yeni: 'denemeler', deneme: 'denemeler', duzenle: 'denemeler', kart: 'denemeler',
   soru: 'denemeler', nedenler: 'denemeler', rapor: 'denemeler', gecmis: 'gecmis', ayarlar: 'ayarlar', gizlilik: 'ayarlar' };
 
@@ -175,6 +177,13 @@ window.addEventListener('unhandledrejection', (e) => {
     && !document.activeElement?.matches('input, textarea')) yerindeCiz(sayfayiCiz);
 });
 
+// Bugün'deki "Devam et": yarım kalan fotoğrafların kesme ekranı doğrudan açılır. Fotoğraf kalmadıysa false
+function yarimaDevam() {
+  const dugme = document.querySelector('#yarimFoto [data-devam]');
+  dugme?.click();
+  return !!dugme;
+}
+
 async function sayfayiCiz() {
   const adres = location.hash;
   const [sayfa, id, ek] = adres.replace(/^#\/?/, '').split('/');
@@ -187,7 +196,7 @@ async function sayfayiCiz() {
   // Soru sayfasında altta Önceki/Sonraki çubuğu var; alt menü gizlenir
   document.body.classList.remove('kaydir-sayfasi');
   document.body.classList.toggle('soru-sayfasi', ['soru', 'nedenler', 'hosgeldin'].includes(sayfa));
-  ustCubuk('Optik Kaydı');
+  ustCubuk(SEKME_ADLARI[sayfa] ?? 'Optik Kaydı');
   try {
     aiVar = !!(await aiAnahtari());
     switch (sayfa) {
@@ -207,9 +216,9 @@ async function sayfayiCiz() {
         // Bugün'deki "Ekle": soru ekleme bölümüne iner; adres sonra sade haline döner
         // Son sorudaki "Bitti": konu tekrarı listesine iner
         // Çizilirken başka sayfaya dokunulduysa adres geri alınmaz
-        if ((ek === 'ekle' || ek === 'konular') && location.hash === adres) {
+        if (['ekle', 'devam', 'konular'].includes(ek) && location.hash === adres) {
           history.replaceState(null, '', `#/deneme/${id}`);
-          document.getElementById(ek === 'ekle' ? 'soruBolumu' : 'konuTekrar')?.scrollIntoView();
+          if (ek !== 'devam' || !yarimaDevam()) document.getElementById(ek === 'konular' ? 'konuTekrar' : 'soruBolumu')?.scrollIntoView();
         }
         return;
       case 'kart':
@@ -228,9 +237,9 @@ async function sayfayiCiz() {
         return await tekrarSayfasi(id);
       case 'sorular':
         await testSorulariSayfasi();
-        if (id === 'konular' && location.hash === adres) {
+        if ((id === 'konular' || id === 'devam') && location.hash === adres) {
           history.replaceState(null, '', '#/sorular');
-          document.getElementById('konuTekrar')?.scrollIntoView();
+          if (id === 'konular' || !yarimaDevam()) document.getElementById(id === 'konular' ? 'konuTekrar' : 'soruBolumu')?.scrollIntoView();
         }
         return;
       case 'takvim':
@@ -546,7 +555,7 @@ async function girisDugmesi() {
 // videolar sırayla izleniyor. Kullanıcının yazdıkları (kendi: true) plandakilerden sonra gelir.
 const kocPlani = async () => ((await db.ayarGetir('bulut')) && (await db.ayarGetir('plan'))) || null;
 // Koç planı olan cihazda haftalık program hiç yokmuş gibi davranır (kullanıcı kararı); kaydı silinmez, plan kalkınca geri gelir
-const programKayitlari = async () => ((await kocPlani()) ? [] : db.program());
+const programKayitlari = async () => ((await kocPlani()) ? [] : (await db.program()).map((k) => (k.id === CEVAP ? sinifiGuncelle(k, bugun()) : k)));
 
 async function planOku() {
   const plan = await kocPlani();
@@ -661,7 +670,7 @@ function yarimKalanlar({ fotolu, girilmeyen, eklenmemis, sureli, nedensiz, oneAl
   const satirlar = [
     ...fotolu.map(({ kaynak, sayi }) => {
       const ad = esc(denemeAdi(kaynak));
-      const yol = kaynak.test ? '#/sorular' : `#/deneme/${esc(kaynak.id)}/ekle`;
+      const yol = kaynak.test ? '#/sorular/devam' : `#/deneme/${esc(kaynak.id)}/devam`;
       return satir(ad, yol, `çektiğin ${sayi} fotoğrafın soruları eklenmedi`, git(yol, 'Devam et', ad));
     }),
     ...girilmeyen.map((x) => {
@@ -777,8 +786,7 @@ async function takvimSayfasi(sonTur = 'TYT', uyari = '') {
     ${takvim.length ? `<section class="kutu eksikler"><ul class="gorevler">${takvim.map((x) => `<li class="gorev">
       <div class="gorev-yazi"><span class="gorev-ad">${esc(denemeAdi(x))}</span>
         <span class="soluk kucuk">${new Date(x.tarih + 'T00:00:00').toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' })}${x.ad ? `, ${esc(sinavAdi(x.tur))}` : ''}</span></div>
-      <button class="buton" type="button" data-takvimden-sil="${esc(x.id)}" aria-label="Kaldır: ${esc(denemeAdi(x))}, ${tarihYaz(x.tarih)}">Kaldır</button></li>`).join('')}</ul></section>`
-      : '<p class="bos">Takvimin boş.</p>'}`;
+      <button class="buton" type="button" data-takvimden-sil="${esc(x.id)}" aria-label="Kaldır: ${esc(denemeAdi(x))}, ${tarihYaz(x.tarih)}">Kaldır</button></li>`).join('')}</ul></section>` : ''}`;
   const form = document.getElementById('takvimForm');
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -909,6 +917,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
   // Bugün tekrar çözüldü ve sırada soru kalmadıysa o da biten bir iş
   const tekrarBitti = !tekrar.bugun.length && sorular.some((x) => x.tekrar?.son && yerelGun(x.tekrar.son) === bugun());
   const acik = [...yer.querySelectorAll('details[open]')].map((d) => d.id);
+  const on11 = program.cevap?.sinif === '11'; // sınavı gelecek yıl, bu yılın YKS'sine gün saymaz
 
   const dun = yerelGun(new Date(bugun() + 'T12:00:00').getTime() - 86400000);
   const url = (g) => (/^https:\/\//.test(g.url ?? '') ? esc(g.url) : '');
@@ -942,7 +951,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
     <div class="ilerleme">
       <div class="ilerleme-cubuk" aria-hidden="true">${Array.from({ length: toplam }, (_, i) =>
         `<i class="${i < bitenSayi ? 'dolu' : ''}${yeniBiten && i === bitenSayi - 1 ? ' yeni' : ''}"></i>`).join('')}</div>
-      <p role="status" tabindex="-1" id="ilerlemeYazi">${bitenSayi < toplam ? `${toplam} işten ${bitenSayi} tanesi bitti` : 'Bugünün işleri bitti'}${
+      <p role="status" tabindex="-1" id="ilerlemeYazi">${!bitenSayi ? `Bugün ${toplam} iş var` : bitenSayi < toplam ? `${toplam} işten ${bitenSayi} tanesi bitti` : 'Bugünün işleri bitti'}${
         kalanDk ? `, ${sureYaz(kalanDk)} ${yapilacak.some((g) => g.program || g.gunluk) ? '' : 'video '}kaldı` : ''}</p>
     </div>` : '';
 
@@ -986,7 +995,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
   yer.innerHTML = `
     <section class="bugun-alan">
       <p class="bugun-tarih">${new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' })}
-        <span>${sinavaKalan(bugun())}</span></p>
+        ${on11 ? '' : `<span>${sinavaKalan(bugun())}</span>`}</p>
     </section>
     ${konuSor ? `<section class="kutu siradaki konu-sor" aria-labelledby="konuSorAd">
       <h2 id="konuSorAd" class="orta">${esc(konuSor.konu)} bitti mi?</h2>
@@ -1287,7 +1296,7 @@ async function gunlukSayfasi() {
     <p class="soluk">Günde kaç soru çözeceğini yaz, Bugün'deki işlerin arasında çıksın. İstemediğini boş bırak. Çözmediğin gün ertesi güne eklenmez.</p>
     <form class="kutu" id="gunlukForm">
       <div class="iki-alan">${Object.entries(GUNLUK).map(([tur, { ad }]) => `<label class="alan">Günde kaç ${ad.toLocaleLowerCase('tr')}?
-        <input type="number" name="${tur}" min="0" max="${GUNLUK_EN_COK}" inputmode="numeric" value="${ayar.find((x) => x.id === tur)?.adet ?? ''}"></label>`).join('')}</div>
+        <input type="number" name="${tur}" min="0" max="${GUNLUK_EN_COK}" inputmode="numeric" placeholder="Örn. 20" value="${ayar.find((x) => x.id === tur)?.adet ?? ''}"></label>`).join('')}</div>
       ${program.acik ? `<p class="soluk kucuk">Süresi programındaki çalışma saatinden düşülür, dinlenme günlerinde çıkmaz.${program.hafta || program.donuk
         ? ` Sayıyı değiştirirsen programın ${program.donuk ? 'döneceğin günden' : 'bugünden'} başlayan yeni yedi gün olarak kurulur: bitirdiklerin durur, önceki günlerden kalanlar silinir.` : ''}</p>
       <p class="uyari kucuk" id="gunlukUyari" role="status" hidden></p>` : ''}
@@ -1326,6 +1335,13 @@ const GUN_ADLARI = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cu
 const ZOR_SINIRI = 3;
 
 const PROGRAM_TASLAK = 'programTaslagi'; // localStorage: { temel: üstüne yazıldığı kayıt, c: kaydedilmemiş cevaplar }
+// Program okulun önüne geçmesin: hangi konuların yazılmayacağı (program.js OKUL_AYI)
+const sinifNotu = (sinif) => ({
+  11: 'Matematik, fen ve tarihte 12. sınıfın ve bu yıl daha işlenmemiş olan konular, sen öne almadıkça yazılmaz.',
+  12: 'Okulda daha işlenmemiş matematik ve fen konuları, sen öne almadıkça yazılmaz.',
+  mezun: 'Bütün konular sırayla yazılır.',
+}[sinif] ?? 'Okulda daha işlenmemiş konuları yazmamak için soruyoruz.');
+
 async function programSayfasi() {
   if (await kocPlani()) return location.replace('#/bugun');
   const eski = (await db.program()).find((k) => k.id === CEVAP);
@@ -1333,7 +1349,7 @@ async function programSayfasi() {
   if (!location.hash.startsWith('#/program')) return; // bu arada başka sayfaya geçildi
   const sonAlan = [...denemeler].sort((a, b) => b.tarih.localeCompare(a.tarih)).find((d) => d.tur !== 'TYT')?.tur;
   const temel = JSON.stringify(eski ?? null);
-  const c = structuredClone(eski) ?? { id: CEVAP, alan: ALANLAR[sonAlan] ? sonAlan : '', saat: [2, 2, 2, 2, 2, 4, 4], bitis: {}, zor: [], tarz: 'karisik', denemeGunleri: [], carpan: 1 };
+  const c = eski ? sinifiGuncelle(structuredClone(eski), bugun()) : { id: CEVAP, alan: ALANLAR[sonAlan] ? sonAlan : '', saat: [2, 2, 2, 2, 2, 4, 4], bitis: {}, zor: [], tarz: 'karisik', denemeGunleri: [], carpan: 1 };
   if (!c.sinif) for (const k in c.bitis) c.bitis[k] ||= 1; // v1.89'da 0 "Az" demekti
   c.durum ??= {};
   c.one ??= [];
@@ -1357,8 +1373,8 @@ async function programSayfasi() {
     <form id="programForm" novalidate>
       <section class="kutu"><h3>1. Alanın ne?</h3>
         <div class="cipler" id="alanlar">${Object.entries(ALANLAR).map(([k, ad]) => cip(ad, 'alan', k, k === c.alan)).join('')}</div>
-        <div class="cipler sinif">${cip('12. sınıfım', 'sinif', '12', c.sinif === '12')}${cip('Mezunum', 'sinif', 'mezun', c.sinif === 'mezun')}</div>
-        <p class="soluk kucuk">12. sınıfsan okulda daha işlenmemiş matematik ve fen konuları, sen öne almadıkça yazılmaz.</p></section>
+        <div class="cipler sinif">${[['11', '11. sınıfım'], ['12', '12. sınıfım'], ['mezun', 'Mezunum']].map(([k, ad]) => cip(ad, 'sinif', k, c.sinif === k)).join('')}</div>
+        <p class="soluk kucuk" id="sinifNot">${sinifNotu(c.sinif)}</p></section>
       <section class="kutu"><h3>2. Hangi gün kaç saat çalışabilirsin?</h3>
         <p class="soluk kucuk">Okul ve dershane dışında, kendi başına. 0 dinlenme günü demek.</p>
         <div class="gun-saatleri">${GUNLER.map((g, i) => `<label>${g}<select name="saat${i}" aria-label="${GUN_ADLARI[i]}, saat">${
@@ -1369,7 +1385,7 @@ async function programSayfasi() {
         <div class="cipler">${cip('Her gün karışık', 'tarz', 'karisik', c.tarz !== 'tek')}${cip('Dersleri tek tek bitirerek', 'tarz', 'tek', c.tarz === 'tek')}</div></section>
       <section class="kutu"><h3>6. Hangi günler deneme çözüyorsun?</h3>
         <p class="soluk kucuk">Kendi başına çözdüklerin; çözmüyorsan boş bırak. Dershanedekileri Bugün'deki Deneme takvimi'ne yaz, o günler kendiliğinden hafifler.</p>
-        <div class="cipler">${GUNLER.map((g, i) => cip(g, 'gun', i, c.denemeGunleri.includes(i), GUN_ADLARI[i])).join('')}</div></section>
+        <div class="cipler gun-cipleri">${GUNLER.map((g, i) => cip(g, 'gun', i, c.denemeGunleri.includes(i), GUN_ADLARI[i])).join('')}</div></section>
       <p class="hata" id="programHata" role="alert" hidden></p>
       <button class="buton birincil genis">${acik ? 'Kaydet ve yeniden kur' : 'Programımı kur'}</button>
       ${acik ? '<button class="buton genis program-kapat" type="button" data-program-kapat>Programı kapat</button>' : ''}
@@ -1455,7 +1471,9 @@ async function programSayfasi() {
       kap.querySelector('summary').focus();
     } else if (v.sinif) {
       c.sinif = v.sinif;
+      c.okulYili = okulYili(bugun());
       sec('[data-sinif]', (x) => x.sinif === c.sinif);
+      document.getElementById('sinifNot').textContent = sinifNotu(c.sinif);
       form.querySelectorAll('[data-one]').forEach((x) => { x.innerHTML = oneSecenekleri(x.dataset.one); });
     } else if (v.zor) {
       const yeni = degistir(c.zor, v.zor);
@@ -1499,7 +1517,7 @@ async function programSayfasi() {
   form.addEventListener('change', sakla);
   const eksikBul = () => {
     c.saat = GUNLER.map((_, i) => Number(form.elements[`saat${i}`].value));
-    return !c.alan ? 'Önce alanını seç.' : !c.sinif ? '12. sınıf mı mezun mu olduğunu seç.' : !c.saat.some(Boolean) && !c.denemeGunleri.length ? 'En az bir güne çalışma saati yaz.' : '';
+    return !c.alan ? 'Önce alanını seç.' : !c.sinif ? 'Kaçıncı sınıfta ya da mezun mu olduğunu seç.' : !c.saat.some(Boolean) && !c.denemeGunleri.length ? 'En az bir güne çalışma saati yaz.' : '';
   };
   // Aşağıda değiştirilip kaydedilmemiş cevaplar da birlikte yazılır, kaybolmasın
   if (acik) dondurmaBagla(eksikBul, (don) => haftayiKur({ ...c, don }), () => programaDevam(c));
@@ -1590,8 +1608,8 @@ function vitrinCiz(denemeler) {
 function vitrin(denemeler) {
   const yeniDugme = `<a class="buton birincil genis" href="#/yeni">Yeni deneme</a>`;
   if (!denemeler.length) {
-    return `<section class="vitrin" id="vitrin">
-      <p>Bir deneme çözdükten sonra sonuçlarını gir, yapamadığın soruları ekle.
+    return `<section class="kutu bos-durum" id="vitrin"><h2>Henüz deneme yok</h2>
+      <p class="soluk">Bir deneme çözdükten sonra sonuçlarını gir, yapamadığın soruları ekle.
       Hangi konuların sana en çok net kaybettirdiğini burada göreceksin.</p>
       ${yeniDugme}
     </section>`;
@@ -1601,9 +1619,6 @@ function vitrin(denemeler) {
     const g = gidisat(denemeler, tur);
     const son = g.son;
     const fark = g.onceki ? son.net - g.onceki.net : undefined;
-    let rekor = '';
-    if (g.yeniRekor) rekor = 'Yeni rekor';
-    else if (g.liste.length > 1) rekor = `Rekor ${sayiYaz(g.rekor.net)}`;
     const siralama = son.siralama
       ? `Sıralama <b class="tek-satir">${siralamaYaz(son)}</b>`
       : `<button type="button" class="siralama-gir" data-siralama-gir="${esc(son.id)}">Sıralama gir</button>`;
@@ -1613,7 +1628,7 @@ function vitrin(denemeler) {
         <strong class="tur-kutu-net${sayiYaz(son.net).length > 5 ? ' uzun' : ''}">${sayiYaz(son.net)}</strong> <span class="gizli-yazi">net</span>
         ${degisimYaz(fark)}
       </a>
-      ${rekor ? `<p class="tur-kutu-satir">${rekor}</p>` : ''}
+      ${g.yeniRekor ? '<p class="tur-kutu-satir">Yeni rekor</p>' : ''}
       <div class="tur-kutu-satir" data-siralama-yeri>${siralama}</div>
     </div>`;
   }).join('');
@@ -1675,44 +1690,68 @@ function siralamaFormuAc(yer, deneme, sonra) {
   });
 }
 
-// Çizgi grafik: SVG çizgi + üstüne dokunulabilir HTML noktalar (her nokta bir denemeyi açar).
-// noktalar: [{deger, id, baslik, rekor}] (eskiden yeniye). tersine: küçük değer yukarıda (sıralama).
-// Değer etiketi ve görünen nokta yalnızca son denemede ve rekorda; ötekiler de dokununca açılır.
-// hedef: verilirse o değere kesik çizgi çekilir, ölçek ona göre açılır.
-// altYazi: grafiğin altına konacak HTML.
-function cizgiGrafik(noktalar, { sinif = '', etiket = '', tersine = false, yaz = sayiYaz, altYazi = '', hedef = null } = {}) {
-  const degerler = [...noktalar.map((n) => n.deger), ...(hedef === null ? [] : [hedef])];
-  const enAz = Math.min(...degerler);
-  const enCok = Math.max(...degerler);
-  const aralik = enCok - enAz;
-  const n = noktalar.length;
-  const yukseklik = (deger) => {
-    let oran = aralik ? (deger - enAz) / aralik : 0.5; // 0 = en düşük, 1 = en yüksek
-    if (tersine) oran = 1 - oran;
-    return 88 - oran * 64; // üstte etikete, altta boşluğa yer kalsın
-  };
-  const konum = noktalar.map((p, i) => ({ x: n === 1 ? 50 : (i / (n - 1)) * 100, y: yukseklik(p.deger) }));
-  const cizgi = konum.map((k) => `${k.x.toFixed(2)},${k.y.toFixed(2)}`).join(' ');
-  const noktaHtml = noktalar.map((p, i) => {
-    const { x, y } = konum[i];
-    const sonMu = i === n - 1;
-    // Rekor son noktaya çok yakınsa yalnızca halkayla işaretlenir; etiketler üst üste binmesin
-    const etiketli = sonMu || (p.rekor && 100 - x >= 28);
-    const hiza = x > 85 ? 'sag' : x < 15 ? 'sol' : '';
-    return `<a class="nokta${p.rekor ? ' rekor' : ''}${sonMu ? ' son' : ''}" href="#/deneme/${esc(p.id)}"
-        style="left:${x.toFixed(2)}%;top:${y.toFixed(2)}%" title="${esc(p.baslik)}" aria-label="${esc(p.baslik)}">${
-        etiketli ? `<span class="nokta-deger ${hiza}">${yaz(p.deger)}</span>` : ''}</a>`;
-  }).join('');
-  return `<div class="grafik ${sinif}" role="group" aria-label="${esc(etiket)}">
-      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-        ${hedef === null ? '' : `<line class="hedef" x1="-3" x2="103" y1="${yukseklik(hedef)}" y2="${yukseklik(hedef)}"/>`}
-        <polyline points="${cizgi}"/>
-      </svg>
-      ${hedef === null ? '' : `<span class="hedef-etiket" style="top:${yukseklik(hedef)}%">Hedef ${yaz(hedef)}</span>`}
-      ${noktaHtml}
-    </div>
-    ${altYazi}`;
+// Eksenin yuvarlak değerleri, üç ile beş tane: [60, 70, 80, 90]. enKucuk: iki çizgi arası bundan az olmaz
+function eksenDegerleri(enAz, enCok, enKucuk) {
+  const ham = Math.max((enCok - enAz) / 3, enKucuk);
+  const us = 10 ** Math.floor(Math.log10(ham) + 1e-9);
+  const adim = [1, 2, 5, 10].map((x) => x * us).find((x) => x >= ham - 1e-9);
+  const ilk = Math.floor(enAz / adim + 1e-9);
+  const son = Math.max(ilk + 2, Math.ceil(enCok / adim - 1e-9));
+  return Array.from({ length: son - ilk + 1 }, (_, i) => (ilk + i) * adim);
 }
+
+// Çizgi grafik: solda ölçek, her denemenin sütunu dokunulabilir. Seçilen denemenin değeri üstünde, bilgisi grafiğin altında yazar
+// (açılışta son deneme). noktalar: [{ deger, id, baslik, ust, alt, rekor }] eskiden yeniye; ust ve alt: seçilince yazan iki satır.
+// tersine: küçük değer yukarıda (sıralama). hedef: verilirse o değere kesik çizgi, ölçek ona göre açılır. enKucuk: ölçeğin en küçük aralığı.
+function cizgiGrafik(noktalar, { etiket = '', tersine = false, yaz = sayiYaz, hedef = null, enKucuk = 1 } = {}) {
+  const degerler = [...noktalar.map((x) => x.deger), ...(hedef === null ? [] : [hedef])];
+  const eksen = eksenDegerleri(Math.min(...degerler), Math.max(...degerler), enKucuk);
+  const n = noktalar.length;
+  const y = (deger) => {
+    const oran = (deger - eksen[0]) / (eksen.at(-1) - eksen[0]);
+    return (100 * (tersine ? oran : 1 - oran)).toFixed(2);
+  };
+  const x = (i) => ((i + 0.5) / n) * 100;
+  // Sıralamada ve dilimde 0 diye bir değer yok
+  const yazilar = eksen.map((v) => (tersine && v <= 0 ? '' : yaz(v)));
+  const sutunlar = noktalar.map((p, i) => {
+    const hiza = x(i) > 88 ? ' sag' : x(i) < 12 ? ' sol' : '';
+    // Çizgi değerin üstünden geçmesin: komşusu yukarıdaysa altına yazılır
+    const altta = [noktalar[i - 1], noktalar[i + 1]].some((k) => k && Number(y(k.deger)) < Number(y(p.deger)) - 4) && Number(y(p.deger)) < 92;
+    return `<button type="button" class="nokta${p.rekor ? ' rekor' : ''}" data-nokta="${i}" aria-pressed="${i === n - 1}" style="left:${((i / n) * 100).toFixed(2)}%;width:${(100 / n).toFixed(2)}%;--y:${y(p.deger)}%" title="${esc(p.baslik)}" aria-label="${esc(p.baslik)}"><span class="nokta-deger${hiza}${altta ? ' altta' : ''}">${yaz(p.deger)}</span></button>`;
+  }).join('');
+  return `<div class="grafik-kap" role="group" aria-label="${esc(etiket)}">
+      <div class="grafik" style="--eksen:${Math.max(...yazilar.map((v) => v.length))}ch">
+        ${eksen.map((v, i) => `<span class="eksen" style="top:${y(v)}%"><i>${yazilar[i]}</i></span>`).join('')}
+        <div class="grafik-alan">
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+            ${hedef === null ? '' : `<line class="hedef" x1="0" x2="100" y1="${y(hedef)}" y2="${y(hedef)}"/>`}
+            <polyline points="${noktalar.map((p, i) => `${x(i).toFixed(2)},${y(p.deger)}`).join(' ')}"/>
+          </svg>
+          ${hedef === null ? '' : `<span class="hedef-etiket" style="top:${y(hedef)}%">Hedef ${yaz(hedef)}</span>`}
+          ${sutunlar}
+        </div>
+      </div>
+      <div class="grafik-tarihler" style="--eksen:${Math.max(...yazilar.map((v) => v.length))}ch"><span>${kisaTarih(noktalar[0].tarih)}</span><span>${kisaTarih(noktalar[n - 1].tarih)}</span></div>
+      <div class="secilen" aria-live="polite">${noktalar.map((p, i) => `
+        <a href="#/deneme/${esc(p.id)}"${i === n - 1 ? '' : ' hidden'}><span><b>${esc(p.ust)}</b><span class="soluk">${p.alt}</span></span>${simge('sag')}</a>`).join('')}</div>
+    </div>`;
+}
+function noktaSec(nokta) {
+  const kap = nokta.closest('.grafik-kap');
+  kap.querySelectorAll('.nokta').forEach((b) => b.setAttribute('aria-pressed', String(b === nokta)));
+  [...kap.querySelector('.secilen').children].forEach((a, i) => { a.hidden = i !== Number(nokta.dataset.nokta); });
+}
+document.addEventListener('click', (e) => {
+  const nokta = e.target.closest('.nokta');
+  if (nokta) noktaSec(nokta);
+});
+// Çok denemede sütunlar parmaktan dar: grafikte parmağı yana kaydırınca altındaki deneme seçilir
+document.addEventListener('pointermove', (e) => {
+  if (!e.buttons || !e.target.closest?.('.grafik-alan')) return;
+  const nokta = document.elementFromPoint(e.clientX, e.clientY)?.closest('.nokta');
+  if (nokta && nokta.getAttribute('aria-pressed') !== 'true' && nokta.parentElement === e.target.closest('.grafik-alan')) noktaSec(nokta);
+});
 
 // Yüzdelik dilim: 0,8 → "0,8"; 12,34 → "12,3"
 function yuzdeYaz(y) {
@@ -1727,11 +1766,11 @@ function siralamaYaz(d) {
 }
 
 // "2,5 arttı" / "1 azaldı"; sözle söylenir, yalnızca renge dayanmaz
-function degisimYaz(fark) {
+function degisimYaz(fark, neye = 'Aynı türdeki önceki denemeye göre') {
   if (fark === undefined) return '';
-  if (Math.abs(fark) < 0.001) return `<span class="degisim ayni" title="Önceki denemeyle aynı">değişmedi</span>`;
+  if (Math.abs(fark) < 0.001) return `<span class="degisim ayni" title="${neye}">değişmedi</span>`;
   const artis = fark > 0;
-  return `<span class="degisim ${artis ? 'artis' : 'dusus'}" title="Aynı türdeki önceki denemeye göre">${sayiYaz(Math.abs(fark))} ${artis ? 'arttı' : 'azaldı'}</span>`;
+  return `<span class="degisim ${artis ? 'artis' : 'dusus'}" title="${neye}">${sayiYaz(Math.abs(fark))} ${artis ? 'arttı' : 'azaldı'}</span>`;
 }
 
 // ---- Deneme formu (yeni ve düzenleme) ----
@@ -2220,7 +2259,7 @@ function optikKartHtml(k, yeni = false) {
       </div>
       <p class="optik-kart-sayi"><strong>${k.sayi}</strong> deneme</p>
       ${satir ? `<p class="optik-kart-satir">${esc(satir)}</p>` : ''}
-      <div class="balonlar${k.balon > 40 ? ' sik' : ''}" role="img" aria-label="${k.balon} balonun ${k.sayi} tanesi dolu">${
+      <div class="balonlar${k.balon > (yeni ? 40 : 20) ? ' sik' : ''}" role="img" aria-label="${k.balon} balonun ${k.sayi} tanesi dolu">${
         Array.from({ length: k.balon }, (_, i) => balon(i + 1, i < k.sayi, yeni && i === k.sayi - 1)).join('')}</div>
       <p class="optik-kart-alt">${k.sonraki}.&nbsp;denemene <b>${k.sonraki - k.sayi} deneme</b> kaldı</p>
     </section>`;
@@ -2438,7 +2477,7 @@ async function testSorulariSayfasi() {
           `<button type="button" role="radio" data-tur="${k}" aria-label="${esc(s.ad)}" aria-checked="${k === kaynak.tur}">${esc(s.kisa)}</button>`).join('')}
       </div>
       <p class="soluk kucuk">Bilmediğin ya da çözümünü zor anladığın soruları ekle; dikkat hatalarını ekleme.
-        Günde 3-5 soru yeter. Nedenini seçtiğin soru sonra Tekrar'da karşına çıkar.</p>
+        Günde birkaç soru yeter. Nedenini seçtiğin soru sonra Tekrar'da karşına çıkar.</p>
       ${fotoAlani()}
     </section>
     ${konuTekrarAlani}`;
@@ -3237,6 +3276,7 @@ async function soruBolumu(deneme, t) {
       return false;
     }
     durumGoster('');
+    if (devam && (!ekranda() || location.hash !== kaynakYolu(deneme))) return false; // "Devam et"ten sonra başka sayfaya geçildi: üstüne açılmaz, kutular durur
     let metin = '';
     if (kalan && kalan.sira.some((x) => acilamayan.includes(x))) {
       durumGoster('Fotoğrafların bir kısmı şu an açılamadı. İşaretlediklerin duruyor; sayfayı yenileyip yeniden dene.', 'hata');
@@ -4219,8 +4259,8 @@ function konuKarti(g, i, { altSatir, ekSatir = '', soruAdi = () => 'Soru' }) {
   return `
     <details class="rapor-kart"${i ? '' : ' open'}>
       <summary>
-        <span class="ilk-uc-ad"><strong>${esc(g.konu)}</strong><span class="soluk">${altSatir}</span>${ekSatir}</span>
-        <span class="kayip">${kayipYaz(g.kayip)}</span>${simge('asagi')}
+        <span class="ilk-uc-ad"><strong>${esc(g.konu)}</strong><span class="soluk">${altSatir}</span></span>
+        <span class="kayip">${kayipYaz(g.kayip)}</span>${simge('asagi')}${ekSatir}
       </summary>
       ${g.altKonular.length ? `<p class="kucuk"><b>Alt konular:</b> ${g.altKonular.map(esc).join(', ')}</p>` : ''}
       ${Object.keys(g.ilgililer).length ? `<p class="kucuk"><b>İlgili konular:</b> ${Object.entries(g.ilgililer)
@@ -4295,10 +4335,10 @@ async function raporSayfasi(id) {
 }
 
 // Nedenlere göre net kaybı (deneme raporu ve Geçmiş). satirlar: nedenDokumu() sonucu
-function nedenBolumu(satirlar, baslik = 'Neden kaçtı?') {
+function nedenBolumu(satirlar) {
   if (!satirlar.length) return '';
   return `
-    <h3 class="baslik">${baslik}</h3>
+    <h3 class="baslik">Neden kaçtı?</h3>
     <div class="kutu">${cubuklar(satirlar.map((h) => ({
       etiket: h.ad ? esc(h.ad) : '<span class="soluk">Nedeni seçilmemiş</span>',
       deger: h.kayip,
@@ -4318,9 +4358,9 @@ async function gecmisSayfasi(turParam, donemParam) {
   // Sorular eskiden yeniye: konu kartında "en yeni önce" sıralaması doğru çıksın
   const tumSorular = (await db.hepsi('sorular')).sort((a, b) => (a.olusturma ?? 0) - (b.olusturma ?? 0));
   if (!denemeler.length) {
-    ana.innerHTML = ust + `<div class="bos-durum"><p><b>Henüz deneme yok.</b></p>
-      <p class="soluk">Denemelerini girdikçe net grafiğin ve tekrar eden hataların burada çıkar.</p></div>
-      <a class="buton birincil genis" href="#/yeni">Yeni deneme</a>` + await gunlukBolumu() + testBolumu(tumSorular);
+    ana.innerHTML = ust + `<section class="kutu bos-durum"><h2>Henüz deneme yok</h2>
+      <p class="soluk">Denemelerini girdikçe net grafiğin, derslerinin gidişi ve tekrar eden hataların burada çıkar.</p>
+      <a class="buton birincil genis" href="#/yeni">Yeni deneme</a></section>` + await gunlukBolumu() + testBolumu(tumSorular);
     return;
   }
   const enYeni = [...denemeler].sort((a, b) => b.tarih.localeCompare(a.tarih) || b.olusturma - a.olusturma)[0];
@@ -4331,10 +4371,11 @@ async function gecmisSayfasi(turParam, donemParam) {
   const r = gecmisRaporu(denemeler, tumSorular, tur, sonN);
   const gunluk = tur === 'TYT' ? await gunlukBolumu() : '';
 
-  const sekmeler = `
+  // Yalnızca denemesi ya da test sorusu olan türler (ve TYT); tek tür varsa seçecek bir şey yok
+  const turler = Object.keys(SINAVLAR).filter((k) => k === 'TYT' || k === tur || sayilar[k] || tumSorular.some((s) => s.denemeId === TEST && s.tur === k));
+  const sekmeler = turler.length < 2 ? '' : `
     <nav class="segment" aria-label="Sınav türü">
-      ${Object.entries(SINAVLAR).map(([k, s]) => `
-        <a href="#/gecmis/${k}" ${k === tur ? 'aria-current="page"' : ''} title="${s.ad}">${s.kisa}${sayilar[k] ? ` <span class="sekme-sayi" aria-label="${sayilar[k]} deneme">${sayilar[k]}</span>` : ''}</a>`).join('')}
+      ${turler.map((k) => `<a href="#/gecmis/${k}" ${k === tur ? 'aria-current="page"' : ''} title="${SINAVLAR[k].ad}">${SINAVLAR[k].kisa}</a>`).join('')}
     </nav>`;
 
   if (!r.denemeSayisi) {
@@ -4342,28 +4383,29 @@ async function gecmisSayfasi(turParam, donemParam) {
     return;
   }
   const g = { ...gidisat(denemeler, tur), hedef: (await db.hedefNetler()).find((x) => x.id === tur)?.net };
-  const gidisatBolumu = gidisatCiz(g, tur);
+  const gidisatBolumu = gidisatCiz(g, tur) + derslerin(dersGidisati(g.liste, tur), kacDeneme(g.liste.length)) + siralamaCiz(g, tur);
   const donemSecici = r.toplamDeneme > DONEM_SINIRI ? `
     <nav class="segment donem" aria-label="Hangi denemeler hesaba girsin">
-      <a href="#/gecmis/${tur}" data-yerinde ${sonN ? '' : 'aria-current="page"'}>Tüm denemeler (${r.toplamDeneme})</a>
+      <a href="#/gecmis/${tur}" data-yerinde ${sonN ? '' : 'aria-current="page"'}>${r.toplamDeneme} denemenin hepsi</a>
       <a href="#/gecmis/${tur}/son${DONEM_SINIRI}" data-yerinde ${sonN ? 'aria-current="page"' : ''}>Son ${DONEM_SINIRI} deneme</a>
     </nav>` : '';
   if (!r.toplam.soru) {
     ana.innerHTML = ust + sekmeler + gidisatBolumu + `
-      <h3 class="baslik">Konular</h3>
-      ${donemSecici}
-      <p class="bos">${sonN ? `Son ${r.denemeSayisi} denemenin` : `${r.denemeSayisi} denemenin`} hiçbirine soru eklenmemiş.
-      Denemelerine yapamadığın soruları ekledikçe burada konuların görünecek.</p>` + nedenBolumu(r.nedenler) + gunluk + testBolumu(tumSorular, tur);
+      <h3 class="baslik">Tekrar eden hatalar</h3>
+      ${sonN ? donemSecici : ''}
+      <p class="soluk kutu">${r.denemeSayisi === 1 ? 'Denemene' : `${sonN ? 'Son ' : ''}${r.denemeSayisi} denemeden hiçbirine`} henüz soru eklemedin.
+      Yapamadığın soruları ekledikçe hangi konularda takılıp kaldığın burada görünür.</p>` + nedenBolumu(r.nedenler) + gunluk + testBolumu(tumSorular, tur);
     gidisatOlaylari(g, tur);
     return;
   }
 
   let tekrarBolumu;
   if (r.tekrarEdenler.length) {
-    tekrarBolumu = `<div class="kutu">${r.tekrarEdenler.map((g, i) => konuKarti(g, i, {
-      altSatir: `${esc(g.ders)}, ${g.soru} soru`,
-      ekSatir: `<span class="soluk">${g.denemeSayisi} / ${r.sorusuOlan} denemede çıktı, son ${gunYaz(g.sonTarih)}</span>`,
-    })).join('')}</div>`;
+    const kartlar = r.tekrarEdenler.map((x, i) => konuKarti(x, i, { altSatir: `${esc(x.ders)}, ${x.soru} soru`, ekSatir: cikmaSeridi(x.cikti) }));
+    const kalan = kartlar.length - ILK_KONULAR;
+    tekrarBolumu = `<p class="soluk kucuk">En az ${TEKRAR_ESIGI} denemede takıldığın konular. Noktalar soru eklediğin son denemeler: en yenisi sağda, kırmızı olanda takıldın.</p>
+      <div class="kutu">${kartlar.slice(0, kalan > 1 ? ILK_KONULAR : undefined).join('')}${kalan > 1 ? `
+        <details class="katlanan konu-gerisi"><summary>${kalan} konu daha${simge('asagi')}</summary>${kartlar.slice(ILK_KONULAR).join('')}</details>` : ''}</div>`;
   } else if (r.sorusuOlan < TEKRAR_ESIGI) {
     tekrarBolumu = `<p class="soluk kucuk kutu">Tekrar eden hataları görmek için en az ${TEKRAR_ESIGI} denemeye soru ekle.</p>`;
   } else {
@@ -4382,38 +4424,68 @@ async function gecmisSayfasi(turParam, donemParam) {
       </div>`).join('')}
     </div>` : '';
 
-  ana.innerHTML = ust + sekmeler + gidisatBolumu + `
-    <h3 class="baslik">Konular</h3>
-    <div class="kutu">${donemSecici}
-    <p>Eklediğin ${r.toplam.soru} soru toplam
-      <b>${sayiYaz(r.toplam.kayip)} net</b> götürdü.</p>
-    ${r.sorusuOlan < r.denemeSayisi ? `<p class="soluk kucuk">${r.denemeSayisi - r.sorusuOlan} denemeye henüz soru eklenmedi; onlar hesaba girmedi.</p>` : ''}
-    ${r.konusuz.soru ? `<p class="uyari kucuk">${r.konusuz.soru} sorunun konusu belli değil (${kayipYaz(r.konusuz.kayip)}), konu listesine girmedi.</p>` : ''}</div>
+  const eksikNot = [
+    r.sorusuOlan < r.denemeSayisi && `Soru eklemediğin ${r.denemeSayisi - r.sorusuOlan} deneme bu listelere girmedi.`,
+    r.konusuz.soru && `Konusunu seçmediğin ${r.konusuz.soru} soru da (${kayipYaz(r.konusuz.kayip)}) burada yok.`,
+  ].filter(Boolean).join(' ');
 
+  ana.innerHTML = ust + sekmeler + gidisatBolumu + `
     <h3 class="baslik">Tekrar eden hatalar</h3>
-    <p class="soluk kucuk">En az ${TEKRAR_ESIGI} denemede soru kaçırdığın konular</p>
+    ${donemSecici}
     ${tekrarBolumu}
+    ${r.konular.length ? `<details class="katlanan konu-kaybi" id="konuKaybi"${document.getElementById('konuKaybi')?.open ? ' open' : ''}>
+    <summary>Bütün konular, net kaybına göre${simge('asagi')}</summary>
+    <div class="kutu"><p class="soluk kucuk">Eklediğin ${r.toplam.soru} soru toplam ${sayiYaz(r.toplam.kayip)} net götürdü.</p>${cubuklar(r.konular.map((x) => ({
+      etiket: `${esc(x.konu)} <span class="soluk kucuk">${esc(x.ders)}</span>`,
+      deger: x.kayip,
+      degerYazi: `${x.denemeSayisi} denemede ${kayipYaz(x.kayip)}`,
+    })))}</div>
+    </details>` : ''}
+    ${eksikNot ? `<p class="soluk kucuk eksik-not">${eksikNot}</p>` : ''}
 
     ${ortakBolumu}
-
-    <details class="katlanan konu-kaybi" id="konuKaybi"${document.getElementById('konuKaybi')?.open ? ' open' : ''}>
-    <summary>Konulara göre toplam net kaybı${simge('asagi')}</summary>
-    <div class="kutu">${cubuklar(r.konular.map((g) => ({
-      etiket: `${esc(g.konu)} <span class="soluk kucuk">${esc(g.ders)}</span>`,
-      deger: g.kayip,
-      degerYazi: `${g.denemeSayisi} denemede ${kayipYaz(g.kayip)}`,
-    })))}</div>
-    </details>
-
-    ${nedenBolumu(r.nedenler, 'Neden kaçtı? Bütün denemeler')}
+    ${nedenBolumu(r.nedenler)}
     ${gunluk}
     ${testBolumu(tumSorular, tur)}
   `;
   gidisatOlaylari(g, tur);
 }
 
+// Konunun son denemelerde çıkıp çıkmadığı: ●○●●, en yenisi sağda. cikti: rapor.js gecmisRaporu
+const SERIT_SINIRI = 8;
+function cikmaSeridi(cikti) {
+  const temiz = cikti.length - 1 - cikti.lastIndexOf(true);
+  const yazi = temiz > 1 ? `son ${temiz} denemede yok` : `${cikti.length} denemede ${cikti.filter(Boolean).length} kez`;
+  return `<span class="cikma"><span class="cikma-serit" aria-hidden="true">${cikti.slice(-SERIT_SINIRI).map((x) => `<i${x ? ' class="cikti"' : ''}></i>`).join('')}</span>
+    <span class="soluk">${yazi}</span></span>`;
+}
+
+// Derslerin son ortalaması ve önceki ortalamadan farkı. liste: rapor.js dersGidisati, k: kaç denemenin ortalaması
+function derslerin(liste, k) {
+  if (liste.length < 2) return '';
+  const birlik = (v) => sayiYaz(Math.round(v * 10) / 10);
+  const neye = k > 1 ? `önceki ${k} denemeye göre` : 'önceki denemeye göre';
+  const enCok = liste.reduce((a, b) => (b.soru - b.son > a.soru - a.son + 1e-9 ? b : a));
+  const farkVar = liste.some((x) => x.onceki !== null);
+  return `
+    <h3 class="baslik">Derslerin</h3>
+    <p class="soluk kucuk">${k > 1 ? `Son ${k} denemenin ortalaması` : 'Son denemen'}${farkVar ? `, yanında ${neye} fark` : ''}</p>
+    <div class="kutu ders-listesi">${liste.map((x) => `
+      <div class="ders-satir">
+        <div class="ders-ust"><b>${esc(x.ad)}</b><span>${x.onceki === null ? '' : dersFarki(x.son - x.onceki, neye)}<strong>${birlik(x.son)}</strong><span class="soluk"> / ${x.soru}</span></span></div>
+        <div class="cubuk"><i style="width:${Math.min(100, Math.max(0, (x.son / x.soru) * 100)).toFixed(1)}%"></i></div>
+        ${x.alt.length ? `<p class="ders-alt">${x.alt.map((a) => `<span>${esc(a.ad)} <b>${birlik(a.son)}</b> / ${a.soru}</span>`).join('')}</p>` : ''}
+      </div>`).join('')}
+      ${enCok.soru - enCok.son >= 0.05 ? `<p class="ders-sonuc">En çok neti <b>${esc(enCok.ad)}</b> götürüyor: ${k > 1 ? 'deneme başına ' : ''}<b class="kayip">${birlik(enCok.soru - enCok.son)} net</b>.</p>` : ''}
+    </div>`;
+}
+const dersFarki = (fark, neye) => (Math.abs(fark) < 0.05 ? `<span class="ders-fark" title="${neye}">aynı</span>`
+  : `<span class="ders-fark${fark > 0 ? ' artis' : ''}" title="${neye}">${sayiYaz(Math.round(Math.abs(fark) * 10) / 10)} ${fark > 0 ? 'arttı' : 'azaldı'}</span>`);
+
 // Net grafiğinde seçili bölüm (tür başına; grafikBolumleri sırası, -1 = toplam net). Sayfa açık kaldıkça hatırlanır.
 const grafikBolumu = {};
+
+const denemeGunu = (x) => `${gunYaz(x.tarih)}${x.ad ? `, ${x.ad}` : ''}`;
 
 function netGrafigiHtml(g, tur, bolum) {
   const ad = sinavAdi(tur);
@@ -4429,11 +4501,13 @@ function netGrafigiHtml(g, tur, bolum) {
   };
   // Rekor: seçili ölçüde en yüksek değere ilk ulaşan deneme (tüm denemeler içinde)
   const rekor = uygun.reduce((a, b) => (deger(b) > deger(a) + 1e-9 ? b : a));
-  const baslik = (x) => `${tarihYaz(x.tarih)}${x.ad ? `, ${x.ad}` : ''}: ${sayiYaz(deger(x))} net${bolumAdi ? ` (${bolumAdi})` : ''}`;
-  return cizgiGrafik(liste.map((x) => ({ deger: deger(x), id: x.id, rekor: x === rekor, baslik: baslik(x) })), {
+  return cizgiGrafik(liste.map((x) => {
+    const t = bolumAdi ? bolumBul(x.bolumler, bolumAdi) : toplamlar(x);
+    return { deger: deger(x), id: x.id, tarih: x.tarih, rekor: x === rekor, ust: denemeGunu(x), alt: `${t.d} doğru, ${t.y} yanlış, ${t.b} boş${x === rekor ? ', rekorun' : ''}`,
+      baslik: `${denemeGunu(x)}: ${sayiYaz(deger(x))} net${bolumAdi ? ` (${bolumAdi})` : ''}` };
+  }), {
     etiket: `${ad} ${bolumAdi ? bolumAdi + ' ' : ''}netleri, eskiden yeniye`,
     hedef: bolumAdi ? null : g.hedef ?? null,
-    altYazi: `<div class="grafik-tarihler"><span>${gunYaz(liste[0].tarih)}</span><span>${gunYaz(liste[liste.length - 1].tarih)}</span></div>`,
   });
 }
 
@@ -4452,7 +4526,8 @@ function gidisatOlaylari(g, tur) {
 function hedefHtml(g) {
   if (!g.hedef) return '<button type="button" class="siralama-gir">Hedef net yaz</button>';
   const kalan = g.hedef - g.son.net;
-  return `<span>${sayiYaz(g.hedef)} net ${kalan > 0 ? `hedefine <b>${sayiYaz(kalan)} net</b> kaldı` : kalan ? 'hedefini geçtin' : 'hedefine ulaştın'}</span>
+  // Yukarıda ortalama yazıyorsa hedefin neye göre olduğu söylenir
+  return `<span>${kacDeneme(g.liste.length) > 1 ? 'Son denemende ' : ''}${sayiYaz(g.hedef)} net ${kalan > 0 ? `hedefine <b>${sayiYaz(kalan)} net</b> kaldı` : kalan ? 'hedefini geçtin' : 'hedefine ulaştın'}</span>
     <button type="button" class="baglanti-dugme">Değiştir</button>`;
 }
 
@@ -4497,72 +4572,76 @@ function hedefFormuAc(g, tur) {
   });
 }
 
-// Geçmişin üstü: net grafiği, rekor / son / ortalama / en iyi sıralama, varsa sıralama grafiği
+// Geçmişin üstü: son denemelerin ortalaması, net grafiği, rekor / ortalama / en iyi sıralama
 const GECMIS_GRAFIK_SINIRI = 20;
 function gidisatCiz(g, tur) {
   const ad = sinavAdi(tur);
   const liste = g.liste.slice(-GECMIS_GRAFIK_SINIRI);
-  const baslik = (x) => `${tarihYaz(x.tarih)}${x.ad ? `, ${x.ad}` : ''}`;
   const netGrafigi = liste.length >= 2
     ? netGrafigiHtml(g, tur, grafikBolumu[tur] ?? -1)
     : `<p class="soluk kucuk">Grafik için en az iki ${esc(ad)} denemesi gerekiyor.</p>`;
   const bolumler = grafikBolumleri(tur);
   const bolumSecici = liste.length >= 2 && bolumler.length > 1 ? `
     <div class="cipler bolum-secici" role="group" aria-label="Grafikte gösterilecek bölüm">
-      ${[{ kisa: 'Toplam' }, ...bolumler].map((b, i) => `
-        <button type="button" class="cip" data-grafik-bolum="${i - 1}" aria-pressed="${(grafikBolumu[tur] ?? -1) === i - 1}">${esc(b.kisa)}</button>`).join('')}
+      ${[{ ad: 'Toplam' }, ...bolumler].map((b, i) => `
+        <button type="button" class="cip" data-grafik-bolum="${i - 1}" aria-pressed="${(grafikBolumu[tur] ?? -1) === i - 1}">${esc(b.ad)}</button>`).join('')}
     </div>` : '';
 
-  const fark = g.onceki ? g.son.net - g.onceki.net : undefined;
+  const egilim = sonOrtalama(g.liste.map((x) => x.net));
+  const buyuk = sayiYaz(egilim.k > 1 ? Math.round(egilim.son * 10) / 10 : egilim.son);
+  const neye = egilim.k > 1 ? `önceki ${egilim.k} denemeye göre` : 'önceki denemene göre';
+  const fark = egilim.onceki === null ? undefined : Math.round((egilim.son - egilim.onceki) * (egilim.k > 1 ? 10 : 100)) / (egilim.k > 1 ? 10 : 100);
   const rakamlar = [
     { ad: 'Rekor', deger: sayiYaz(g.rekor.net), alt: gunYaz(g.rekor.tarih), href: g.rekor.id },
-    { ad: 'Ortalama', deger: sayiYaz(Math.round(g.ortalama * 100) / 100), alt: `${g.liste.length} deneme` },
+    { ad: 'Ortalama', deger: sayiYaz(Math.round(g.ortalama * 10) / 10), alt: `${g.liste.length} deneme` },
   ];
   if (g.enIyiSiralama) {
     const e = g.enIyiSiralama;
     rakamlar.push(g.siralamaOlcu === 'yuzde'
-      ? { ad: 'En iyi dilim', deger: `%${yuzdeYaz(e.yuzde)}`, alt: siralamaYaz(e), href: e.id }
+      ? { ad: 'En iyi dilim', deger: `%${yuzdeYaz(e.yuzde)}`, alt: gunYaz(e.tarih), href: e.id }
       : { ad: 'En iyi sıra', deger: e.siralama.toLocaleString('tr-TR'),
         alt: e.katilimci ? `${e.katilimci.toLocaleString('tr-TR')} kişide` : gunYaz(e.tarih), href: e.id });
   }
-  const rakamHtml = `<div class="rakamlar">${rakamlar.map((k) => {
+  // Tek denemede hepsi aynı sayı olurdu
+  const rakamHtml = g.liste.length < 2 ? '' : `<div class="rakamlar">${rakamlar.map((k) => {
     const ic = `<span class="rakam-ad">${k.ad}</span><strong>${k.deger}</strong><span class="rakam-alt">${k.alt}</span>`;
     return k.href ? `<a class="rakam" href="#/deneme/${esc(k.href)}">${ic}</a>` : `<div class="rakam">${ic}</div>`;
   }).join('')}</div>`;
 
-  let siralamaBolumu = '';
+  return `
+    <section class="gidisat-yuzey"><h3 class="gizli-yazi">Net gidişatı</h3>
+    <p class="ortalama-ad">${egilim.k > 1 ? `Son ${egilim.k} denemenin ortalaması` : `Son denemen, ${gunYaz(g.son.tarih)}`}</p>
+    <div class="buyuk-net"><strong${buyuk.length > 4 ? ' class="uzun"' : ''}>${buyuk}</strong> <span class="gizli-yazi">net</span>
+      ${fark === undefined ? '' : `<span>${degisimYaz(fark, neye)}<span class="soluk">${neye}</span></span>`}</div>
+    <div class="gidisat">
+      ${bolumSecici}
+      <div id="netGrafik">${netGrafigi}</div>
+      <div class="hedef-satiri" id="hedefNet">${hedefHtml(g)}</div>
+    </div>
+    ${rakamHtml}</section>`;
+}
+
+// Sıralama grafiği; en az iki denemede sıralama girilmişse
+function siralamaCiz(g, tur) {
+  const ad = sinavAdi(tur);
   const sirali = g.siraliListe.slice(-GECMIS_GRAFIK_SINIRI);
   if (sirali.length >= 2) {
     const yuzdeMi = g.siralamaOlcu === 'yuzde';
     const aciklama = yuzdeMi
-      ? `Katılımcı sayıları farklı olduğu için yüzdelik dilim (ilk %) gösteriliyor. Küçük değer daha iyi; yukarı çıkan çizgi iyileşme demek.${
-        g.disarida ? ` Katılımcı sayısı girilmemiş ${g.disarida} deneme grafikte yok.` : ''}`
-      : 'Küçük sıralama daha iyi; yukarı çıkan çizgi iyileşme demek. Katılımcı sayılarını da girersen farklı büyüklükteki denemeler yüzdelik dilimle karşılaştırılır.';
-    siralamaBolumu = `
+      ? `Yüzdelik dilim, çizgi yukarı çıktıkça iyi.${g.disarida ? ` Katılımcı sayısını girmediğin ${g.disarida} deneme burada yok.` : ''}`
+      : 'Çizgi yukarı çıktıkça iyi. Katılımcı sayısını da girersen denemeler yüzdelik dilimle karşılaştırılır.';
+    return `
       <h3 class="baslik">Sıralama</h3>
+      <p class="soluk kucuk">${aciklama}</p>
       <div class="kutu">
-        <p class="soluk kucuk">${aciklama}</p>
-        ${cizgiGrafik(sirali.map((x) => ({ deger: g.siralamaDegeri(x), id: x.id, rekor: x === g.enIyiSiralama,
-          baslik: `${baslik(x)}: ${siralamaYaz(x)}${yuzdeMi ? ` (ilk %${yuzdeYaz(x.yuzde)})` : ''}` })),
-          { tersine: true, etiket: `${ad} ${yuzdeMi ? 'yüzdelik dilimleri' : 'sıralamaları'}, eskiden yeniye`,
-            yaz: yuzdeMi ? (v) => `%${yuzdeYaz(v)}` : (v) => v.toLocaleString('tr-TR'),
-            altYazi: `<div class="grafik-tarihler"><span>${gunYaz(sirali[0].tarih)}</span><span>${gunYaz(sirali[sirali.length - 1].tarih)}</span></div>` })}
+        ${cizgiGrafik(sirali.map((x) => ({ deger: g.siralamaDegeri(x), id: x.id, tarih: x.tarih, rekor: x === g.enIyiSiralama, ust: denemeGunu(x),
+          alt: `${siralamaYaz(x)}${x === g.enIyiSiralama ? ', en iyin' : ''}`,
+          baslik: `${denemeGunu(x)}: ${siralamaYaz(x)}${yuzdeMi ? ` (ilk %${yuzdeYaz(x.yuzde)})` : ''}` })),
+          { tersine: true, etiket: `${ad} ${yuzdeMi ? 'yüzdelik dilimleri' : 'sıralamaları'}, eskiden yeniye`, enKucuk: yuzdeMi ? 0.1 : 1,
+            yaz: yuzdeMi ? (v) => `%${yuzdeYaz(v)}` : (v) => v.toLocaleString('tr-TR') })}
       </div>`;
-  } else if (g.sirali.length === 1) {
-    siralamaBolumu = `<p class="soluk kucuk">Sıralama grafiği için bir denemene daha sıralama gir.</p>`;
   }
-
-  return `
-    <section class="gidisat-yuzey"><h3 class="gizli-yazi">Net gidişatı</h3>
-    <a class="buyuk-net" href="#/deneme/${esc(g.son.id)}"><strong${sayiYaz(g.son.net).length > 4 ? ' class="uzun"' : ''}>${sayiYaz(g.son.net)}</strong> <span class="gizli-yazi">net</span>
-      <span>${degisimYaz(fark)}<span class="soluk">${gunYaz(g.son.tarih)} denemen</span></span></a>
-    <div class="gidisat">
-      <div id="netGrafik">${netGrafigi}</div>
-      ${bolumSecici}
-      <div class="hedef-satiri" id="hedefNet">${hedefHtml(g)}</div>
-    </div>
-    ${rakamHtml}</section>
-    ${siralamaBolumu}`;
+  return '';
 }
 
 // ---- Tekrar çöz ----
@@ -4619,10 +4698,8 @@ async function tekrarSayfasi(mod) {
 
   if (!l.bugun.length && !l.bekleyen.length && !l.konuBekleyen.length && !l.ogrenildi.length) {
     ana.innerHTML = `
-      <div class="bos-durum">
-        <p><b>Tekrar listen boş.</b></p>
-        <p class="soluk">Fotoğrafını eklediğin bir sorunun neden kaçtığını seçince burada birikir.</p>
-      </div>${aciklama}`;
+      <div class="bos-durum"><h2>Tekrar listen boş</h2></div>${aciklama}
+      <a class="buton birincil genis" href="#/sorular">Soru ekle</a>`;
     return;
   }
 

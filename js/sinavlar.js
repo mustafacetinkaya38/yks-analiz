@@ -58,6 +58,9 @@ const SOSYAL_DERSLER = ['Tarih', 'Coğrafya', 'Felsefe', 'Din Kültürü'];
 const FEN = { ad: 'Fen Bilimleri', kisa: 'Fen' };
 const FEN_DERSLER = ['Fizik', 'Kimya', 'Biyoloji'];
 
+// Özet satırının içindeki dersler (Geçmiş'te ayrıca yazılır)
+export const ALT_DERSLER = { [SOSYAL.ad]: SOSYAL_DERSLER, [FEN.ad]: FEN_DERSLER };
+
 // Verilen dersleri tek bölümde toplar, ilkinin yerine koyar
 function topla(bolumler, dersler, bolum) {
   const ilk = bolumler.findIndex((b) => dersler.includes(b.ad));
@@ -154,7 +157,7 @@ export function netHesapla(d, y) {
 
 // 32.75 → "32,75"
 export function sayiYaz(n) {
-  return n.toLocaleString('tr-TR', { maximumFractionDigits: 2 });
+  return (n || 0).toLocaleString('tr-TR', { maximumFractionDigits: 2 }); // || 0: "-0" yazmasın
 }
 
 // Türün en çok yapılabilecek neti: TYT 120, AYT ve YDT 80

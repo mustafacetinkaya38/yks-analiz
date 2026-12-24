@@ -3,7 +3,7 @@
 //
 // 'program' ayarı bir listedir:
 //  { id: 'cevap', alan, saat: [7 gün, Pazartesi önce], bitis: { 'TYT|Fizik': 0-3 }, zor: ['TYT|Fizik'], tarz: 'tek' | 'karisik',
-//    denemeGunleri: [0-6], carpan, kapali?, sinif?: '12' | 'mezun', durum?: { 'AYT|Fizik|Atışlar': 1 (biraz) | 2 (bitti) },
+//    denemeGunleri: [0-6], carpan, kapali?, sinif?: '11' | '12' | 'mezun', durum?: { 'AYT|Fizik|Atışlar': 1 (biraz) | 2 (bitti) },
 //    one?: [öne alınan konular], gec?: ["öne alalım mı"ya istemem denenler], don?: '2026-12-28' (donduruldu, bu gün devam eder) }
 //  Dondurulunca dönüş gününden başlayan hafta hemen kurulup saklanır (dondur): o gün gelince kendiliğinden başlar.
 //  { id: '2026-12-23' (ilk günü), gunler: [{ tarih, deneme? (takvimde deneme var), gorevler: [is], yedek? }], yarim? (dondurulup bırakıldı) }, son 8 hafta durur
@@ -73,18 +73,58 @@ export function zorDersler(denemeler, alan) {
 
 // ---- Konu takibi ----
 
-// 12. sınıfta okulda işlendiği ay (MEB'in 2018 programına göre yıllık plan, 2025-2026). Yalnızca matematik ve fen; ötekilerde sınır yok.
-// Mayıs ve haziranda işlenenler sınavdan önce yetişsin diye nisan yazıldı. Denemelerin ortak takvimi yok, ona göre sıralanamaz.
-const OKUL_AYI = {
+// Konunun okulda işlenmeye başladığı ay, sınıfa göre. 0: o yıl hiç işlenmiyor. Yazmayan konuda sınır yok. Denemelerin ortak takvimi yok, ona göre sıralanamaz.
+// Kaynak: MEB 2026-2027 çerçeve yıllık planları (tymm.meb.gov.tr/taslak-cerceve-planlari). 12. sınıf eski programda, 11. sınıf yeni (Maarif) programın
+// ilk grubu: 2027-2028'de 12'nin tablosu da yenilenmeli. 12'de mayıs ve haziranda işlenenler sınavdan önce yetişsin diye nisan yazıldı.
+// 11'de edebiyat, coğrafya ve felsefe temalara göre işlendiği için listemizdeki konulara eşlenemedi, sınır yok. Fotosentez, solunum ve dönüşümler yeni programda 9 ve 10'da bitiyor.
+const OKUL_AYI = { 12: {
   Logaritma: 9, Diziler: 10, 'Dönüşüm Geometrisi': 1, 'Limit ve Süreklilik': 2, Türev: 2, İntegral: 4, 'Çemberin Analitik İncelemesi': 4,
   'Çembersel Hareket': 9, 'Basit Harmonik Hareket': 11, 'Dalga Mekaniği': 12, 'Atom Fiziği ve Radyoaktivite': 3, 'Modern Fizik': 4,
   'Kimya ve Elektrik': 9, 'Karbon Kimyasına Giriş': 12, 'Organik Bileşikler': 2, 'Enerji Kaynakları ve Bilimsel Gelişmeler': 4,
   'Nükleik Asitler ve Genetik Şifre': 9, 'Protein Sentezi': 9, 'Canlılık ve Enerji': 12, Fotosentez: 12, Kemosentez: 12,
   'Hücresel Solunum': 12, 'Bitki Biyolojisi': 3, 'Canlılar ve Çevre': 4,
-};
+}, 11: {
+  // Matematik ve geometri
+  Dörtgenler: 10, 'Çokgenler ve Dörtgenler': 10, Çokgenler: 11, Trigonometri: 1, Logaritma: 4, Polinomlar: 0, 'Karmaşık Sayılar': 0,
+  'Toplam ve Çarpım Sembolü': 0, Diziler: 0, 'Limit ve Süreklilik': 0, Türev: 0, İntegral: 0, 'Çember ve Daire': 0,
+  'Çemberin Analitik İncelemesi': 0, 'Katı Cisimler': 0,
+  // Fizik
+  Atışlar: 9, "Newton'un Hareket Yasaları": 10, 'Çembersel Hareket': 12, Elektrostatik: 12, 'Elektriksel Kuvvet ve Alan': 12, Manyetizma: 1,
+  'Manyetizma ve Elektromanyetik İndükleme': 1, 'Alternatif Akım ve Transformatörler': 4, Optik: 4, 'Bağıl Hareket': 0, 'İtme ve Momentum': 0,
+  'Tork ve Denge': 0, 'Kütle Merkezi': 0, 'Basit Makineler': 0, 'Elektriksel Potansiyel': 0, Sığaçlar: 0, 'Basit Harmonik Hareket': 0,
+  'Dalga Mekaniği': 0, 'Atom Fiziği ve Radyoaktivite': 0, 'Modern Fizik': 0,
+  // Kimya
+  'Kimyasal Tepkimelerde Enerji': 9, 'Kimyasal Tepkimelerde Hız': 10, 'Kimyasal Tepkimelerde Denge': 12, 'Asitler, Bazlar ve Tuzlar': 2,
+  'Asit - Baz Dengesi': 2, 'Çözünürlük Dengesi': 4, 'Enerji Kaynakları ve Bilimsel Gelişmeler': 5, 'Kimya Her Yerde': 0, 'Kimya ve Elektrik': 0,
+  'Karbon Kimyasına Giriş': 0, 'Organik Bileşikler': 0,
+  // Biyoloji
+  'Sinir Sistemi': 10, 'Duyu Organları': 10, 'Destek ve Hareket Sistemi': 12, 'Endokrin Sistem': 4, 'Dolaşım ve Bağışıklık Sistemi': 4,
+  'Solunum Sistemi': 4, 'Boşaltım Sistemi': 5, 'Hücre Bölünmeleri': 0, Üreme: 0, Kalıtım: 0, 'Üreme Sistemi ve Embriyonik Gelişim': 0,
+  'Nükleik Asitler ve Genetik Şifre': 0, 'Protein Sentezi': 0, 'Bitki Biyolojisi': 0, 'Canlılar ve Çevre': 0,
+  // Tarih (İnkılap Tarihi 12'nin dersi)
+  'Osmanlı Duraklama ve Gerileme Dönemi': 9, 'Yeni ve Yakın Çağda Avrupa': 11, 'Osmanlı Dağılma Dönemi': 12,
+  'XX. Yüzyıl Başlarında Osmanlı Devleti': 4, 'XX. Yüzyıl Başlarında Osmanlı ve Dünya': 4, 'Kurtuluş Savaşı Hazırlık Dönemi': 0,
+  'Kurtuluş Savaşı Muharebeler': 0, 'Atatürk İlkeleri ve İnkılaplar': 0, 'Atatürk Dönemi Dış Politika': 0,
+  'I. Dünya Savaşı ve Milli Mücadeleye Hazırlık': 0, 'Kurtuluş Savaşı ve Antlaşmalar': 0, 'Atatürkçülük ve Türk İnkılabı': 0,
+  'Atatürk Dönemi Türk Dış Politikası': 0, 'İki Savaş Arası Dönem ve II. Dünya Savaşı': 0, 'Soğuk Savaş Dönemi': 0,
+  'Yumuşama Dönemi ve Sonrası': 0, 'Küreselleşen Dünya': 0,
+} };
+// 11. sınıfım diyen temmuzda 12. sınıf, sonraki temmuzda mezun sayılır; cevap yenilenmeden programı eski sınıfta kalmasın.
+// okulYili: cevabın verildiği öğretim yılının başı. v1.99 ve öncesinde yazılmıyordu, hepsi 2026
+export const okulYili = (gun) => Number(gun.slice(0, 4)) - (Number(gun.slice(5, 7)) < 7 ? 1 : 0);
+export function sinifiGuncelle(cevap, gun) {
+  if (!cevap.sinif) return cevap;
+  const eski = cevap.okulYili ?? 2026;
+  const yil = Math.max(eski, okulYili(gun)); // saati geri kalmış cihaz yılı geri almasın
+  const siniflar = ['11', '12', 'mezun'];
+  const gecen = yil - eski;
+  return { ...cevap, sinif: siniflar[Math.min(2, siniflar.indexOf(cevap.sinif) + gecen)], okulYili: yil };
+}
 const okulSirasi = (ay) => (ay + 5) % 12; // yıl temmuzda başlar, haziranda biter
-const okuldaIslendi = (cevap, konu, gun) => cevap.sinif !== '12' || !OKUL_AYI[konu]
-  || okulSirasi(OKUL_AYI[konu]) <= okulSirasi(Number(gun.slice(5, 7)));
+const okuldaIslendi = (cevap, konu, gun) => {
+  const ay = OKUL_AYI[cevap.sinif]?.[konu];
+  return ay === undefined || (ay > 0 && okulSirasi(ay) <= okulSirasi(Number(gun.slice(5, 7))));
+};
 
 const dersKonulari = (anahtar) => dersBul(...anahtar.split('|'))?.konular ?? [];
 
@@ -445,7 +485,7 @@ export function programGecerliMi(l) {
   const cevapMi = (k) => Object.hasOwn(ALANLAR, k.alan) && Array.isArray(k.saat) && k.saat.length === 7 && k.saat.every((x) => sayi(x, 24))
     && k.bitis && typeof k.bitis === 'object' && Object.values(k.bitis).every((x) => sayi(x, 3)) && Array.isArray(k.zor) && yazi(...k.zor)
     && ['tek', 'karisik'].includes(k.tarz) && Array.isArray(k.denemeGunleri) && k.denemeGunleri.every((x) => sayi(x, 6))
-    && k.carpan >= 0.4 && k.carpan <= 1.4 && [undefined, '12', 'mezun'].includes(k.sinif) && (k.don === undefined || gunMu(k.don))
+    && k.carpan >= 0.4 && k.carpan <= 1.4 && [undefined, '11', '12', 'mezun'].includes(k.sinif) && (k.okulYili === undefined || sayi(k.okulYili, 2100)) && (k.don === undefined || gunMu(k.don))
     && (k.durum === undefined || (k.durum && typeof k.durum === 'object' && Object.values(k.durum).every((x) => x === 1 || x === 2)))
     && [k.one ?? [], k.gec ?? []].every((l) => Array.isArray(l) && yazi(...l));
   const isMi = (x) => x && yazi(x.id, x.tur, x.ad) && sayi(x.dk, 1000) && belki(x.ders, x.konu, x.anahtar)
