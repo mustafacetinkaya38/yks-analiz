@@ -15,7 +15,7 @@ import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gunEkle, h
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.102';
+const SURUM = '1.103';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -5129,6 +5129,10 @@ async function hatirlatmaCiz(mesaj = '', hata = false) {
     <p class="kucuk ${hata ? 'hata' : 'soluk'}" role="status"${mesaj ? '' : ' hidden'}>${esc(mesaj)}</p>`;
   const yap = async (is) => {
     kutu.querySelectorAll('button, select').forEach((x) => { x.disabled = true; });
+    const yazi = kutu.querySelector('[role=status]');
+    yazi.className = 'kucuk soluk';
+    yazi.textContent = hatirlatma.izinli() ? 'Kaydediliyor…' : 'Telefonun izin sorarsa "İzin ver"e dokun.';
+    yazi.hidden = false;
     try {
       if (await is() === false) return hatirlatmaCiz('Bildirim izni verilmedi. Telefonunun ayarlarından bu uygulamanın (ya da tarayıcının) bildirimlerine izin verip yeniden dene.', true);
     } catch (e) {

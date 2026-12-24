@@ -27,23 +27,38 @@ export function siradakiGun(gunler, saat, simdi = new Date()) {
 
 let gunleriBul = async () => [];
 // Açma, kapama ve yenileme üst üste binmesin; aynı anda açık iki pencerede de (sekme ve ana ekrandaki uygulama)
-const sirala = (is) => (navigator.locks ? navigator.locks.request('yks-hatirlatma', is) : is());
+function sirala(is) {
+  if (!navigator.locks) return is();
+  const iptal = new AbortController();
+  const sure = setTimeout(() => iptal.abort(), 10000);
+  return navigator.locks.request('yks-hatirlatma', { signal: iptal.signal }, () => {
+    clearTimeout(sure);
+    return is();
+  }).catch((e) => { throw iptal.signal.aborted ? gosterilecek('Önceki işlem daha bitmedi. Uygulama başka bir pencerede de açıksa onu kapat, biraz sonra yeniden dene.', e) : e; });
+}
 
-// goster: kullanıcıya olduğu gibi yazılacak hata. Süre sınırı: "ready" ve abonelik bazı tarayıcılarda hiç bitmiyor
-const sinirli = (is, mesaj) => Promise.race([is, new Promise((_, x) => { setTimeout(x, 15000); })])
-  .catch((e) => { throw Object.assign(new Error(mesaj, { cause: e }), { goster: true }); });
+// goster: kullanıcıya olduğu gibi yazılacak hata
+const gosterilecek = (mesaj, cause) => Object.assign(new Error(mesaj, { cause }), { goster: true });
+// Telefonun ve tarayıcının hiçbir cevabı süresiz beklenmez: bazı telefonlarda hiç gelmiyor, düğmeler kilitli kalıyordu (v1.102)
+const sinirli = (is, mesaj, sure = 10000) => Promise.race([is, new Promise((_, x) => { setTimeout(x, sure); })])
+  .catch((e) => { throw gosterilecek(mesaj, e); });
+
+// Kullanıcı soruyu okurken de beklenir, o yüzden süresi uzun. İzin verildiği halde cevabı gelmeyen tarayıcıda izne bakılır
+const izinIste = async () => izinli() || await sinirli(Notification.requestPermission(),
+  'İzin sorusu çıkmadı ya da cevaplanmadı. Telefonunun ayarlarından bu uygulamanın (ya da tarayıcının) bildirimlerini aç, sonra yeniden dene.', 25000)
+  .catch((e) => { if (!izinli()) throw e; return 'granted'; }) === 'granted';
 
 async function aboneOl() {
   const { pushManager } = await sinirli(navigator.serviceWorker.ready, 'Uygulama daha tam inmedi. Biraz sonra yeniden dene.');
-  return await pushManager.getSubscription() ?? sinirli(pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: ACIK_ANAHTAR }),
+  return await sinirli(pushManager.getSubscription(), 'Telefonun bildirim servisi cevap vermedi. Uygulamayı kapatıp açtıktan sonra yeniden dene.') ?? sinirli(pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: ACIK_ANAHTAR }),
     'Bildirim açılamadı. İnternetin varsa bu tarayıcı bildirimi desteklemiyor olabilir.');
 }
 
 // Telefondaki aboneliği ve sunucudaki kaydı siler. Biri olmazsa öteki yine denenir: abonelik bitince
 // sunucu ilk gönderimde geri çevrilir ve adresi o zaman siler
 async function birak(adres) {
-  const abone = await navigator.serviceWorker?.getRegistration().then((k) => k?.pushManager?.getSubscription()).catch(() => null);
-  await abone?.unsubscribe().catch((e) => console.warn(e));
+  const abone = await sinirli(navigator.serviceWorker?.getRegistration().then((k) => k?.pushManager?.getSubscription())).catch(() => null);
+  if (abone) await sinirli(abone.unsubscribe()).catch((e) => console.warn(e));
   const silinecek = adres ?? abone?.endpoint;
   if (silinecek) await yolla('/hatirlat-sil', { adres: silinecek }).catch((e) => console.warn(e));
 }
@@ -79,7 +94,7 @@ export function baslat(gunleriVer) {
 
 // Düğmeye dokunulunca çağrılır: izin penceresi yalnızca o anda açılabilir. İzin verilmezse false
 export async function ac(saat) {
-  if (await Notification.requestPermission() !== 'granted') return false;
+  if (!await izinIste()) return false;
   await sirala(async () => {
     const onceki = await durum();
     await db.ayarKaydet(AYAR, { ...onceki, saat });
