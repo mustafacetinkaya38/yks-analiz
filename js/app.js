@@ -14,7 +14,7 @@ import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gunEkle, h
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.100';
+const SURUM = '1.101';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -98,10 +98,9 @@ const sinavKisa = (tur) => SINAVLAR[tur]?.kisa ?? tur;
 
 // Telefonun durum çubuğu sayfanın zeminiyle aynı renkte olsun
 function durumCubugu() {
-  const maviZemin = ['denemeler', 'bugun', 'gecmis', 'ayarlar'].includes(document.documentElement.dataset.sayfa);
   const koyu = document.documentElement.dataset.tema === 'koyu' || document.body.classList.contains('kaydir-sayfasi');
   document.querySelector('meta[name="theme-color"]').content =
-    koyu ? '#000000' : maviZemin ? '#f1f4fb' : '#ffffff';
+    koyu ? '#000000' : document.documentElement.dataset.sayfa === 'hosgeldin' ? '#ffffff' : '#f1f4fb';
 }
 window.addEventListener('tema', durumCubugu);
 
@@ -1811,6 +1810,7 @@ function denemeFormu(mevcut, soruSayisi = 0, takvimden = null) {
           <button type="button" role="radio" data-tur="${k}" aria-label="${s.ad}" ${turKilitli && k !== tur ? 'disabled' : ''}>${s.kisa}</button>`).join('')}
       </div>
       ${turKilitli ? `<p class="soluk kucuk">Bu denemeye ${soruSayisi} soru eklendiği için türü değiştirilemez.</p>` : ''}
+      <section class="kutu">
       <label class="alan">Tarih
         <input type="date" name="tarih" value="${esc(mevcut?.tarih ?? planli?.tarih ?? bugun())}" required>
       </label>
@@ -1818,10 +1818,11 @@ function denemeFormu(mevcut, soruSayisi = 0, takvimden = null) {
         <input type="text" name="ad" maxlength="60" placeholder="Örn. 3D Türkiye Geneli 4"
           value="${esc(mevcut?.ad ?? planli?.ad ?? '')}">
       </label>
+      </section>
       <p class="soluk kucuk">Doğru ve yanlış sayısını yaz; boş kendiliğinden hesaplanır.</p>
-      <div id="bolumler"></div>
+      <div class="kutu" id="bolumler"></div>
       <div class="toplam-net" id="toplam"></div>
-      <fieldset class="siralama-alani" id="kacanAlani" hidden>
+      <fieldset class="kutu siralama-alani" id="kacanAlani" hidden>
         <legend>Neden kaçtı? <span class="soluk">(isteğe bağlı)</span></legend>
         <p class="soluk kucuk">Dikkat hatalarını ve süren yetmeyen soruları tek tek eklemen gerekmez, sayısını yazman yeter.</p>
         <div class="iki-alan">
@@ -1839,7 +1840,7 @@ function denemeFormu(mevcut, soruSayisi = 0, takvimden = null) {
         <p class="hata kucuk" id="kacanHata" role="alert" hidden></p>
         <p class="kucuk" id="kacanSonuc"></p>
       </fieldset>
-      <fieldset class="siralama-alani">
+      <fieldset class="kutu siralama-alani">
         <legend>Sıralama <span class="soluk">(isteğe bağlı)</span></legend>
         <p class="soluk kucuk">Deneme sonucunda Türkiye geneli sıralaman yazıyorsa gir; gidişatta grafiği çıkar.</p>
         <div class="iki-alan">
@@ -2140,9 +2141,10 @@ async function denemeDuzenle(id) {
 
 // ---- Deneme detayı ----
 
-function bulunamadi() {
+function bulunamadi(ne = 'deneme') {
   ustCubuk('Bulunamadı', '#/');
-  ana.innerHTML = `<p class="bos">Bu deneme bulunamadı. Silinmiş olabilir.</p>`;
+  ana.innerHTML = `<section class="kutu bos-durum"><h2>Bu ${ne} yok</h2><p class="soluk">Silinmiş olabilir.</p>
+    <a class="buton birincil genis" href="#/">Denemelere dön</a></section>`;
 }
 
 async function denemeDetay(id) {
@@ -3591,9 +3593,7 @@ async function soruSayfasi(id) {
   const soru = await db.getir('sorular', id);
   const deneme = soru && (soru.denemeId === TEST ? kaynakBul(soru) : await db.getir('denemeler', soru.denemeId));
   if (!soru || !deneme) {
-    ustCubuk('Bulunamadı', '#/');
-    ana.innerHTML = `<p class="bos">Bu soru bulunamadı. Silinmiş olabilir.</p>`;
-    return;
+    return bulunamadi('soru');
   }
   const kardesler = await kaynakSorulari(deneme);
   const yol = esc(kaynakYolu(deneme));
@@ -4303,7 +4303,7 @@ async function raporSayfasi(id) {
     ${deneme.ad ? `<h2 class="deneme-ad">${esc(deneme.ad)}</h2>` : ''}`;
 
   if (!sorular.length) {
-    ana.innerHTML = ust + `<p class="bos">Bu denemeye henüz soru eklenmedi.</p>` + nedenBolumu(nedenler);
+    ana.innerHTML = ust + `<p class="kutu bos">Bu denemeye henüz soru eklenmedi.</p>` + nedenBolumu(nedenler);
     return;
   }
 
@@ -4320,7 +4320,7 @@ async function raporSayfasi(id) {
       <p class="uyari kucuk">${r.konusuz.soru} sorunun konusu belli değil (${kayipYaz(r.konusuz.kayip)}), konu sıralamasına girmedi.
         <a href="#/deneme/${esc(deneme.id)}">${aiVar ? 'Analiz et' : 'Konularını seç'}</a></p>` : ''}
 
-    ${r.enCok.length ? `<h3 class="baslik">En çok net götüren ${r.enCok.length === 3 ? '3 ' : ''}konu</h3>${enCokKartlari}` : ''}
+    ${r.enCok.length ? `<h3 class="baslik">En çok net götüren ${r.enCok.length === 3 ? '3 ' : ''}konu</h3><div class="kutu">${enCokKartlari}</div>` : ''}
 
     ${r.konular.length > 3 ? `
       <h3 class="baslik">Konulara göre net kaybı</h3>
@@ -4379,7 +4379,7 @@ async function gecmisSayfasi(turParam, donemParam) {
     </nav>`;
 
   if (!r.denemeSayisi) {
-    ana.innerHTML = ust + sekmeler + `<p class="bos">Bu türde henüz deneme yok.</p>` + gunluk + testBolumu(tumSorular, tur);
+    ana.innerHTML = ust + sekmeler + `<p class="kutu bos">Bu türde henüz deneme yok.</p>` + gunluk + testBolumu(tumSorular, tur);
     return;
   }
   const g = { ...gidisat(denemeler, tur), hedef: (await db.hedefNetler()).find((x) => x.id === tur)?.net };
@@ -4698,8 +4698,8 @@ async function tekrarSayfasi(mod) {
 
   if (!l.bugun.length && !l.bekleyen.length && !l.konuBekleyen.length && !l.ogrenildi.length) {
     ana.innerHTML = `
-      <div class="bos-durum"><h2>Tekrar listen boş</h2></div>${aciklama}
-      <a class="buton birincil genis" href="#/sorular">Soru ekle</a>`;
+      <section class="kutu bos-durum"><h2>Tekrar listen boş</h2>${aciklama}
+      <a class="buton birincil genis" href="#/sorular">Soru ekle</a></section>`;
     return;
   }
 
