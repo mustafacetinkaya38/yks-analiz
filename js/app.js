@@ -15,13 +15,17 @@ import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gunEkle, h
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.103';
+const SURUM = '1.104';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
 let aiVar = false;
 // Sorunun yanında gösterilecek nedenler; dikkat ve süre AI'sızken yalnızca önceden seçilmişse görünür
 const nedenler = (secili = '') => HATA_TURLERI.filter((h) => aiVar || !h.sayiyla || h.kod === secili);
+// Depolaması dolu ya da kapalı tarayıcıda yazılamaz; bunlar yalnızca kolaylık, düğmeler yine çalışsın
+function yerelYaz(ad, deger) {
+  try { localStorage.setItem(ad, deger); } catch (e) { console.warn(e); }
+}
 const AI_AYARI = 'aiAyari'; // localStorage: sürüm yazısına 7 kez dokununca Ayarlar'daki bölüm açılır
 const GERI_BILDIRIM = 'https://ig.me/m/optikkaydi'; // Instagram'da bu hesaba mesaj ekranını açar
 // localStorage: anahtar silinmeden ücretsiz (AI'sız) hali denemek için. AI kullanan her yer anahtarı buradan okur.
@@ -385,7 +389,7 @@ function hosgeldinSayfasi() {
     ${onceEkle ? '' : kurulumAlani()}`;
   kurulumCiz();
   ana.querySelectorAll('[data-basla]').forEach((d) => d.addEventListener('click', () => {
-    localStorage.setItem(TANITIM, '1');
+    yerelYaz(TANITIM, '1');
     location.replace(d.dataset.basla); // geri tuşu tanıtıma dönmesin
   }));
 }
@@ -403,7 +407,7 @@ function ornekSayfasi() {
     ${raporIcerigi(deneme, sorular)}
     <div class="ornek-alt"><button class="buton birincil genis" type="button">${once ? 'Başlamaya dön' : 'Kendi denemeni gir'}</button></div>`;
   ana.querySelector('.ornek-alt button').addEventListener('click', () => {
-    if (!once) localStorage.setItem(TANITIM, '1');
+    if (!once) yerelYaz(TANITIM, '1');
     location.replace(once ? '#/hosgeldin' : '#/yeni');
   });
 }
@@ -529,7 +533,7 @@ function geriBildirimBagla(sayi) {
   if (geriBildirimGidiyor) durum('Gönderiliyor…');
   yazi.value = geriBildirimYazisi;
   yazi.addEventListener('input', () => { geriBildirimYazisi = yazi.value; });
-  const soruldu = () => localStorage.setItem(GERI_BILDIRIM_SORULDU, JSON.stringify({ gun: bugun(), sayi }));
+  const soruldu = () => yerelYaz(GERI_BILDIRIM_SORULDU, JSON.stringify({ gun: bugun(), sayi }));
   kutu.querySelector('[data-gonder]').addEventListener('click', async () => {
     if (geriBildirimGidiyor) return;
     const metin = yazi.value.trim();
@@ -1541,7 +1545,7 @@ async function programSayfasi() {
     c.saat = GUNLER.map((_, i) => Number(form.elements[`saat${i}`].value));
     try {
       if (JSON.stringify(c) === ilkHali) localStorage.removeItem(PROGRAM_TASLAK);
-      else localStorage.setItem(PROGRAM_TASLAK, JSON.stringify({ temel, c }));
+      else yerelYaz(PROGRAM_TASLAK, JSON.stringify({ temel, c }));
     } catch { /* yer yoksa taslak saklanmaz */ }
   };
   form.addEventListener('click', sakla); // yukarıdakilerden sonra çalışır
@@ -1868,8 +1872,8 @@ function denemeFormu(mevcut, soruSayisi = 0, takvimden = null) {
       <div class="toplam-net" id="toplam"></div>
       <fieldset class="kutu siralama-alani" id="kacanAlani" hidden>
         <legend>Neden kaçtı? <span class="soluk">(isteğe bağlı)</span></legend>
-        <p class="soluk kucuk">Dikkat hatalarını ve süren yetmeyen soruları tek tek eklemen gerekmez, sayısını yazman yeter.</p>
-        <div class="iki-alan">
+        <p class="soluk kucuk" data-kacan>Dikkat hatalarını ve süren yetmeyen soruları tek tek eklemen gerekmez, sayısını yazman yeter.</p>
+        <div class="iki-alan" data-kacan>
           <label class="alan">Kaçı dikkat hatası?
             <input type="number" inputmode="numeric" min="0" name="dikkat" value="${mevcut?.dikkat ?? ''}">
           </label>
@@ -1878,7 +1882,7 @@ function denemeFormu(mevcut, soruSayisi = 0, takvimden = null) {
           </label>
         </div>
         <div id="bakilmayan" hidden>
-          <p class="kucuk" id="bakilmayanYazi">Hiç çözmediğin bölümler bu sayılara girmez. Süren yetmediği için bakamadığın varsa seç:</p>
+          <p class="kucuk" id="bakilmayanYazi"><span data-kacan>Hiç çözmediğin bölümler bu sayılara girmez.</span> Süren yetmediği için bakamadığın varsa seç:</p>
           <div class="cipler" role="group" aria-labelledby="bakilmayanYazi"></div>
         </div>
         <p class="hata kucuk" id="kacanHata" role="alert" hidden></p>
@@ -2012,15 +2016,18 @@ function denemeFormu(mevcut, soruSayisi = 0, takvimden = null) {
 
   function kacanlariYaz(bolumler) {
     const { dikkat, sure, hata, kacan } = kacanOku(bolumler);
-    document.getElementById('kacanAlani').hidden = !kacan;
+    const bakilmayan = bolumler.filter(cozulmemis);
+    // Çözdüklerinin hepsi doğruysa sayılar gizlenir, süresi yetmediği için bakamadığı bölüm yine seçilir
+    const alan = document.getElementById('kacanAlani');
+    alan.hidden = !kacan && (!bakilmayan.length || bakilmayan.length === bolumler.length);
+    alan.querySelectorAll('[data-kacan]').forEach((x) => (x.hidden = !kacan));
     const hataYeri = document.getElementById('kacanHata');
     hataYeri.textContent = hata;
     hataYeri.hidden = !hata;
     const { yapamadi } = kacanDagilimi({ bolumler, dikkat, sure });
-    document.getElementById('kacanSonuc').innerHTML = hata ? '' : yapamadi
+    document.getElementById('kacanSonuc').innerHTML = hata || !kacan ? '' : yapamadi
       ? `Geriye yapamadığın <b>${yapamadi} soru</b> kalıyor. Kaydettikten sonra onları eklersin.`
       : 'Geriye yapamadığın soru kalmıyor.';
-    const bakilmayan = bolumler.filter(cozulmemis);
     const kutu = document.getElementById('bakilmayan');
     kutu.hidden = !bakilmayan.length;
     kutu.querySelector('.cipler').innerHTML = bakilmayan.map((b) =>
@@ -2058,7 +2065,7 @@ function denemeFormu(mevcut, soruSayisi = 0, takvimden = null) {
     if (mevcut) return;
     const alanlar = Object.fromEntries([...form.elements].filter((x) => x.name).map((x) => [x.name, x.value]));
     const { tarih: _, ...girilen } = alanlar;
-    if (Object.values(girilen).some(Boolean)) localStorage.setItem(TASLAK, JSON.stringify({ tur, alanlar, sureBolumleri: [...sureBolumleri], takvimId }));
+    if (Object.values(girilen).some(Boolean)) yerelYaz(TASLAK, JSON.stringify({ tur, alanlar, sureBolumleri: [...sureBolumleri], takvimId }));
     else localStorage.removeItem(TASLAK);
   }
   form.addEventListener('input', () => {
@@ -2341,7 +2348,7 @@ function paylasDugmesi(dugme, ciz, bilgi) {
     dugme.disabled = true; // çift dokunuşta iki pencere açılmasın
     hata.hidden = true;
     try {
-      // Yalnızca burada yüklenir: yarım kalan güncellemede dosya eksikse uygulamanın kalanı yine açılır
+      // Üstteki importlarda değil: yarım kalan güncellemede dosya eksikse uygulamanın kalanı yine açılır
       const kart = await ciz(await import('./kart.js'));
       if (dugme.isConnected) kartPaylas(kart, bilgi);
     } catch (err) {
@@ -2531,7 +2538,7 @@ async function testSorulariSayfasi() {
     const b = e.target.closest('[data-tur]');
     if (!b) return;
     kaynak.tur = b.dataset.tur;
-    localStorage.setItem('testTuru', kaynak.tur);
+    yerelYaz('testTuru', kaynak.tur);
     document.querySelectorAll('#testTur [data-tur]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
   });
   await soruBolumu(kaynak);
@@ -5099,7 +5106,7 @@ function temaSecimi() {
     document.getElementById('temaNot').textContent = secim ? 'Telefonun teması ne olursa olsun böyle kalır.' : 'Telefonunun temasına uyar.';
   };
   dugmeler.forEach((d) => d.addEventListener('click', () => {
-    if (d.dataset.temaSec) localStorage.setItem('tema', d.dataset.temaSec);
+    if (d.dataset.temaSec) yerelYaz('tema', d.dataset.temaSec);
     else localStorage.removeItem('tema');
     window.temaUygula();
     yaz();
@@ -5210,8 +5217,13 @@ async function gizlilikSayfasi(nereden) {
 // Ayarlar'daki dokunulan satır: ad, altında kısa açıklama, sağda ok
 const ayarSatiri = (ad, alt = '') => `<span><b>${ad}</b>${alt}</span>${simge('sag')}`;
 
-async function ayarlarSayfasi() {
+async function kayitliYazisi() {
   const [denemeSayisi, soruSayisi] = [(await db.hepsi('denemeler')).length, (await db.hepsi('sorular')).length];
+  return denemeSayisi || soruSayisi ? `${[denemeSayisi && `${denemeSayisi} deneme`, soruSayisi && `${soruSayisi} soru`].filter(Boolean).join(' ve ')} bu cihazda kayıtlı.` : 'Girdiğin her şey bu cihazda saklanır.';
+}
+
+async function ayarlarSayfasi() {
+  const denemeSayisi = (await db.hepsi('denemeler')).length;
   const b = await db.ayarGetir('bulut');
   // Gemini ve GitHub yeni kullanıcıya görünmez; kurmuş olan ya da sürüm yazısına 7 kez dokunan görür
   const gelismis = !!(await db.ayarGetir('geminiAnahtar')) || localStorage.getItem(AI_AYARI) === '1' || !!b;
@@ -5231,7 +5243,7 @@ async function ayarlarSayfasi() {
   const veriler = `
     <section class="kutu">
       <h3>Verilerin</h3>
-      <p class="soluk kucuk">${denemeSayisi || soruSayisi ? `${[denemeSayisi && `${denemeSayisi} deneme`, soruSayisi && `${soruSayisi} soru`].filter(Boolean).join(' ve ')} bu cihazda kayıtlı. ` : 'Girdiğin her şey bu cihazda saklanır. '}<span id="veriYeri"></span></p>
+      <p class="soluk kucuk"><span id="kayitli">${await kayitliYazisi()}</span> <span id="veriYeri"></span></p>
       <div class="ayar-liste">
         <button class="ayar-satir" type="button" id="yedekAl">${ayarSatiri('Yedek al', '<small id="sonYedek"></small>')}</button>
         <label class="ayar-satir">${ayarSatiri('Yedekten geri yükle', '<small>Daha önce aldığın yedek dosyasını seç</small>')}
@@ -5259,7 +5271,7 @@ async function ayarlarSayfasi() {
   let dokunma = 0;
   ana.querySelector('.surum').addEventListener('click', () => {
     if (++dokunma < 7) return;
-    localStorage.setItem(AI_AYARI, '1');
+    yerelYaz(AI_AYARI, '1');
     yonlendir();
   });
   geriBildirimBagla(denemeSayisi);
@@ -5389,7 +5401,7 @@ async function gelismisSayfasi() {
   document.getElementById('hal')?.addEventListener('click', (e) => {
     const b = e.target.closest('[data-hal]');
     if (!b) return;
-    if (b.dataset.hal) localStorage.setItem(UCRETSIZ_DENE, '1');
+    if (b.dataset.hal) yerelYaz(UCRETSIZ_DENE, '1');
     else localStorage.removeItem(UCRETSIZ_DENE);
     document.querySelectorAll('#hal [data-hal]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
   });
@@ -5530,6 +5542,8 @@ function yedekDugmeleri() {
       await hesap.kayitDegisirken(() => db.yedektenYukle(veri));
       hesap.esitle();
       mesaj('Yedek geri yüklendi.');
+      sahipsizYarimlariSil().catch((err) => console.error(err)).then(bugunRozeti);
+      kayitliYazisi().then((yazi) => { const yer = document.getElementById('kayitli'); if (yer) yer.textContent = yazi; });
     } catch (err) {
       mesaj(err instanceof SyntaxError ? 'Dosya okunamadı.' : err.message, true);
     }
@@ -5563,6 +5577,7 @@ hatirlatma.baslat(tekrarGunleri);
 if (giris) hesap.girisBitir(giris);
 else hesap.esitle();
 kullanimiSay();
+import('./kart.js').catch(() => {}); // şimdiden alınır: uygulama açıkken yeni sürüm inerse onun kart.js'i eskisiyle karışmasın
 
 // Tarayıcıdan verileri kalıcı saklamasını iste: yer azalınca IndexedDB kendiliğinden silinmesin.
 // (Ana ekrana eklenmiş uygulamada genelde sessizce onaylanır; onaylanmasa da uygulama çalışır.)
@@ -5570,12 +5585,28 @@ navigator.storage?.persisted?.().then((kalici) => kalici || navigator.storage.pe
 
 if ('serviceWorker' in navigator) {
   let dokunuldu = false; // userActivation eski iPhone'larda yok
-  for (const olay of ['pointerdown', 'keydown']) addEventListener(olay, () => { dokunuldu = true; }, { once: true, capture: true });
+  let acildi = performance.timeOrigin;
+  let gizlendi = Infinity;
+  for (const olay of ['pointerdown', 'keydown']) addEventListener(olay, () => { dokunuldu = true; }, { capture: true });
   // Yeni sürüm arkada indi. Uygulama daha yeni açıldıysa ve bir şeye dokunulmadıysa hemen ona geçilir; yoksa sonraki açılışta
-  navigator.serviceWorker.addEventListener('controllerchange', async () => {
+  const yeniyeGec = async () => {
     const no = Number(SURUM.split('.')[1]); // 1.99 → yks-analiz-v99
     const eskiyim = (await caches.keys()).some((ad) => Number(ad.match(/^yks-analiz-v(\d+)$/)?.[1]) > no);
-    if (eskiyim && !giris && performance.now() < 20000 && !dokunuldu && bosta()) location.reload();
+    if (eskiyim && !giris && Date.now() - acildi < 20000 && !dokunuldu && !geriBildirimYazisi && bosta()) location.reload();
+  };
+  navigator.serviceWorker.addEventListener('controllerchange', yeniyeGec);
+  // Hiç kapatılmayan uygulama: uzun süre arkada kaldıysa dönüş, yeni açılış sayılır.
+  // Kısa gidişler sayılmaz: kameradan ya da galeriden dönerken yenilenirse seçilen fotoğraf kaybolur
+  document.addEventListener('visibilitychange', async () => {
+    if (document.visibilityState === 'hidden') {
+      gizlendi = Date.now();
+      return;
+    }
+    if (Date.now() - gizlendi < 30 * 60000) return;
+    acildi = Date.now();
+    dokunuldu = false;
+    yeniyeGec(); // dokunulduğu için geçilmemiş sürüm hazır olabilir
+    (await navigator.serviceWorker.getRegistration())?.update().catch(() => { /* internet yok */ });
   });
   // Bildirime dokunuldu, uygulama zaten açıktı: yazılan bir şey ya da açık pencere yoksa Tekrar açılır
   navigator.serviceWorker.addEventListener('message', (e) => {

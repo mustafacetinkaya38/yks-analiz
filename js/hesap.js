@@ -161,8 +161,17 @@ export const uyariyiKapat = () => birakip(async (h) => durumYaz({ ...h, hata: nu
 export function kayitDegisirken(is) {
   return kilitle(async () => {
     const h = await durum();
-    if (h) await durumYaz({ ...h, ...SIFIR, secim: h.oturum && !h.soru ? 'birlestir' : '', soru: h.soru });
-    return is();
+    if (!h) return is();
+    const cihazdaki = async () => (await gidecek([], 0)).metin;
+    const once = await cihazdaki();
+    await durumYaz({ ...h, ...SIFIR, secim: h.oturum && !h.soru ? 'birlestir' : '', soru: h.soru });
+    try {
+      return await is();
+    } catch (e) {
+      // Yüklenemedi, cihazdakiler aynı duruyor: hesaba daha gitmemiş silme ve düzeltmeler de unutulmasın
+      if (await cihazdaki().catch(() => null) === once) await durumYaz(h);
+      throw e;
+    }
   });
 }
 

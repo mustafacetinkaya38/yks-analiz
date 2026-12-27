@@ -14,7 +14,7 @@ const KOTA = 40; // bir hesabın sunucudaki fotoğraf hakkı; hangilerinin kalac
 const KOTA_PAYI = 50; // uygulama önce yenileri koyar, sonra eskileri siler; arada kota biraz aşılır
 const DOLU = 430e6; // ücretsiz veritabanı 500 MB; fotoğraf bundan sonra alınmaz ki kayıtlar yazılabilsin
 
-const bugun = () => new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10); // Türkiye günü
+const bugun = (ek = 0) => new Date(Date.now() + 3 * 3600e3 + ek * 864e5).toISOString().slice(0, 10); // Türkiye günü
 
 export default {
   async fetch(istek, env) {
@@ -86,7 +86,8 @@ function bildirimAdresi(adres, env) {
 async function hatirlat(veri, env) {
   const { adres, gun, saat } = veri ?? {};
   if (!bildirimAdresi(adres, env) || !/^20\d\d-\d\d-\d\d$/.test(gun) || !Number.isInteger(saat) || saat < 8 || saat > 22) return 400;
-  if (gun < bugun() || gun > new Date(Date.now() + 400 * 864e5).toISOString().slice(0, 10)) return 400;
+  // -1: Türkiye'nin batısındaki telefonda gün daha dönmemiş olabilir
+  if (gun < bugun(-1) || gun > new Date(Date.now() + 400 * 864e5).toISOString().slice(0, 10)) return 400;
   const { meta } = await env.DB.prepare("INSERT INTO sayac (gun, olay, adet) VALUES (?, 'hatirlat', 1) ON CONFLICT DO UPDATE SET adet = adet + 1 WHERE adet < ?").bind(bugun(), GUNLUK_HATIRLATMA).run();
   if (!meta.changes) return 429;
   await env.DB.prepare('INSERT INTO hatirlat (adres, gun, saat) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET gun = excluded.gun, saat = excluded.saat, kac = 0').bind(adres, gun, saat).run();
@@ -121,15 +122,16 @@ async function hatirlatmalariYolla(env) {
   const ertele = env.DB.prepare('UPDATE hatirlat SET gun = ?, kac = kac + 1 WHERE adres = ?');
   await env.DB.batch(results.map((x) => ertele.bind(gunSonra(HATIRLATMA_ARASI), x.adres)));
   const imzalar = new Map();
-  const yarin = env.DB.prepare('UPDATE hatirlat SET gun = ? WHERE adres = ?');
+  const yarin = env.DB.prepare('UPDATE hatirlat SET gun = ?, kac = MAX(0, kac - 1) WHERE adres = ?');
   const sonra = (await Promise.all(results.map(async ({ adres, kac }) => {
     const { origin } = new URL(adres);
     if (!imzalar.has(origin)) imzalar.set(origin, bildirimImzasi(origin, jwk, anahtar));
     const yanit = await fetch(adres, { method: 'POST', redirect: 'manual', headers: { Authorization: await imzalar.get(origin), TTL: '14400', Urgency: 'normal' } }).catch(() => null);
     await yanit?.body?.cancel();
     // 404, 410: izin kaldırılmış ya da uygulama silinmiş
-    if ([404, 410].includes(yanit?.status) || kac + 1 >= EN_COK_HATIRLATMA) return sil.bind(adres);
-    return !yanit || yanit.status === 429 || yanit.status >= 500 ? yarin.bind(gunSonra(1), adres) : null; // geçici arıza
+    if ([404, 410].includes(yanit?.status)) return sil.bind(adres);
+    if (!yanit || yanit.status === 429 || yanit.status >= 500) return yarin.bind(gunSonra(1), adres); // geçici arıza: gitmeyen bildirim sayılmaz
+    return kac + 1 >= EN_COK_HATIRLATMA ? sil.bind(adres) : null;
   }))).filter(Boolean);
   if (sonra.length) await env.DB.batch(sonra);
 }

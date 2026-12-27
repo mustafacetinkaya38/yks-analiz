@@ -68,7 +68,12 @@ export function fazlaSorular(deneme, sorular) {
     const ad = dersBul(deneme.tur, s.ders)?.bolum;
     return ad && (deneme.bolumler.find((b) => b.ad === ad) ?? deneme.bolumler.find((b) => ALT_DERSLER[b.ad]?.includes(ad)));
   };
-  const fazla = deneme.bolumler.map((b) => ({ ad: b.ad, y: b.y, b: b.b, ...say(sorular.filter((s) => bolumu(s) === b)) })).filter(asan);
+  // Sözelde Tarih-1 ile Tarih-2 (Coğrafya da) tek derstir: sorunun hangisinden geldiği bilinmez, birlikte sayılır
+  const ikincisi = (b) => b.ad.endsWith('-1') && deneme.bolumler.find((x) => x.ad === b.ad.replace(/1$/, '2'));
+  const fazla = deneme.bolumler.map((b) => {
+    const iki = ikincisi(b);
+    return { ad: iki ? b.ad.slice(0, -2) : b.ad, y: b.y + (iki?.y ?? 0), b: b.b + (iki?.b ?? 0), ...say(sorular.filter((s) => bolumu(s) === b)) };
+  }).filter(asan);
   if (fazla.length) return fazla;
   const { y, b } = toplamlar(deneme);
   return [{ ad: '', y, b, ...say(sorular) }].filter(asan);
@@ -136,7 +141,7 @@ export function nedenDokumu(denemeler, sorular) {
   for (const d of denemeler) {
     const kendi = sorular.filter((s) => s.denemeId === d.id);
     const g = kacanDagilimi(d, kendi);
-    const t = toplamlar(d);
+    const t = toplamlar({ bolumler: d.bolumler.filter((b) => !cozulmemis(b) || b.sureYetmedi) }); // hiç bakılmayan bölümün boşları kaçan sayılmaz
     for (const s of sayilanSorular(kendi, g)) yaz(s.hataTuru || '', 1, soruKaybi(s));
     const yanlis = Math.min(g.dikkat, t.y);
     yaz('dikkat', g.dikkat, yanlis * KAYIP.yanlis + (g.dikkat - yanlis) * KAYIP.bos);

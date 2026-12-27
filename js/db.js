@@ -341,7 +341,7 @@ export async function yedekOku(dosya) {
   const satirOku = async (satir) => {
     if (!veri) veri = JSON.parse(satir + ']}');
     else if (satir !== ']}') {
-      const s = JSON.parse(satir.replace(/,$/, ''));
+      const s = JSON.parse(satir.replace(/,\r?$/, '')); // \r: dosya Windows'ta açılıp kaydedilmiş
       if (typeof s.foto === 'string' && s.foto.startsWith('data:image/')) s.foto = await (await fetch(s.foto)).blob();
       veri.sorular.push(s);
     }

@@ -57,7 +57,7 @@ async function aboneOl() {
 // Telefondaki aboneliği ve sunucudaki kaydı siler. Biri olmazsa öteki yine denenir: abonelik bitince
 // sunucu ilk gönderimde geri çevrilir ve adresi o zaman siler
 async function birak(adres) {
-  const abone = await sinirli(navigator.serviceWorker?.getRegistration().then((k) => k?.pushManager?.getSubscription())).catch(() => null);
+  const abone = await sinirli(navigator.serviceWorker?.getRegistration().then((k) => k?.pushManager?.getSubscription()), '', 3000).catch(() => null); // açılamadıysa düğmeler bir 10 saniye daha beklemesin
   if (abone) await sinirli(abone.unsubscribe()).catch((e) => console.warn(e));
   const silinecek = adres ?? abone?.endpoint;
   if (silinecek) await yolla('/hatirlat-sil', { adres: silinecek }).catch((e) => console.warn(e));
