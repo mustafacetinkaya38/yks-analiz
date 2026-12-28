@@ -15,7 +15,7 @@ import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gunEkle, h
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.105';
+const SURUM = '1.106';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -5206,6 +5206,8 @@ async function gizlilikSayfasi(nereden) {
       <p>Site GitHub'da duruyor. Uygulama açılırken IP adresin gibi bağlantı bilgileri, her sitede olduğu gibi, barındıran şirkete
         (<a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub'ın gizlilik metni</a>) ulaşır.</p>
       ${hesapYazisi}${ek}
+      <h3>Kim sorumlu?</h3>
+      <p>Bize gelen bilgilerden veri sorumlusu olarak Mustafa Çetinkaya sorumludur.</p>
       <h3>Neden ve neye dayanarak?</h3>
       <p>Bunlar sen uygulamayı kullanırken internet üzerinden, otomatik olarak gelir. Kişisel Verilerin Korunması Kanunu'ndaki (KVKK) dayanağı:</p>
       <ul>
@@ -5220,7 +5222,7 @@ async function gizlilikSayfasi(nereden) {
       <h3>Nasıl silerim?</h3>
       <p>Bir denemeyi Düzenle ekranının altından, hepsini Ayarlar'daki <b>Bütün verilerimi sil</b>'den silersin. Yedeğin yoksa geri gelmez.</p>
       <h3>Sorun ya da başvuru</h3>
-      <p>Instagram'da <a href="${GERI_BILDIRIM}" target="_blank" rel="noopener">@optikkaydi</a> hesabına yaz.</p>
+      <p>Verilerinle ilgili bir isteğin varsa <a href="mailto:optikkaydi@gmail.com">optikkaydi@gmail.com</a> adresine yaz. Başka bir sorun için Instagram'da <a href="${GERI_BILDIRIM}" target="_blank" rel="noopener">@optikkaydi</a> hesabına da yazabilirsin.</p>
       <p class="soluk kucuk">Son değişiklik: 28 Aralık 2026</p>
     </section>`;
 }
