@@ -58,7 +58,7 @@ async function istek(token, yol, { yontem = 'GET', govde, tur = 'application/vnd
       cache: 'no-store',
       headers: { Authorization: `Bearer ${token}`, Accept: tur },
       body: govde ? JSON.stringify(govde) : undefined,
-      signal: AbortSignal.timeout(90000),
+      signal: AbortSignal.timeout?.(90000),
     });
   } catch {
     throw new BulutHatasi('GitHub\'a ulaşılamadı. İnternet gelince yeniden denenecek.');

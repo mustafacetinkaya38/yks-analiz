@@ -15,7 +15,7 @@ import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gunEkle, h
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.104';
+const SURUM = '1.105';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -5197,20 +5197,31 @@ async function gizlilikSayfasi(nereden) {
       <p>Netlerini, optik kartını, deneme özetini ya da yedek dosyanı paylaşırsan o çıkar. Deneme özetinde konuların ve soruların neden kaçtığı da yazar.</p>
       <p>Kaç kişinin kullandığını bilmek için uygulama bize şunları sayı olarak bildirir: ilk kez açıldı, bu ay açıldı, ilk deneme girildi,
         üçüncü deneme girildi. Kim olduğun, netin ya da konuların gitmez; bizde yalnızca o günün toplamı durur.</p>
-      <p>Uygulamadan bize yazarsan yazdığın metin, tarih ve uygulamanın sürümü gelir, adın gelmez. Yazına adını ya da numaranı ekleme.
+      <p>Uygulamadan bize yazarsan yazdığın metin, tarih ve uygulamanın sürümü gelir, adın gelmez. Yazına adını ya da numaranı ekleme. Yazılar biz silene kadar durur; hangisinin senin olduğunu bilemeyiz.
         Instagram'dan yazarsan mesajın hesabınla gelir.</p>
       <p>Hatırlatmayı açarsan telefonunun bildirim adresi, seçtiğin saat ve sıradaki bildirimin günü sunucumuza yazılır; kaç sorun olduğu ya da
-        konuların yazılmaz. Bildirim, tarayıcının sahibi olan şirketin (Google, Apple, Mozilla ya da Microsoft) üzerinden gelir. Kapatınca sunucudan silinir; o an internetin yoksa sıradaki bildirim denemesinde silinir.</p>
+        konuların yazılmaz. Bildirim, tarayıcının sahibi olan şirketin (Google, Apple, Mozilla ya da Microsoft) üzerinden gelir. Kapatınca sunucudan silinir; uygulamayı hiç açmazsan üçüncü bildirimden sonra da silinir. Kapattığın an internetin yoksa sıradaki bildirim denemesinde silinir.</p>
       <p>Bunlar Cloudflare'daki küçük sunucumuza gider. Bağlanırken IP adresin Cloudflare'a ulaşır
-        (<a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">gizlilik metni</a>); biz onu kaydetmeyiz.</p>
+        (<a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">gizlilik metni</a>); biz onu yalnızca art arda gelen istekleri sınırlamak için o an kullanırız, kaydetmeyiz.</p>
       <p>Site GitHub'da duruyor. Uygulama açılırken IP adresin gibi bağlantı bilgileri, her sitede olduğu gibi, barındıran şirkete
         (<a href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement" target="_blank" rel="noopener">GitHub'ın gizlilik metni</a>) ulaşır.</p>
       ${hesapYazisi}${ek}
+      <h3>Neden ve neye dayanarak?</h3>
+      <p>Bunlar sen uygulamayı kullanırken internet üzerinden, otomatik olarak gelir. Kişisel Verilerin Korunması Kanunu'ndaki (KVKK) dayanağı:</p>
+      <ul>
+        <li>Hatırlatma${hesapVar ? ' ve hesap' : ''}: senin açtığın hizmeti verebilmek (madde 5/2-c).</li>
+        <li>Kullanan sayısı, bize yazdıkların ve bağlantı bilgin: uygulamayı düzeltmek ve sunucuyu korumak için meşru menfaatimiz (madde 5/2-f).</li>
+      </ul>
+      <p>Hiçbirini satmayız, reklam için kullanmayız. Yalnızca yukarıda adı geçen şirketlere, siteyi, sunucuyu ve bildirimi çalıştırmak için gider. Bu şirketlerin sunucuları yurt dışındadır.</p>
+      <h3>Hakların</h3>
+      <p>KVKK'nın 11. maddesine göre verinin işlenip işlenmediğini, ne için kullanıldığını ve yurt içinde ya da dışında kime gittiğini sorabilirsin. Yanlışsa düzeltilmesini, gerekmiyorsa silinmesini ve bunun verinin gittiği yerlere de bildirilmesini isteyebilirsin.
+        Yalnızca otomatik bir incelemeyle aleyhine çıkan sonuca itiraz edebilir, kanuna aykırı kullanımdan zarar gördüysen zararının giderilmesini isteyebilirsin.</p>
+      <p>Başvurunu en geç 30 gün içinde, ücretsiz cevaplarız. Cevabı yeterli bulmazsan Kişisel Verileri Koruma Kurulu'na şikâyet edebilirsin.</p>
       <h3>Nasıl silerim?</h3>
       <p>Bir denemeyi Düzenle ekranının altından, hepsini Ayarlar'daki <b>Bütün verilerimi sil</b>'den silersin. Yedeğin yoksa geri gelmez.</p>
-      <h3>Sorun olursa</h3>
+      <h3>Sorun ya da başvuru</h3>
       <p>Instagram'da <a href="${GERI_BILDIRIM}" target="_blank" rel="noopener">@optikkaydi</a> hesabına yaz.</p>
-      <p class="soluk kucuk">Son değişiklik: 24 Aralık 2026</p>
+      <p class="soluk kucuk">Son değişiklik: 28 Aralık 2026</p>
     </section>`;
 }
 
@@ -5561,7 +5572,11 @@ async function sahipsizYarimlariSil() {
   }
 }
 
-window.addEventListener('hashchange', yonlendir);
+window.addEventListener('hashchange', () => {
+  // Telefonda kaydırarak geri gidilince büyük fotoğraf ve kart yeni sayfanın üstünde kalmasın. Kesme ekranı kalır: çizilen kutular kaybolmasın
+  document.querySelectorAll('dialog.buyuk-foto, dialog.kart-ekrani').forEach((x) => x.close());
+  yonlendir();
+});
 const giris = hesap.donusuOku(); // Google'dan dönüldüyse Ayarlar açılır
 // Planı olan kullanıcı uygulamayı açınca önce bugünün işlerini görür; olmayan denemelerini
 const acilis = !location.hash && await planOku().catch(() => null);

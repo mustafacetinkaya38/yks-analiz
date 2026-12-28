@@ -7,7 +7,8 @@ import { gunEkle, yerelGun } from './program.js';
 import { yolla } from './sayac.js';
 
 // Sunucudaki gizli imza anahtarının açık yarısı; değişirse eski abonelikler çalışmaz
-const ACIK_ANAHTAR = 'BMteu3WcSv7avpx7_NuUdjH68VmAjOpbK580rOtCUiGcqdkardyBS-qgc4gHqztXn7_LVjge_amFF_yk1ABnzZk';
+// Metin olarak da verilebilir ama bazı iPhone sürümleri yalnızca bayt dizisi alıyor olabilir; dizi her yerde çalışır
+const ACIK_ANAHTAR = Uint8Array.from(atob('BMteu3WcSv7avpx7_NuUdjH68VmAjOpbK580rOtCUiGcqdkardyBS-qgc4gHqztXn7_LVjge_amFF_yk1ABnzZk'.replace(/-/g, '+').replace(/_/g, '/')), (x) => x.charCodeAt(0));
 const AYAR = 'hatirlatma'; // { saat, adres: sunucuya yazılan bildirim adresi, giden: en son gönderilen }
 export const SAATLER = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22];
 export const VARSAYILAN_SAAT = 18;
