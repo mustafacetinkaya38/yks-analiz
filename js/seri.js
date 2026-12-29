@@ -5,7 +5,8 @@
 //
 // 'seri' ayarı: [{ id: gün, isler: [{ id, ad }] }]; son günlerden eskisi { id: gün, sonuc: 'tam' | 'kurtarildi' | 'kacti' }.
 // Günün işleri ayrıca saklanır: program sonradan değişince (haftayı toparla, koçun planı) geçmiş gün değişmesin.
-// Bugünün kaydı programla birlikte yenilenir, gün dönünce donar. Seri özelliğin ilk açıldığı günden başlar.
+// Bugünün kaydı programla birlikte yenilenir, gün dönünce donar.
+// Kayıttan önceki günler de sayılır: ilk kayıttan geriye doğru, işleri zamanında bitmiş günler; işi olmayan ya da eksik kalan güne gelince durur.
 
 import { gunEkle, programDurumu, yerelGun } from './program.js';
 
@@ -69,7 +70,15 @@ export function seriKaydi(seri, girdi, simdi = Date.now(), ayar = SERI_AYARI) {
   const yeni = new Map(bugune.map((k) => [k.id, k]));
   const ilk = son && son < gun ? gunEkle(son, 1) : gun;
   for (let g = ilk < gunEkle(gun, -EN_ESKI) ? gunEkle(gun, -EN_ESKI) : ilk; g <= gun; g = gunEkle(g, 1)) yeni.set(g, { id: g, isler: gununIsleri(girdi, g) });
-  if (!son && !yeni.get(gun).isler.length) return null; // programı hiç olmamış
+  // Eksik kalan gün de yazılır: sonradan programdan çıkarsa daha geriye gidilmesin
+  const tamMi = (g) => seriDurumu([yeni.get(g)], girdi.biten, simdi, ayar).sonuclar.get(g);
+  let g = [...yeni.keys()].sort()[0];
+  while (tamMi(g) !== 'kacti' && (g = gunEkle(g, -1)) >= gunEkle(gun, -EN_ESKI)) {
+    const isler = gununIsleri(girdi, g);
+    if (!isler.length) break;
+    yeni.set(g, { id: g, isler });
+  }
+  if (![...yeni.values()].some((k) => k.sonuc || k.isler.length)) return null; // programı hiç olmamış
   const { sonuclar } = seriDurumu([...yeni.values()], girdi.biten, simdi, ayar);
   const sonuc = [...yeni.values()].sort((a, b) => a.id.localeCompare(b.id)).flatMap((k) => (k.sonuc || k.id >= gunEkle(gun, -ayrintiGun(ayar)) ? [k]
     : k.isler.length ? [{ id: k.id, sonuc: sonuclar.get(k.id) }] : []));

@@ -349,7 +349,7 @@ function kurulumCiz() {
         dugme.textContent = 'Kopyalandı';
       } catch {
         getSelection().selectAllChildren(kutu.querySelector('.site-adresi'));
-        dugme.textContent = 'Kopyalanamadı, adrese basılı tut';
+        dugme.textContent = 'Adrese basılı tut';
       }
     });
   } else if (iosMu) {
@@ -798,7 +798,7 @@ function siradakiDeneme({ siradaki, kalan }, denemeler, sorular) {
       <h2 id="takvimBaslik">${yaklasanGun(siradaki[0].tarih, kalan)} ${turler.map((t) => esc(sinavAdi(t))).join(' ve ')}${kalan > 1 ? `, ${kalan} gün kaldı` : ' denemen var'}</h2>
       ${adlar.length ? `<p class="soluk kucuk">${adlar.join(', ')}</p>` : ''}
       ${ozet}
-      ${kalan ? '' : siradaki.map((x) => `<a class="buton genis" href="#/yeni/${esc(x.id)}">${siradaki.length > 1 ? `${esc(denemeAdi(x))}: sonucu gir` : 'Bitince sonucunu gir'}</a>`).join('')}
+      ${kalan ? '' : siradaki.map((x) => `<a class="buton genis" href="#/yeni/${esc(x.id)}">${siradaki.length > 1 ? `<span class="kisalan">${esc(denemeAdi(x))}</span>: sonucu gir` : 'Bitince sonucunu gir'}</a>`).join('')}
     </section>`;
 }
 
@@ -1007,6 +1007,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
   const brans = ilk && bransMi(ilk);
 
   const seriSatiri = seri ? seriYazisi(seri) : '';
+  if (yer.isConnected) document.getElementById('ustBaslik').innerHTML = `Bugün${seri?.sayi ? seriAtesi(seri.sayi) : ''}`;
   const ilerleme = toplam ? `
     <div class="ilerleme">
       <div class="ilerleme-cubuk" aria-hidden="true">${Array.from({ length: toplam }, (_, i) =>
@@ -1227,8 +1228,13 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
 
 // ---- Seri (hesabı seri.js'te) ----
 
+// "Bugün" başlığının yanındaki ateş; başka sayfaya geçince ustCubuk başlıkla birlikte siler
+const seriAtesi = (sayi) => `<span class="seri-ates" role="img" aria-label="${sayi} günlük seri"><svg viewBox="0 0 24 24" aria-hidden="true">
+  <path fill="#ff6a1a" d="M12.6 1.5c.6 3.4-1 5.2-2.700 7.100C8.300 10.400 6 12.300 6 15.700 6 19.700 8.900 22.500 12.200 22.500s6.300-2.700 6.300-6.700c0-3-1.500-5.300-2.900-6.900-.1 1.700-.7 2.800-1.700 3.500.6-4-.1-8-1.300-10.900Z"/>
+  <path fill="#ffc53d" d="M12.300 13.200c.2 1.700-2.700 2.700-2.700 5.300 0 1.900 1.300 3 2.700 3s2.700-1.100 2.700-3c0-2.300-1.700-3.300-2.700-5.300Z"/></svg><span>${sayi}<span class="seri-gun"> gün</span></span></span>`;
+
 function seriYazisi({ sayi, bugun: durum, kurtar, hakBitti, donen }) {
-  const yazi = sayi ? `<b>${sayi} günlük seri</b>${donen ? ', kaçan günü tamamladın, geri geldi' : durum === 'acik' ? ', bugünün programı bitince bir artar' : ''}`
+  const yazi = sayi ? [donen && 'Kaçan günü tamamladın, serin geri geldi.', durum === 'acik' && `Bugünün programı bitince serin <b>${sayi + 1} gün</b> olur`].filter(Boolean).join(' ')
     : hakBitti ? 'Serin bozuldu. O ayın geri getirme hakları bitmişti.'
     : durum === 'acik' && !kurtar ? 'Bugünün programını bitirirsen serin başlar' : '';
   return yazi && `<p class="seri-satir">${yazi}</p>`;
@@ -2856,7 +2862,7 @@ const fotoAlani = (tekSoru = false) => `
         <label class="buton${tekSoru ? '' : ' birincil'}">${simge('sayfa')}<span>Sayfa çek<small>Birden çok soru</small></span>
           <input type="file" id="kamera" accept="image/*" capture="environment" class="gizli-dosya">
         </label>
-        <label class="buton">${simge('galeri')}<span>Galeriden fotoğraf seç</span>
+        <label class="buton">${simge('galeri')}<span>Galeriden<small>Fotoğraf seç</small></span>
           <input type="file" id="galeri" accept="image/*" multiple class="gizli-dosya">
         </label>
       </div>
@@ -4227,7 +4233,7 @@ async function nedenlerSayfasi(id) {
       yer.innerHTML = '<p class="kucuk soluk">Bu konu işlerinde var.</p>';
       return false;
     }
-    yer.innerHTML = `<button type="button" class="buton birincil genis" data-tekrar="${is}">${KONU_ISLERI[is].dugme}: ${esc(s.konu)}</button>
+    yer.innerHTML = `<button type="button" class="buton birincil genis" data-tekrar="${is}" aria-label="${KONU_ISLERI[is].dugme}: ${esc(s.konu)}">${KONU_ISLERI[is].dugme}</button>
       <p class="kucuk soluk">Eklemeyeceksen kaydırıp geç.</p>`;
     return true;
   }
@@ -5247,7 +5253,7 @@ async function hesapCiz() {
         program && hesaptaProgram ? ' Birleştirirsen haftalık program olarak hesabındaki kalır.' : ''}</p>
       <div class="satir">
         <button class="buton birincil" type="button" id="hesapBirlestir">İkisini birleştir</button>
-        <button class="buton" type="button" id="hesapGetir">Yalnızca hesabımdakiler kalsın</button>
+        <button class="buton" type="button" id="hesapGetir">Yalnızca hesabımdakiler</button>
         <button class="buton" type="button" id="hesapCik">Çıkış yap</button>
       </div>
       ${mesaj('', '')}

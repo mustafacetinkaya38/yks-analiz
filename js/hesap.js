@@ -228,8 +228,8 @@ export function birlestir(taban, yerel, uzak, hesaptaki = false) {
       // Serinin geçmiş günleri en son kaydeden cihazdan: uzun süre açılmamış cihaz aradaki günleri eski programdan doldurur
       const secilen = !taban || (ad === 'seri' && !hesaptaki) ? u.get(id) ?? y.get(id)
         : ky === kt || (!ky && ku !== kt) ? u.get(id) : y.get(id);
-      // Onun doldurduğu, sunucuda hiç olmayan eski günler de alınmaz
-      if (ad === 'seri' && taban && !hesaptaki && u.size && !u.has(id) && id < [...u.keys()].sort().at(-1)) continue;
+      // Onun doldurduğu, sunucuda hiç olmayan aradaki günler de alınmaz (sunucudaki ilk günden öncesi seri.js'in geriye doğru saydıkları, onlar alınır)
+      if (ad === 'seri' && taban && !hesaptaki && u.size && !u.has(id) && id > [...u.keys()].sort()[0] && id < [...u.keys()].sort().at(-1)) continue;
       if (secilen) sonuc[ad].set(id, secilen);
     }
   }

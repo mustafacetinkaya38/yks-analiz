@@ -121,6 +121,8 @@ details[open] > summary:not(:has(.simge))::after { margin-bottom: -2px; transfor
 /* Dört ana sekme: büyük başlık */
 .ust.buyuk { position: static; background: none; grid-template-columns: minmax(0, 1fr) auto; min-height: 0; padding: calc(env(safe-area-inset-top) + 22px) var(--yan) 0; }
 .ust.buyuk h1 { grid-column: 1; padding-left: 8px; font-size: 36px; line-height: 1.15; letter-spacing: -.04em; text-align: left; }
+.seri-ates { display: inline-flex; align-items: center; gap: 3px; margin-left: 12px; vertical-align: middle; font-size: 18px; letter-spacing: -.01em; }
+.seri-ates svg { width: 26px; height: 26px; }
 .ust.buyuk .ust-sag { grid-column: 2; }
 .ust.marka h1 { padding: 0; font-size: 15px; font-weight: 400; letter-spacing: 0; color: var(--soluk); }
 .ust-sag a.ust-giris { min-height: 44px; padding: 0 18px; font-size: 15px; }
@@ -164,11 +166,13 @@ body.soru-sayfasi .alt-menu { display: none; }
 .buton {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 54px; padding: 10px 22px;
   border: 0; border-radius: 30px; background: var(--yuzey); color: var(--yazi);
-  font: inherit; font-weight: 600; line-height: 1.25; text-align: center; text-decoration: none; cursor: pointer;
+  font: inherit; font-weight: 600; line-height: 1.25; text-align: center; text-decoration: none; white-space: nowrap; cursor: pointer;
 }
 .buton.birincil { background: var(--mavi); color: #fff; }
 .buton.tehlike { color: var(--kirmizi); }
 .buton.genis { display: flex; width: 100%; }
+.buton:has(> .kisalan) { gap: 0; }
+.kisalan { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .buton.birincil.genis { min-height: 60px; font-size: 18px; }
 .buton:disabled { opacity: .55; cursor: default; }
 /* İkincil iş: yalnızca mavi yazı */
@@ -617,7 +621,7 @@ select:disabled { color: var(--soluk); opacity: 1; }
 .secim-durum { margin-top: 10px; }
 .secim-okuma { margin: 6px 4px 0; line-height: 1.3; font-size: 12px; }
 .secim-alt { display: flex; gap: 10px; justify-content: center; padding: 12px var(--yan) calc(16px + env(safe-area-inset-bottom)); background: var(--menu); }
-.secim-alt .buton { flex: 1; max-width: 270px; }
+.secim-alt .buton { flex: 1 1 auto; max-width: 270px; padding-inline: 14px; }
 
 /* ---------- Soru kesme ---------- */
 .kes-ekrani { overflow: hidden; }
@@ -648,7 +652,7 @@ select:disabled { color: var(--soluk); opacity: 1; }
 .kes-ekrani [data-deger="yanlis"][aria-pressed="true"] { background: #c2272d; }
 .kes-kutu.tekrar { --k: #1c5cff; }
 .kes-ekrani [data-deger="tekrar"][aria-pressed="true"] { background: #1c5cff; }
-.kes-ekrani .secim-alt [data-deger] { padding-inline: 8px; line-height: 1.15; }
+.kes-ekrani .secim-alt [data-deger] { padding-inline: 10px; font-size: 15px; }
 .kes-ekrani .secim-alt .tehlike { flex: none; padding-inline: 16px; }
 
 /* ---------- Net kartı, gizlilik ---------- */
@@ -940,10 +944,20 @@ button.gorev-ad { width: 100%; padding: 0; border: 0; background: none; font-fam
 .odak-sayac { margin: 6px 0 20px; font-size: 64px; font-weight: 600; line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .is-sayac { margin: 22px 0 -8px; }
 .siradaki:has(.gorev-sonuc) :is(.is-sayac, [data-sure]) { display: none; }
-.siradaki-dugmeler [data-sure] { padding-inline: 14px; white-space: nowrap; }
+.siradaki-dugmeler [data-sure] { padding-inline: 14px; }
 .odak .alan { margin-bottom: 16px; }
 .odak p.kucuk { margin: 12px 0 0; }
 
+/* Dar telefon: düğme yazıları tek satırda kalsın */
+@media (max-width: 359px) {
+  .buton { padding-inline: 16px; }
+  .buton.birincil.genis { padding-inline: 10px; font-size: 17px; }
+  .foto-sec .buton { padding-inline: 14px; }
+  .kes-ekrani .secim-alt { gap: 6px; padding-inline: 10px; }
+  .kes-ekrani .secim-alt [data-deger] { padding-inline: 5px; font-size: 13px; }
+  .kes-ekrani .secim-alt .tehlike { padding-inline: 8px; font-size: 13px; }
+  .ust:has(.ust-giris) .seri-gun { display: none; }
+}
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
 
 /* Kayıt yazılamadı uyarısı: hangi sayfada olursa olsun alt menünün üstünde */
