@@ -13,9 +13,11 @@
 // Denemedeki yanlıştan kendiliğinden iş yazılmaz; konuyu öğrenci ekler (kullanıcı kararı, 2026-12-23).
 // Biten işler öbürleri gibi 'gorevler' ayarında durur.
 
-import { SINAVLAR, toplamlar } from './sinavlar.js';
+import { enCokNet, haftaKaldi, SINAVLAR, toplamlar } from './sinavlar.js';
 import { dersBul, dersler } from './konular.js';
 import { cozulmemis } from './rapor.js';
+import { NET_SAAT, TABAN } from './hedef-ayar.js';
+import { hedefSeviyesi } from './siralama.js';
 
 export const CEVAP = 'cevap';
 export const ALANLAR = { AYT: 'Sayısal', 'AYT-EA': 'Eşit ağırlık', 'AYT-SOZ': 'Sözel', YDT: 'Dil', TYT: 'Yalnızca TYT' };
@@ -69,6 +71,51 @@ export function zorDersler(denemeler, alan) {
   };
   return programDersleri(alan).map((d) => ({ anahtar: d.anahtar, kayip: kayip(d) })).filter((x) => x.kayip > 0)
     .sort((a, b) => b.kayip - a.kayip).slice(0, 3).map((x) => x.anahtar);
+}
+
+// ---- Net hedefi ----
+
+// Dersin son denemelerdeki yapılma oranı (net / soru); hiç çözülmediyse null
+function netOrani(denemeler, d) {
+  const l = sonDenemeler(denemeler, d.tur).flatMap((x) => x.bolumler.filter((b) => d.bolumuMu(b) && !cozulmemis(b)));
+  const t = toplamlar({ bolumler: l });
+  return l.length ? Math.max(0, t.net) / (t.d + t.y + t.b) : null;
+}
+
+// Hedefe göre ders ağırlıkları: Map(anahtar → ağırlık). Hedefin dersteki açığı = hedef netin sınava oranı − dersin oranı.
+// Hedef ya da hedefi olan sınavdan deneme yoksa null: dağılım hedefsizken neyse odur.
+function hedefAgirliklari({ cevap, denemeler, hedefler = [] }, zor) {
+  const dersleri = programDersleri(cevap.alan).map((d) => {
+    const hedef = hedefler.find((h) => h.id === d.tur);
+    const oran = hedef ? netOrani(denemeler, d) : null;
+    return { ...d, acik: oran === null ? null : Math.max(0, hedef.net / enCokNet(d.tur) - oran) };
+  });
+  const bilinen = dersleri.filter((d) => d.acik !== null);
+  if (!bilinen.length) return null;
+  const topla = (l, alan) => l.reduce((t, d) => t + alan(d), 0);
+  const orta = topla(bilinen, (d) => d.acik * d.soru) / topla(bilinen, (d) => d.soru); // açığı bilinmeyen ders ortalama sayılır
+  const seviye = programTurleri(cevap.alan).length > 1 ? hedefSeviyesi(hedefler) : null;
+  const pay = (tur) => (!seviye ? 1 : (tur === 'TYT' ? seviye.tyt : 1 - seviye.tyt) / topla(dersleri.filter((d) => d.tur === tur), (d) => d.soru));
+  return new Map(dersleri.map((d) => [d.anahtar, d.soru * pay(d.tur) * (TABAN + (d.acik ?? orta * (zor.includes(d.anahtar) ? 2 : 1)))]));
+}
+
+// Hedefe kalan net, sınava kadarki ders saatine sığıyor mu? Sığıyorsa ya da bilinmiyorsa null.
+// { gereken, var: saat, haftalik: haftada eklenmesi gereken saat }; netin kaç saat istediği yaklaşıktır (hedef-ayar.js)
+export function hedefSigmiyor({ cevap, denemeler, hedefler = [], gunlukDk = 0 }, gun) {
+  const hafta = haftaKaldi(gun) + (cevap.sinif === '11' ? 52 : 0);
+  if (hafta < 1) return null;
+  const gereken = programTurleri(cevap.alan).reduce((t, tur) => {
+    const hedef = hedefler.find((h) => h.id === tur);
+    const son = sonDenemeler(denemeler, tur);
+    if (!hedef || !son.length) return t;
+    return t + NET_SAAT[tur] * Math.max(0, hedef.net - son.reduce((a, d) => a + toplamlar(d).net, 0) / son.length);
+  }, 0);
+  const haftalikDk = cevap.saat.reduce((t, _, i) => {
+    const g = gunKur(cevap, gunEkle('2026-12-28', i), { gunluk: gunlukDk, ev: cevap.denemeGunleri.includes(i) ? 'TYT' : null }); // 28 Aralık 2026 Pazartesi
+    return t + g.adet * g.dk;
+  }, 0);
+  const saat = haftalikDk / 60 * hafta;
+  return gereken <= saat ? null : { gereken: Math.round(gereken), var: Math.round(saat), haftalik: Math.ceil((gereken - saat) / hafta) };
 }
 
 // ---- Konu takibi ----
@@ -316,11 +363,14 @@ const AYNI = 'aynı konudan soru çöz'; // o gün aynı dersin ikinci işi (gun
 
 // Günleri dersler doldurur: sınavdaki soru sayısı, zorlanılan ders ve bitmemiş konu ağırlığı artırır.
 // Son haftalarda (gecmis: o haftaların işleri) payından az yer almış ders önce gelir; az sorulu dersler böylece birkaç haftada bir sıraya girer.
-function dersDoldurucu({ cevap, denemeler }, gecmis, gun) {
+// Net hedefi varsa soru sayısı ve zorluğun yerini hedefe kalan açık alır (hedefAgirliklari).
+function dersDoldurucu(girdi, gecmis, gun) {
+  const { cevap, denemeler } = girdi;
   const zor = zorDersler(denemeler, cevap.alan) ?? cevap.zor;
+  const hedefli = hedefAgirliklari(girdi, zor);
   let havuz = programDersleri(cevap.alan).map((d) => {
     const bitti = siradakiKonu(cevap, d.anahtar, gun) === '';
-    return { ...d, bitti, sayi: 0, agirlik: d.soru * (zor.includes(d.anahtar) ? 2 : 1) * (bitti ? 0.6 : 1) };
+    return { ...d, bitti, sayi: 0, agirlik: (hedefli ? hedefli.get(d.anahtar) : d.soru * (zor.includes(d.anahtar) ? 2 : 1)) * (bitti ? 0.6 : 1) };
   });
   const odak = cevap.tarz === 'tek' && havuz.filter((d) => !d.bitti).sort((a, b) => b.agirlik - a.agirlik)[0];
   if (odak) { // yarım kalan tek ders, yanında yalnızca bitenlerin testi (üçte bir)
@@ -359,7 +409,7 @@ const kimlikci = (damga) => { let n = 0; return () => `p-${damga}-${n++}`; };
 
 // Bugünden başlayan 7 günlük yeni kayıt; ilk sırada döner. Yerine geçtiği hafta daha dolmadıysa onun yeni hali de gelir:
 // yapılmayan işleri silinir, bugün bitirilenler yeni haftanın ilk gününe taşınır ve o günün yerinden düşülür.
-// girdi: { cevap, denemeler, sorular, takvim, kayitlar, biten: 'gorevler' ayarı, gunlukDk?: her günkü paragraf ve problemin süresi }
+// girdi: { cevap, denemeler, sorular, takvim, kayitlar, biten: 'gorevler' ayarı, gunlukDk?: her günkü paragraf ve problemin süresi, hedefler?: net hedefleri (db.js) }
 // simdi: hafta ileri bir günden başlıyorsa bugün (dondur)
 export function haftaKur(girdi, gun, damga = Date.now().toString(36), simdi = gun) {
   const { cevap, takvim, biten, gunlukDk } = girdi;

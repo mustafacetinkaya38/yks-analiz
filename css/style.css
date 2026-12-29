@@ -910,6 +910,21 @@ a.gorev-ad[target] { color: var(--ana-renk); }
 .gunluk-gidisat li span:first-child { flex: 0 0 104px; }
 .gunluk-gidisat p { margin: 0; }
 .kacan-isler { margin-top: 14px; }
+#hedefForm > * { margin-bottom: 18px; }
+#hedefForm .alan { margin: 18px 0 0; }
+#hedefForm .alan .kucuk { font-weight: 400; }
+#hedefForm > p { padding-inline: 8px; }
+.onay-satiri { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-top: 10px; }
+.onay-satiri input { flex: none; width: 24px; height: 24px; margin: 0; accent-color: var(--mavi); }
+.hedef-sonuc ul { list-style: none; margin: 0 0 12px; padding: 0; }
+.hedef-sonuc li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 6px 0; }
+.hedef-sonuc li b { font-size: 22px; letter-spacing: -.03em; white-space: nowrap; }
+.hedef-sonuc p, .hedef-sigmiyor p { margin: 0; }
+.hedef-dikkat { margin-top: 10px !important; font-weight: 500; }
+.hedef-sigmiyor { margin-bottom: 18px; }
+.hedef-sigmiyor h3 { margin-top: 0; }
+.hedef-sigmiyor .siradaki-dugmeler { margin-top: 14px; }
+.hedef-baglanti { margin: 4px 0 0; }
 #toparlandi { margin: 14px 0 0; }
 
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }

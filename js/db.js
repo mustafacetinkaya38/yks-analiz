@@ -11,6 +11,7 @@
 
 import { gunlukGecerliMi } from './gunluk.js';
 import { bekleyenleriSil, CEVAP, kayitlariEkle, programGecerliMi } from './program.js';
+import { PUAN_TURLERI } from './hedef-ayar.js';
 import { SINAVLAR } from './sinavlar.js';
 import { KONU_ISLERI } from './tekrar.js';
 
@@ -203,13 +204,17 @@ export async function denemeTakvimi() {
 export const takvimeEkle = (...yeni) => ayarDegistir('denemeTakvimi', (l = []) => [...l, ...yeni.map(({ tarih, tur, ad }) => ({ id: yeniId(), tarih, tur, ad }))]);
 export const takvimdenSil = (id) => ayarDegistir('denemeTakvimi', (l = []) => l.filter((x) => x.id !== id));
 
-// Hedef net: [{ id: sınav türü, net }]
+// Hedef net: [{ id: sınav türü, net, kaynak?: 'siralama', puanTuru?, siralama?, diploma?, yerlesti? }]. Son beşi sıralama hedefinden
+// hesaplanan nette (siralama.js); elle değiştirilince düşer. Program derslerin payını buradan ayarlar (program.js).
 export async function hedefNetler() {
   return (await ayarGetir('hedefNetler')) ?? [];
 }
 
 // net null ise hedef silinir
 export const hedefYaz = (tur, net) => ayarDegistir('hedefNetler', (l = []) => [...l.filter((x) => x.id !== tur), ...(net ? [{ id: tur, net }] : [])]);
+// Hedef sayfası hepsini birden yazar: silinen, sıralamadan gelen eski hedef başka alandan kalmasın
+export const hedefleriYaz = (yeni, silinen = []) => ayarDegistir('hedefNetler', (l = []) => [
+  ...l.filter((x) => x.kaynak !== 'siralama' && !silinen.includes(x.id) && !yeni.some((y) => y.id === x.id)), ...yeni]);
 
 // Her gün paragraf ve problem: [{ id: 'paragraf' | 'problem', adet }]
 export async function gunlukSoru() {
@@ -367,6 +372,11 @@ export async function herSeyiSil() {
   await bitince(tx);
 }
 
+// Net elle yazıldıysa bu alanlar yoktur
+const siralamaHedefiMi = (x) => x.kaynak === undefined || (x.kaynak === 'siralama' && Object.hasOwn(PUAN_TURLERI, x.puanTuru)
+  && Number.isInteger(x.siralama) && x.siralama > 0 && [undefined, true].includes(x.yerlesti)
+  && (x.diploma === undefined || (Number.isFinite(x.diploma) && x.diploma >= 50 && x.diploma <= 100)));
+
 const bozuk = () => new Error('Yedek dosyası bozuk görünüyor. Cihazdaki verilere dokunulmadı.');
 
 // Dışarıdan gelen kaydı (yedek dosyası, GitHub, hesap) denetler; fotoğraflara bakmaz
@@ -396,7 +406,7 @@ export function yedekDenetle(veri) {
     && [x.id, x.tur, x.ad].every((y) => typeof y === 'string') && /^\d{4}-\d\d-\d\d$/.test(x.tarih) && tarihMi(x.tarih)))) throw bozuk();
   if (veri.program !== undefined && !programGecerliMi(veri.program)) throw bozuk();
   if (veri.hedefNetler !== undefined && !(Array.isArray(veri.hedefNetler) && veri.hedefNetler.every((x) => x && typeof x.id === 'string'
-    && Number.isFinite(x.net) && x.net > 0))) throw bozuk();
+    && Number.isFinite(x.net) && x.net > 0 && siralamaHedefiMi(x)))) throw bozuk();
   if (veri.gunlukSoru !== undefined && !gunlukGecerliMi(veri.gunlukSoru)) throw bozuk();
   for (const s of veri.sorular || []) {
     if (!s || typeof s.id !== 'string' || !s.id || typeof s.denemeId !== 'string') throw bozuk();

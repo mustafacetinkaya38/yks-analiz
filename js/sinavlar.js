@@ -171,6 +171,8 @@ export function sinavaKalan(gun) {
   return `YKS'ye ${Math.round((Date.parse(YKS[0]) - Date.parse(gun)) / 86400000)} gün`;
 }
 
+export const haftaKaldi = (gun) => (Date.parse(YKS[0]) - Date.parse(gun)) / 604800000;
+
 // Bir denemenin bütün bölümlerinin toplamı
 export function toplamlar(deneme) {
   const t = { d: 0, y: 0, b: 0, net: 0 };

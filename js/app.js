@@ -10,7 +10,9 @@ import { cozulmemis, denemeOncesi, denemeOzeti, denemeRaporu, dersGidisati, duze
 import { ARALIK, KONU_ISLERI, onerilecekIs, sureMi, tekCozumYeterMi, konuAnahtari, konuTekrarlari, tekrarDurumu, tekrarListesi, cozdumSonucu, cozemedimSonucu } from './tekrar.js';
 import { mesajGonder, say } from './sayac.js';
 import { EN_COK as GUNLUK_EN_COK, GUNLUK, gunlukGidisat, gunlukIsler, gunlukSuresi } from './gunluk.js';
-import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gunEkle, haftaKur, haftayiToparla, konuDurumu, konuIsaretle, okulYili, oneAl, oneAlinacaklar, programDersleri, programDurumu, programGunu, programTurleri, sinifiGuncelle, siradakiKonu, takvimiYansit, yerelGun, yukAyarla, zorDersler } from './program.js';
+import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gunEkle, haftaKur, haftayiToparla, hedefSigmiyor, konuDurumu, konuIsaretle, okulYili, oneAl, oneAlinacaklar, programDersleri, programDurumu, programGunu, programTurleri, sinifiGuncelle, siradakiKonu, takvimiYansit, yerelGun, yukAyarla, zorDersler } from './program.js';
+import { hedefAraligi, hedefKayitlari, hedefSeviyesi, tablolariAl } from './siralama.js';
+import { DIPLOMA, PUAN_TURLERI } from './hedef-ayar.js';
 
 const ana = document.getElementById('ana');
 
@@ -126,7 +128,7 @@ function ustCubuk(baslik, geri = null, sag = null) {
 }
 
 const SEKME_ADLARI = { '': 'Denemeler', bugun: 'Bugün', gecmis: 'Geçmiş', ayarlar: 'Ayarlar' };
-const SEKMELER = { bugun: 'bugun', tekrar: 'bugun', sorular: 'bugun', takvim: 'bugun', program: 'bugun', gunluk: 'bugun', '': 'denemeler', yeni: 'denemeler', deneme: 'denemeler', duzenle: 'denemeler', kart: 'denemeler',
+const SEKMELER = { bugun: 'bugun', tekrar: 'bugun', sorular: 'bugun', takvim: 'bugun', program: 'bugun', gunluk: 'bugun', hedef: 'bugun', '': 'denemeler', yeni: 'denemeler', deneme: 'denemeler', duzenle: 'denemeler', kart: 'denemeler',
   soru: 'denemeler', nedenler: 'denemeler', rapor: 'denemeler', gecmis: 'gecmis', ayarlar: 'ayarlar', gizlilik: 'ayarlar' };
 
 function sekmeSec(sayfa) {
@@ -254,6 +256,8 @@ async function sayfayiCiz() {
         return await programSayfasi();
       case 'gunluk':
         return await gunlukSayfasi();
+      case 'hedef':
+        return await hedefSayfasi();
       case 'ayarlar':
         return id === 'gelismis' ? await gelismisSayfasi() : await ayarlarSayfasi();
       default:
@@ -947,13 +951,15 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
   const on11 = program.cevap?.sinif === '11'; // sınavı gelecek yıl, bu yılın YKS'sine gün saymaz
 
   const dun = yerelGun(new Date(bugun() + 'T12:00:00').getTime() - 86400000);
+  const hedefler = await db.hedefNetler();
+  const zorluk = hedefSeviyesi(hedefler)?.zorluk;
   const url = (g) => (/^https:\/\//.test(g.url ?? '') ? esc(g.url) : '');
   const bilgi = (g) => {
     const b = biten[g.id];
     if (g.gunluk) return (b ? [b.yanlis !== undefined && `${b.yanlis} yanlış`, b.sure !== undefined && sureYaz(Number(b.sure))] : [`yaklaşık ${sureYaz(g.dk)}`, 'her gün'])
       .filter(Boolean).map(esc).join(', ');
     return [g.ders, g.dk && sureYaz(Number(g.dk)), g.kendi ? 'kendin ekledin' : g.kalan && (g.kalan === dun ? 'dünden kaldı' : `${kisaTarih(g.kalan)} ${g.program ? 'programından' : 'planından'}`),
-      b?.dogru !== undefined && `${b.dogru} doğru, ${b.yanlis} yanlış`].filter(Boolean).map(esc).join(', ');
+      zorluk && !b && g.program && g.anahtar && zorluk, b?.dogru !== undefined && `${b.dogru} doğru, ${b.yanlis} yanlış`].filter(Boolean).map(esc).join(', ');
   };
   // Kullanıcı kendi yazdığı konu tekrarından vazgeçebilir
   const kaldir = (g) => (g.kendi && !biten[g.id]
@@ -1050,6 +1056,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
       program.donuk ? `${uzunGun(program.donuk)} günü devam ediyor` : program.acik ? 'konularını işaretle, değiştir ya da dondur' : '6 soruyla kur'}</span></span>${simge('sag')}</a>`}
     <a class="katlanan" href="#/gunluk"><span>Paragraf ve problem <span class="soluk kucuk">${
       gunlukIsler(await db.gunlukSoru(), {}, '').map((g) => g.ad).join(', ') || 'istersen her gün birkaç soru'}</span></span>${simge('sag')}</a>
+    <a class="katlanan" href="#/hedef"><span>Hedefin <span class="soluk kucuk">${hedefOzeti(hedefler)}</span></span>${simge('sag')}</a>
     <a class="katlanan" href="#/takvim"><span>Deneme takvimi <span class="soluk kucuk">${
       takvim.length ? `${takvim.length} deneme` : 'gireceğin denemelerin tarihini yaz'}</span></span>${simge('sag')}</a>
     ${tekrarVar ? '' : `<a class="katlanan" href="#/tekrar"><span>Tekrar listesi <span class="soluk kucuk">${siradakiTekrar}</span></span>${simge('sag')}</a>`}
@@ -1158,9 +1165,9 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
 // ---- Haftalık program (hesabı program.js'te) ----
 
 async function programGirdisi(cevap) {
-  const [denemeler, sorular, takvim, kayitlar, biten, gunluk] = await Promise.all([db.hepsi('denemeler'), db.hepsi('sorular'),
-    db.denemeTakvimi(), programKayitlari(), db.ayarGetir('gorevler'), db.gunlukSoru()]);
-  return { cevap: cevap ?? kayitlar.find((k) => k.id === CEVAP), denemeler, sorular, takvim, kayitlar, biten: biten ?? {}, gunlukDk: gunlukSuresi(gunluk) };
+  const [denemeler, sorular, takvim, kayitlar, biten, gunluk, hedefler] = await Promise.all([db.hepsi('denemeler'), db.hepsi('sorular'),
+    db.denemeTakvimi(), programKayitlari(), db.ayarGetir('gorevler'), db.gunlukSoru(), db.hedefNetler()]);
+  return { cevap: cevap ?? kayitlar.find((k) => k.id === CEVAP), denemeler, sorular, takvim, kayitlar, biten: biten ?? {}, gunlukDk: gunlukSuresi(gunluk), hedefler };
 }
 
 // Bugünden (dondurulmuşsa dönüş gününden) başlayan yedi günü kurar, cevaplarla birlikte tek işlemde yazar
@@ -1357,6 +1364,161 @@ async function gunlukSayfasi() {
   });
 }
 
+// ---- Hedef: net ya da sıralama (hesabı siralama.js'te, ders dağılımı program.js'te) ----
+
+const siraYaz = (n) => n.toLocaleString('tr-TR');
+function hedefOzeti(hedefler) {
+  const h = hedefler.find((x) => x.kaynak);
+  if (h) return `${PUAN_TURLERI[h.puanTuru].ad}, ilk ${siraYaz(h.siralama)}`;
+  return hedefler.map((x) => `${esc(sinavAdi(x.id))} ${sayiYaz(x.net)} net`).join(', ') || 'net ya da sıralama yaz, program ona göre kurulsun';
+}
+
+const sigmiyorHtml = ({ gereken, var: saat, haftalik }, dugmeler) => `<section class="kutu hedef-sigmiyor" role="status">
+    <h3>Bu hedef şimdiki süreye sığmıyor</h3>
+    <p>Hedefine yaklaşık ${siraYaz(gereken)} saat ders gerekiyor, sınava kadar programında yaklaşık ${siraYaz(saat)} saat var.
+      Haftada ${haftalik} saat daha ekle ya da hedefini esnet.</p>
+    <div class="siradaki-dugmeler esit">${dugmeler}</div></section>`;
+
+async function hedefSayfasi() {
+  const girdi = await programGirdisi();
+  const kocVar = !!(await kocPlani());
+  let hataliTablo = '';
+  await tablolariAl().catch((e) => { console.error(e); hataliTablo = e.message; });
+  if (!location.hash.startsWith('#/hedef')) return; // bu arada başka sayfaya geçildi
+  const { hedefler, denemeler } = girdi;
+  const program = programDurumu(girdi.kayitlar, girdi.biten, bugun());
+  const eski = hedefler.find((x) => x.kaynak);
+  const alanTuru = (alan) => Object.keys(PUAN_TURLERI).find((k) => PUAN_TURLERI[k].alan === alan);
+  const sonAlan = [...denemeler].sort((a, b) => b.tarih.localeCompare(a.tarih)).find((d) => d.tur !== 'TYT')?.tur;
+  let tur = eski?.puanTuru ?? alanTuru(program.cevap?.alan ?? hedefler.find((x) => x.id !== 'TYT')?.id ?? sonAlan) ?? 'SAY';
+  let nasil = eski || !hedefler.length ? 'siralama' : 'net';
+  ustCubuk('Hedefin', '#/bugun');
+  const cip = (ad, alan, deger, secili) => `<button type="button" class="cip" data-${alan}="${deger}" aria-pressed="${secili}">${ad}</button>`;
+  ana.innerHTML = `
+    <form id="hedefForm" novalidate>
+      <div class="segment" role="radiogroup" aria-label="Hedef türü">${[['net', 'Net hedefi'], ['siralama', 'Sıralama hedefi']].map(([k, ad]) =>
+        `<button type="button" role="radio" data-nasil="${k}">${ad}</button>`).join('')}</div>
+      <section class="kutu"><h3>Puan türün</h3>
+        <div class="cipler">${Object.entries(PUAN_TURLERI).map(([k, t]) => cip(t.ad, 'tur', k, k === tur)).join('')}</div>
+        <div id="hedefSiralama">
+          <label class="alan">Kaçıncı sırada olmak istiyorsun?
+            <input type="text" name="siralama" inputmode="numeric" maxlength="10" placeholder="Örn. 50.000" value="${eski ? siraYaz(eski.siralama) : ''}"></label>
+          <label class="alan">Diploma notun <span class="soluk kucuk">istersen, 100 üzerinden</span>
+            <input type="text" name="diploma" inputmode="decimal" maxlength="5" placeholder="Bilmiyorsan boş bırak" value="${eski?.diploma ? sayiYaz(eski.diploma) : ''}"></label>
+          <label class="onay-satiri"><input type="checkbox" name="yerlesti"${eski?.yerlesti ? ' checked' : ''}> 2026'da bir bölüme yerleştim</label>
+        </div>
+        <div class="iki-alan" id="hedefNetleri"></div></section>
+      <div id="hedefSonuc" role="status"></div>
+      <p class="hata" role="alert" hidden></p>
+      <p class="soluk kucuk" id="hedefNot"></p>
+      <button class="buton birincil genis">Bu netle programı kur</button>
+    </form>`;
+  const form = document.getElementById('hedefForm');
+  const hata = form.querySelector('.hata');
+  const dugme = form.querySelector('.birincil');
+  const alan = () => PUAN_TURLERI[tur].alan;
+  const sayi = (ad) => {
+    const metin = form.elements[ad].value.trim().replace(',', '.');
+    return !metin ? null : /^\d+(\.\d{1,2})?$/.test(metin) ? Number(metin) : NaN;
+  };
+
+  // { kayitlar, silinen, sonuc? } ya da { eksik: neyin yanlış yazıldığı, bos: daha yazılmadı }
+  function oku() {
+    if (nasil === 'net') {
+      const l = programTurleri(alan()).map((id) => ({ id, net: sayi(`net-${id}`) }));
+      const yanlis = l.find((x) => x.net !== null && !(x.net > 0 && x.net <= enCokNet(x.id)));
+      if (yanlis) return { eksik: `${sinavAdi(yanlis.id)} hedefin 0'dan büyük, en çok ${enCokNet(yanlis.id)} olabilir.` };
+      const kayitlar = l.filter((x) => x.net !== null);
+      if (!kayitlar.length && !hedefler.length) return { bos: true, eksik: 'Hedef netini yaz.' };
+      return { kayitlar, silinen: l.filter((x) => x.net === null).map((x) => x.id) };
+    }
+    if (hataliTablo) return { eksik: hataliTablo };
+    const metin = form.elements.siralama.value.replace(/[.\s]/g, '');
+    if (!metin) return { bos: true, eksik: 'Hedef sıralamanı yaz.' };
+    if (!/^\d+$/.test(metin) || !Number(metin)) return { eksik: 'Sıralamayı yalnızca sayıyla yaz, örneğin 50.000.' };
+    const diploma = sayi('diploma');
+    if (diploma !== null && !(diploma >= 50 && diploma <= 100)) return { eksik: 'Diploma notun 50 ile 100 arasında olmalı.' };
+    const hedef = { tur, siralama: Number(metin), diploma, yerlesti: form.elements.yerlesti.checked };
+    const sonuc = hedefAraligi(hedef);
+    return { kayitlar: hedefKayitlari(hedef, sonuc), silinen: [], sonuc };
+  }
+
+  const aralikYaz = ([a, b]) => (a === b ? sayiYaz(a) : `${sayiYaz(a)}-${sayiYaz(b)}`);
+  function sonucHtml(s) {
+    const satirlar = [['TYT', s.tytNet, 'net'], s.aytNet && [sinavAdi(alan()), s.aytNet, 'net'], ['Yerleştirme puanı', [s.altPuan, s.ustPuan].map(Math.round), '']].filter(Boolean);
+    return `<section class="kutu hedef-sonuc"><h3>Tahmini gereken</h3>
+      <ul>${satirlar.map(([ad, a, birim]) => `<li><span>${esc(ad)}</span><b>${aralikYaz(a)}${birim && ` ${birim}`}</b></li>`).join('')}</ul>
+      <p class="soluk kucuk">Bu bir tahmindir: ${s.yillar.join(' ve ')} ÖSYM puan dağılımından hesaplandı, 2027'de değişebilir. Program aralığın üst ucuna göre kurulur.
+        ${s.varsayilanDiploma ? ` Diploma notunu yazmadığın için ${DIPLOMA} sayıldı.` : ''}</p>
+      ${s.ulasilamaz ? '<p class="hedef-dikkat">Bu diploma notuyla bütün soruları yapmak bile bu sıraya yetmeyebilir.</p>'
+        : s.hassasDegil ? '<p class="hedef-dikkat">İlk birkaç bin sırada tahmin hassas değil: bir iki net sırayı çok değiştirir.</p>' : ''}
+      ${s.disarida && !s.hassasDegil ? '<p class="hedef-dikkat">Bu sıra, sınava giren aday sayısından büyük. En düşük puana göre hesaplandı.</p>' : ''}</section>`;
+  }
+
+  const programaUygun = () => program.acik && alan() === program.cevap.alan;
+  function ciz() {
+    form.querySelectorAll('[data-nasil]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.nasil === nasil)));
+    form.querySelectorAll('[data-tur]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tur === tur)));
+    document.getElementById('hedefSiralama').hidden = nasil !== 'siralama';
+    document.getElementById('hedefNetleri').hidden = nasil !== 'net';
+    const o = oku();
+    const sigmiyor = o.kayitlar?.length && programaUygun() ? hedefSigmiyor({ ...girdi, hedefler: o.kayitlar }, bugun()) : null;
+    document.getElementById('hedefSonuc').innerHTML = (o.sonuc ? sonucHtml(o.sonuc) : '')
+      + (sigmiyor ? sigmiyorHtml(sigmiyor, '<a class="buton" href="#/program">Süreyi artır</a><button class="buton" type="button" data-esnet>Hedefi esnet</button>') : '');
+    // Yazarken uyarmaz; tablo inmediyse hemen söyler
+    hata.textContent = nasil === 'siralama' ? hataliTablo : '';
+    hata.hidden = !hata.textContent;
+    const denemeVar = programTurleri(alan()).some((t) => denemeler.some((d) => d.tur === t));
+    document.getElementById('hedefNot').textContent = kocVar ? 'Hedefin Geçmiş\'te netlerinin yanında görünür.' : [
+      program.acik && !programaUygun() && `Programın ${ALANLAR[program.cevap.alan]} için kurulu. Kaydedince Haftalık program açılır, alanını oradan değiştirebilirsin.`,
+      programaUygun() && 'Program bugünden başlayan yeni yedi gün olarak kurulur: bitirdiklerin durur, önceki günlerden kalanlar silinir.',
+      denemeVar ? 'Hedefine en uzak derslere daha çok yer verilir.' : 'Daha denemen olmadığı için dersler sınavdaki soru sayısına göre dağıtılır. Denemelerini girdikçe hedefine en uzak dersler öne geçer.',
+    ].filter(Boolean).join(' ');
+    dugme.textContent = kocVar ? 'Hedefi kaydet' : 'Bu netle programı kur';
+  }
+  // Net kutuları puan türüne göre değişir; sıralamadan geldiyse onun netleri yazılı gelir
+  function netKutulari(degerler = {}) {
+    document.getElementById('hedefNetleri').innerHTML = programTurleri(alan()).map((id) => {
+      const net = degerler[id] ?? hedefler.find((x) => x.id === id)?.net;
+      return `<label class="alan">${esc(sinavAdi(id))} neti<input type="text" name="net-${id}" inputmode="decimal" maxlength="6" placeholder="En çok ${enCokNet(id)}" value="${net ? sayiYaz(net) : ''}"></label>`;
+    }).join('');
+  }
+  netKutulari();
+  ciz();
+  form.addEventListener('input', ciz);
+  form.addEventListener('click', (e) => {
+    const b = e.target.closest('button[type=button]');
+    if (!b) return;
+    const { nasil: yeni, tur: yeniTur } = b.dataset;
+    if ('esnet' in b.dataset) {
+      form.elements[nasil === 'net' ? `net-${alan()}` : 'siralama'].select();
+      return;
+    }
+    if (yeni === 'net' && nasil !== 'net') netKutulari(Object.fromEntries((oku().kayitlar ?? []).map((x) => [x.id, x.net])));
+    if (yeniTur) {
+      tur = yeniTur;
+      netKutulari();
+    }
+    nasil = yeni ?? nasil;
+    ciz();
+  });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const { eksik, kayitlar, silinen } = oku();
+    hata.textContent = eksik ?? '';
+    hata.hidden = !eksik;
+    if (eksik || dugme.disabled) return;
+    dugme.disabled = true;
+    try {
+      await db.hedefleriYaz(kayitlar, silinen);
+      if (programaUygun() && !kocVar) await haftayiKur(program.cevap);
+      location.hash = kocVar ? '#/gecmis' : programaUygun() ? '#/bugun' : '#/program';
+    } catch (err) {
+      yazilamadi([dugme], dugme, err);
+    }
+  });
+}
+
 const GUNLER = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 const GUN_ADLARI = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
 const ZOR_SINIRI = 3;
@@ -1373,8 +1535,11 @@ async function programSayfasi() {
   if (await kocPlani()) return location.replace('#/bugun');
   const eski = (await db.program()).find((k) => k.id === CEVAP);
   const denemeler = await db.hepsi('denemeler');
+  const girdi = await programGirdisi();
+  const sigmiyor = eski && !eski.kapali && hedefSigmiyor(girdi, bugun());
   if (!location.hash.startsWith('#/program')) return; // bu arada başka sayfaya geçildi
-  const sonAlan = [...denemeler].sort((a, b) => b.tarih.localeCompare(a.tarih)).find((d) => d.tur !== 'TYT')?.tur;
+  const sonAlan = PUAN_TURLERI[girdi.hedefler.find((h) => h.kaynak)?.puanTuru]?.alan
+    ?? [...denemeler].sort((a, b) => b.tarih.localeCompare(a.tarih)).find((d) => d.tur !== 'TYT')?.tur;
   const temel = JSON.stringify(eski ?? null);
   const c = eski ? sinifiGuncelle(structuredClone(eski), bugun()) : { id: CEVAP, alan: ALANLAR[sonAlan] ? sonAlan : '', saat: [2, 2, 2, 2, 2, 4, 4], bitis: {}, zor: [], tarz: 'karisik', denemeGunleri: [], carpan: 1 };
   if (!c.sinif) for (const k in c.bitis) c.bitis[k] ||= 1; // v1.89'da 0 "Az" demekti
@@ -1396,13 +1561,14 @@ async function programSayfasi() {
     <p class="soluk">${donuk ? 'Cevaplarını değiştirip kaydedersen program döneceğin günden başlayarak yeniden kurulur.'
       : acik ? 'Cevaplarını değiştirip kaydedersen program bugünden başlayarak yeniden kurulur. Bitirdiğin işler durur.'
       : 'Altı soru, yaklaşık bir dakika. Her gün ne çalışacağın Bugün\'de yazar.'}</p>
+    ${sigmiyor ? sigmiyorHtml(sigmiyor, '<a class="buton" href="#saatler" data-saatler>Süreyi artır</a><a class="buton" href="#/hedef">Hedefi esnet</a>') : ''}
     ${taslak ? '<p class="oneri" id="taslakNot">Kaydetmediğin cevapların duruyor. <button class="baglanti-dugme" type="button">Baştan al</button></p>' : ''}
     <form id="programForm" novalidate>
       <section class="kutu"><h3>1. Alanın ne?</h3>
         <div class="cipler" id="alanlar">${Object.entries(ALANLAR).map(([k, ad]) => cip(ad, 'alan', k, k === c.alan)).join('')}</div>
         <div class="cipler sinif">${[['11', '11. sınıfım'], ['12', '12. sınıfım'], ['mezun', 'Mezunum']].map(([k, ad]) => cip(ad, 'sinif', k, c.sinif === k)).join('')}</div>
         <p class="soluk kucuk" id="sinifNot">${sinifNotu(c.sinif)}</p></section>
-      <section class="kutu"><h3>2. Hangi gün kaç saat çalışabilirsin?</h3>
+      <section class="kutu" id="saatler"><h3>2. Hangi gün kaç saat çalışabilirsin?</h3>
         <p class="soluk kucuk">Okul ve dershane dışında, kendi başına. 0 dinlenme günü demek.</p>
         <div class="gun-saatleri">${GUNLER.map((g, i) => `<label>${g}<select name="saat${i}" aria-label="${GUN_ADLARI[i]}, saat">${
           Array.from({ length: Math.max(10, c.saat[i]) + 1 }, (_, s) => `<option${s === c.saat[i] ? ' selected' : ''}>${s}</option>`).join('')}</select></label>`).join('')}</div></section>
@@ -1471,6 +1637,10 @@ async function programSayfasi() {
       : `<h3>4. En zorlandığın 3 ders hangisi?</h3><div class="cipler">${liste.map((d) => cip(esc(d.ad), 'zor', d.anahtar, c.zor.includes(d.anahtar))).join('')}</div>`;
   }
   dersleriCiz();
+  ana.querySelector('[data-saatler]')?.addEventListener('click', (e) => {
+    e.preventDefault(); // adres değişmesin, sayfa yönlendirmesi #/ bekliyor
+    document.getElementById('saatler').scrollIntoView({ block: 'start' });
+  });
 
   const sec = (secici, secili) => form.querySelectorAll(secici).forEach((b) => b.setAttribute('aria-pressed', String(secili(b.dataset))));
   const degistir = (l, x) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x]);
@@ -4686,6 +4856,7 @@ function gidisatCiz(g, tur) {
       ${bolumSecici}
       <div id="netGrafik">${netGrafigi}</div>
       <div class="hedef-satiri" id="hedefNet">${hedefHtml(g)}</div>
+      <p class="kucuk hedef-baglanti"><a href="#/hedef">Hedefini sıralamadan hesapla</a></p>
     </div>
     ${rakamHtml}</section>`;
 }
