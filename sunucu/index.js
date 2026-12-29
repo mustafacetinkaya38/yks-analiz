@@ -1,6 +1,8 @@
 // Optik Kaydı'nın küçük sunucusu (Cloudflare Worker + D1): kaç kişinin kullandığını sayar, geri bildirim yazılarını alır,
-// giriş yapanların kaydını saklar, hatırlatma açanlara bildirim yollar. Sayaç ve yazılarda kimin gönderdiği yazılmaz. IP adresi yalnızca art arda istek sınırı için o an kullanılır, saklanmaz.
+// giriş yapanların kaydını saklar, hatırlatma açanlara bildirim yollar, oynatma listelerini YouTube'dan alır (liste.js). Sayaç ve yazılarda kimin gönderdiği yazılmaz. IP adresi yalnızca art arda istek sınırı için o an kullanılır, saklanmaz.
 // Uygulamanın gönderdikleri değişirse js/app.js gizlilikSayfasi de değişmeli.
+import { eskiListeleriSil, playlist } from './liste.js';
+
 const SITE = 'https://mustafacetinkaya38.github.io';
 const OLAYLAR = ['acilis', 'ay', 'deneme1', 'deneme3'];
 const YAZI_SINIRI = 800; // uygulamadaki kutuyla aynı
@@ -44,9 +46,14 @@ export default {
     if (yol === '/giris') return cevap(...(await giris(veri, env)));
     if (yol === '/hatirlat') return cevap(await hatirlat(veri, env));
     if (yol === '/hatirlat-sil') return cevap(await hatirlatSil(veri, env));
+    if (yol === '/playlist') return cevap(...(await playlist(veri, env, bugun())));
     return cevap(404);
   },
-  scheduled: (olay, env) => hatirlatmalariYolla(env),
+  // Biri hata verse de öbürü çalışsın
+  scheduled: (olay, env, ctx) => {
+    ctx.waitUntil(hatirlatmalariYolla(env));
+    ctx.waitUntil(eskiListeleriSil(env));
+  },
 };
 
 async function say(veri, env) {

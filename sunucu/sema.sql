@@ -13,3 +13,6 @@ CREATE TABLE IF NOT EXISTS foto (hesap INTEGER NOT NULL, id TEXT NOT NULL, veri 
 -- Hatırlatma açanlar. adres: telefonun bildirim adresi; kimin olduğu, kaç sorusu olduğu yazılmaz. kac: uygulama açılmadan üst üste giden bildirim
 CREATE TABLE IF NOT EXISTS hatirlat (adres TEXT PRIMARY KEY, gun TEXT NOT NULL, saat INTEGER NOT NULL, kac INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS hatirlat_gun ON hatirlat (gun, saat);
+-- Oynatma listeleri: YouTube'dan gelen ad ve süreler, konu eşlemesiyle. Kimin eklediği yazılmaz. zaman: alındığı an, 29 günde silinir (YouTube şartı)
+CREATE TABLE IF NOT EXISTS liste (id TEXT NOT NULL, ders TEXT NOT NULL, zaman INTEGER NOT NULL, veri TEXT NOT NULL, PRIMARY KEY (id, ders));
+CREATE INDEX IF NOT EXISTS liste_zaman ON liste (zaman);
