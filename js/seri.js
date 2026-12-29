@@ -78,7 +78,7 @@ export function seriKaydi(seri, girdi, simdi = Date.now(), ayar = SERI_AYARI) {
     if (!isler.length) break;
     yeni.set(g, { id: g, isler });
   }
-  if (![...yeni.values()].some((k) => k.sonuc || k.isler.length)) return null; // programı hiç olmamış
+  if (!son && ![...yeni.values()].some((k) => k.isler.length)) return null; // programı hiç olmamış
   const { sonuclar } = seriDurumu([...yeni.values()], girdi.biten, simdi, ayar);
   const sonuc = [...yeni.values()].sort((a, b) => a.id.localeCompare(b.id)).flatMap((k) => (k.sonuc || k.id >= gunEkle(gun, -ayrintiGun(ayar)) ? [k]
     : k.isler.length ? [{ id: k.id, sonuc: sonuclar.get(k.id) }] : []));

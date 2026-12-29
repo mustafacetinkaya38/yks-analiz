@@ -1007,7 +1007,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
   const brans = ilk && bransMi(ilk);
 
   const seriSatiri = seri ? seriYazisi(seri) : '';
-  if (yer.isConnected) document.getElementById('ustBaslik').innerHTML = `Bugün${seri?.sayi ? seriAtesi(seri.sayi) : ''}`;
+  if (acikSayfa() === 'bugun') document.getElementById('ustBaslik').innerHTML = `Bugün${seri?.sayi ? seriAtesi(seri.sayi) : ''}`;
   const ilerleme = toplam ? `
     <div class="ilerleme">
       <div class="ilerleme-cubuk" aria-hidden="true">${Array.from({ length: toplam }, (_, i) =>

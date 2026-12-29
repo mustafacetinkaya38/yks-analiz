@@ -943,7 +943,9 @@ button.gorev-ad { width: 100%; padding: 0; border: 0; background: none; font-fam
 .odak-ders { margin: 0; font-size: 19px; font-weight: 600; }
 .odak-sayac { margin: 6px 0 20px; font-size: 64px; font-weight: 600; line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .is-sayac { margin: 22px 0 -8px; }
-.siradaki:has(.gorev-sonuc) :is(.is-sayac, [data-sure]) { display: none; }
+.siradaki:has(.gorev-sonuc) .is-sayac { display: none; }
+/* Sayfa yeniden çizilir, listede yazılmakta olan sonuç silinmesin */
+#bugunIcerik:has(.gorev-sonuc) [data-sure] { display: none; }
 .siradaki-dugmeler [data-sure] { padding-inline: 14px; }
 .odak .alan { margin-bottom: 16px; }
 .odak p.kucuk { margin: 12px 0 0; }
