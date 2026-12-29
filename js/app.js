@@ -10,7 +10,7 @@ import { cozulmemis, denemeOncesi, denemeOzeti, denemeRaporu, dersGidisati, duze
 import { ARALIK, KONU_ISLERI, nedenBekler, onerilecekIs, sureMi, tekCozumYeterMi, konuAnahtari, konuTekrarlari, tekrarDurumu, tekrarListesi, cozdumSonucu, cozemedimSonucu } from './tekrar.js';
 import { mesajGonder, say } from './sayac.js';
 import { EN_COK as GUNLUK_EN_COK, GUNLUK, gunlukGidisat, gunlukIsler, gunlukSuresi } from './gunluk.js';
-import { EN_KISA_SN, UZUN_SN, odakToplami, sayacYazisi } from './odak.js';
+import { EN_KISA_SN, UZUN_SN, odakToplami, sayacYazisi, bransMi, gecenSn } from './odak.js';
 import { seriDurumu, seriKaydi } from './seri.js';
 import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gunEkle, haftaKur, haftayiToparla, konuDurumu, konuIsaretle, okulYili, oneAl, oneAlinacaklar, programDersleri, programDurumu, programGunu, programTurleri, sinifiGuncelle, siradakiKonu, takvimiYansit, yerelGun, yukAyarla, zorDersler } from './program.js';
 
@@ -51,6 +51,7 @@ const SIMGELER = {
   sag: ['<path d="M9 5l7 7-7 7"/>'],
   sol: ['<path d="M15 5l-7 7 7 7"/>'],
   asagi: ['<path d="M6 9.5l6 6 6-6"/>'],
+  yukari: ['<path d="M12 19V5.5M6 11l6-6 6 6"/>'],
   kamera: ['<path d="M4 8h3.2l1.6-2.5h6.4L16.8 8H20a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.4"/>'],
   sayfa: ['<path d="M6 3.5h8.5L19 8v12.5H6zM14.5 3.5V8H19M9 12h7M9 16h5"/>'],
   galeri: ['<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="8.8" cy="9.6" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3.5-4 4.5 4.5"/>'],
@@ -607,6 +608,10 @@ async function planOku() {
   // Program dondurulmuşken yeni iş gösterilmez, öğrencinin ekledikleri dönüşü bekler
   const gunluk = gunlukIsler(await db.gunlukSoru(), biten, gun).filter((g) => biten[g.id] || !(program.donuk || program.dinlenme));
   const bekler = (g) => !!program.donuk && !biten[g.id];
+  // Öğrencinin bugün öne aldıkları başa gelir, ötekilerin sırası değişmez
+  const sira = await db.ayarGetir('bugunSirasi');
+  const one = sira?.gun === gun ? sira.idler : [];
+  const yeri = (g) => (one.includes(g.id) ? one.indexOf(g.id) : one.length);
   const buguneKadar = [...gunler.filter((g) => g.tarih <= gun)
     .flatMap((g) => g.gorevler.map((x) => ({ ...x, kalan: g.tarih < gun ? g.tarih : null }))), ...program.bugunku, ...kendi.filter((g) => !bekler(g)), ...gunluk];
   return {
@@ -617,7 +622,7 @@ async function planOku() {
     bekleyenIs: kendi.filter(bekler).length,
     not: gunler.find((g) => g.tarih === gun)?.not ?? '',
     isler: buguneKadar.filter((g) => !g.kalan || !biten[g.id] || bugunBitti(g)),
-    yapilacak: buguneKadar.filter((g) => !biten[g.id]),
+    yapilacak: buguneKadar.filter((g) => !biten[g.id]).sort((a, b) => yeri(a) - yeri(b)),
     bitenler: buguneKadar.filter((g) => (g.kalan ? bugunBitti(g) : biten[g.id])),
     sonraki: plan ? gunler.filter((x) => x.tarih > gun) : program.sonraki,
   };
@@ -966,7 +971,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
   const tekrarVar = tekrar.bugun.length > 0 && !program.donuk;
   // Bugün tekrar çözüldü ve sırada soru kalmadıysa o da biten bir iş
   const tekrarBitti = !tekrar.bugun.length && sorular.some((x) => x.tekrar?.son && yerelGun(x.tekrar.son) === bugun());
-  const [seri, suren, odak] = await Promise.all([seriOku(seriGirdisi), db.ayarGetir('odakSuren'), db.odakKayitlari()]);
+  const [seri, suren, odak, sureler = {}] = await Promise.all([seriOku(seriGirdisi), db.ayarGetir('odakSuren'), db.odakKayitlari(), db.ayarGetir('isSureleri')]);
   const acik = [...yer.querySelectorAll('details[open]')].map((d) => d.id);
   const on11 = program.cevap?.sinif === '11'; // sınavı gelecek yıl, bu yılın YKS'sine gün saymaz
 
@@ -977,18 +982,20 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
     if (g.gunluk) return (b ? [b.yanlis !== undefined && `${b.yanlis} yanlış`, b.sure !== undefined && sureYaz(Number(b.sure))] : [`yaklaşık ${sureYaz(g.dk)}`, 'her gün'])
       .filter(Boolean).map(esc).join(', ');
     return [g.ders, g.dk && sureYaz(Number(g.dk)), g.kendi ? 'kendin ekledin' : g.kalan && (g.kalan === dun ? 'dünden kaldı' : `${kisaTarih(g.kalan)} ${g.program ? 'programından' : 'planından'}`),
-      b?.dogru !== undefined && `${b.dogru} doğru, ${b.yanlis} yanlış`].filter(Boolean).map(esc).join(', ');
+      b?.dogru !== undefined && `${b.dogru} doğru, ${b.yanlis} yanlış`, b?.sure !== undefined && !g.gunluk && sureYaz(Number(b.sure)),
+      !b && bransMi(g) && sureler[g.id]?.basla && 'süre işliyor'].filter(Boolean).map(esc).join(', ');
   };
   // Kullanıcı kendi yazdığı konu tekrarından vazgeçebilir
   const kaldir = (g) => (g.kendi && !biten[g.id]
     ? `<button class="baglanti-dugme kucuk" type="button" data-kaldir="${esc(g.id)}" aria-label="Kaldır: ${esc(g.ad)}">Kaldır</button>` : '');
-  const satir = (g) => `<li class="gorev ${biten[g.id] ? 'bitti' : ''}" data-gorev="${esc(g.id)}">
-      <div class="gorev-yazi">
-        ${url(g) ? `<a class="gorev-ad" href="${url(g)}" target="_blank" rel="noopener">${esc(g.ad)}</a>` : `<span class="gorev-ad">${esc(g.ad)}</span>`}
+  // one: dokununca iş en üste geçer; videosu orada "Videoyu aç" ile açılır
+  const satir = (g, one = false) => `<li class="gorev ${biten[g.id] ? 'bitti' : ''}${one ? 'one-alinir' : ''}" data-gorev="${esc(g.id)}">
+      ${one ? simge('yukari') : ''}<div class="gorev-yazi">
+        ${one ? `<button class="gorev-ad" type="button" data-one-getir aria-label="En üste al: ${esc(g.ad)}">${esc(g.ad)}</button>` : url(g) ? `<a class="gorev-ad" href="${url(g)}" target="_blank" rel="noopener">${esc(g.ad)}</a>` : `<span class="gorev-ad">${esc(g.ad)}</span>`}
         <span class="soluk kucuk">${bilgi(g)}</span> ${kaldir(g)}</div>
       <button class="buton" type="button" data-bitti aria-label="${biten[g.id] ? 'Geri al' : 'Bitti'}: ${esc(g.ad)}">${biten[g.id] ? 'Geri al' : 'Bitti'}</button>
     </li>`;
-  const liste = (l) => `<ul class="gorevler">${l.map(satir).join('')}</ul>`;
+  const liste = (l) => `<ul class="gorevler">${l.map((g) => satir(g)).join('')}</ul>`;
   const katlanan = (id, baslik, icerik) =>
     `<details class="katlanan" id="${id}"${acik.includes(id) ? ' open' : ''}><summary>${baslik}${simge('asagi')}</summary>${icerik}</details>`;
 
@@ -997,6 +1004,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
   const kalanDk = yapilacak.reduce((t, g) => t + (Number(g.dk) || 0), 0);
   // Yedi günü dolan programın sorusu en öndedir; yenisi cevaptan sonra kurulur
   const [ilk, ...sonra] = program.haftaSor ? [null, ...yapilacak] : yapilacak;
+  const brans = ilk && bransMi(ilk);
 
   const seriSatiri = seri ? seriYazisi(seri) : '';
   const ilerleme = toplam ? `
@@ -1024,9 +1032,12 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
       <p class="gizli-yazi">Sıradaki iş</p>
       <h2 id="siradakiAd" class="${isBoyu(ilk.ad)}">${esc(ilk.ad)}</h2>
       <p class="soluk siradaki-bilgi">${bilgi(ilk).replace(/(\d) dk/g, '$1 dakika')} ${kaldir(ilk)}</p>
+      ${brans && sureler[ilk.id] ? `<p class="odak-sayac is-sayac" id="isSayac" role="timer">${sayacYazisi(gecenSn(sureler[ilk.id]))}</p>` : ''}
       <div class="siradaki-dugmeler">
+        ${brans ? `<button class="buton${sureler[ilk.id] ? '' : ' birincil'}" type="button" data-sure="${sureler[ilk.id]?.basla ? 'durdur' : 'baslat'}">${
+          sureler[ilk.id]?.basla ? 'Durdur' : sureler[ilk.id] ? 'Devam et' : 'Süre tut'}</button>` : ''}
         ${url(ilk) ? `<a class="buton birincil" href="${url(ilk)}" target="_blank" rel="noopener">${simge('oynat')}Videoyu aç</a>` : ''}
-        <button class="buton ${url(ilk) ? '' : 'birincil'}" type="button" data-bitti>Bitti</button>
+        <button class="buton ${url(ilk) || (brans && !sureler[ilk.id]) ? '' : 'birincil'}" type="button" data-bitti>Bitti</button>
       </div>
     </section>` : tekrarVar ? `
     <section class="kutu siradaki" aria-labelledby="siradakiAd">
@@ -1066,9 +1077,10 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
     ${konuBitti ? `<p class="kucuk soluk" role="status">${esc(konuBitti)} bitti diye işaretlendi. Yanlışsa <a href="#/program">Haftalık program</a>'dan düzelt.</p>` : ''}
     ${ilerleme}
     ${sonra.length || tekrarSatiri ? `<h2 class="gizli-yazi">Sonra</h2>
-      <section class="kutu sonra"><ul class="gorevler">${sonra.map(satir).join('')}${tekrarSatiri}</ul></section>` : ''}
+      <section class="kutu sonra"><ul class="gorevler">${sonra.map((g) => satir(g, !!ilk)).join('')}${tekrarSatiri}</ul></section>
+      ${ilk && sonra.length ? '<p class="soluk kucuk sira-notu">Önce yapmak istediğin işe dokun, en üste gelsin.</p>' : ''}` : ''}
     ${not ? `<p class="oneri">${esc(not)}</p>` : ''}
-    ${kacanKutusu(program, satir, toparlandi, acik.includes('kacanIsler'))}
+    ${kacanKutusu(program, (g) => satir(g), toparlandi, acik.includes('kacanIsler'))}
     ${siradakiDeneme(takvimBilgi, await db.hepsi('denemeler'), sorular)}
     ${yarimKalanlar(eksikler, kapatilan, cozulen, seriIsleri)}
     <a class="buton genis soru-ekle" href="#/sorular">Soru ekle</a>
@@ -1092,7 +1104,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
   yer.querySelectorAll('[data-bitti]').forEach((dugme) => dugme.addEventListener('click', async () => {
     const kap = dugme.closest('[data-gorev]');
     const g = tumu.get(kap.dataset.gorev);
-    if ((g.tur === 'soru' || g.gunluk) && !biten[g.id]) return sonucSor(kap, dugme, g);
+    if ((g.tur === 'soru' || g.gunluk) && !biten[g.id]) return sonucSor(kap, dugme, g, sureler[g.id]);
     dugme.disabled = true;
     if (biten[g.id]) return gorevIsle(g.id, null);
     // Konunun durumu biliniyorsa ve bugün o dersten başka iş kalmadıysa bitip bitmediği sorulur
@@ -1101,6 +1113,31 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
     const sor = konu && (g.kendi || !yapilacak.some((x) => x.id !== g.id && x.anahtar === anahtar));
     await gorevIsle(g.id, { bitti: new Date().toISOString(), ...(g.calisilan !== undefined && { konu: g.calisilan }) }, sor ? { anahtar, konu } : null);
   }));
+  yer.querySelectorAll('.one-alinir').forEach((li) => li.addEventListener('click', async (e) => {
+    // Sonucu yazılan iş varken sıra değişmez: yazdıkları silinirdi
+    if (e.target.closest('button:not([data-one-getir]), a, form') || document.querySelector('.gorev-sonuc')) return;
+    await db.oneGetir(li.dataset.gorev, bugun());
+    await bugunCiz();
+    const ad = document.getElementById('siradakiAd');
+    ad?.setAttribute('tabindex', '-1');
+    ad?.focus({ preventScroll: true });
+    scrollTo({ top: 0, behavior: 'smooth' });
+  }));
+  yer.querySelector('[data-sure]')?.addEventListener('click', async (e) => {
+    const dugme = e.currentTarget;
+    dugme.disabled = true;
+    try {
+      await (dugme.dataset.sure === 'baslat' ? db.sureBaslat(ilk.id, biten) : db.sureDurdur(ilk.id));
+    } catch (err) {
+      return yazilamadi([dugme], dugme.parentElement, err);
+    }
+    await bugunCiz();
+    document.querySelector('#bugunIcerik [data-sure]')?.focus({ preventScroll: true });
+  });
+  const isSayac = document.getElementById('isSayac');
+  if (isSayac && sureler[ilk.id].basla) {
+    const saat = setInterval(() => (isSayac.isConnected ? isSayac.textContent = sayacYazisi(gecenSn(sureler[ilk.id])) : clearInterval(saat)), 1000);
+  }
   // Programın cevaplarını değiştiren düğmeler: yazılamazsa düğmeler açılır, nedeni söylenir
   const cevapDugmesi = (secici, degistir, sonra = () => ({})) => yer.querySelectorAll(secici).forEach((dugme) => dugme.addEventListener('click', async () => {
     if (dugme.disabled) return;
@@ -1742,14 +1779,19 @@ async function gorevIsle(id, kayit, konuSor = null) {
   document.getElementById('ilerlemeYazi')?.focus({ preventScroll: true });
 }
 
-// Soru görevi bitince doğru ve yanlış sayısı, günlük paragraf ve problemde (isteğe bağlı) yanlış ve süre sorulur
-function sonucSor(kap, dugme, g) {
+// Soru görevi bitince doğru ve yanlış sayısı, günlük paragraf ve problemde (isteğe bağlı) yanlış ve süre sorulur.
+// Branş denemesinde süre de sorulur, tutulduysa (sayac) dolu gelir. Form açıkken sayaç gizlenir ama durmaz: "Vazgeç" denirse kaldığı yerden sürer
+function sonucSor(kap, dugme, g, sayac) {
+  const an = Date.now();
+  const dk = sayac ? Math.max(1, Math.round(gecenSn(sayac, an) / 60)) : 0;
   dugme.hidden = true;
   const kutu = (ad, yazi, ek) => `<label class="kucuk">${yazi}<input type="number" name="${ad}" inputmode="numeric" ${ek}></label>`;
   kap.insertAdjacentHTML('beforeend', `<form class="gorev-sonuc">
     ${g.gunluk ? kutu('yanlis', 'Yanlış', `min="0" max="${g.adet}"`) + kutu('sure', 'Süre, dakika', 'min="1" max="600"')
       + '<p class="soluk kucuk">Boş bırakabilirsin. Yazarsan gelişimini Geçmiş\'te görürsün.</p>'
-      : kutu('dogru', 'Doğru', 'min="0" max="500" required') + kutu('yanlis', 'Yanlış', 'min="0" max="500" required')}
+      : kutu('dogru', 'Doğru', 'min="0" max="500" required') + kutu('yanlis', 'Yanlış', 'min="0" max="500" required')
+        + (bransMi(g) ? kutu('sure', 'Süre, dakika', `min="1" max="600"${dk && dk <= 600 ? ` value="${dk}"` : ''}`)
+          + `<p class="soluk kucuk">${dk && dk <= 600 ? 'Süre sayaçtan geldi, istersen değiştir.' : 'Süreyi bilmiyorsan boş bırak.'}</p>` : '')}
     <button class="buton birincil">${g.gunluk ? 'Bitti' : 'Kaydet'}</button>
     <button class="buton" type="button" data-vazgec>Vazgeç</button>
   </form>`);
@@ -1766,6 +1808,7 @@ function sonucSor(kap, dugme, g) {
     kaydet.disabled = true;
     const sayilar = [...form.querySelectorAll('input')].filter((x) => x.value !== '').map((x) => [x.name, Number(x.value)]);
     try {
+      if (sayac) await db.sureDurdur(g.id, an);
       await gorevIsle(g.id, { bitti: new Date().toISOString(), ...(g.gunluk && { adet: g.adet }), ...Object.fromEntries(sayilar) });
     } catch (err) {
       yazilamadi([kaydet], form, err);

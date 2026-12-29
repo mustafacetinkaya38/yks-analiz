@@ -6,12 +6,12 @@
 //  ayarlar:   anahtar → değer (Gemini anahtarı, model, bulut ve hesap bağlantısı; gorevler: biten işler,
 //             konuTekrarlari: kullanıcının yazdığı konu tekrarı işleri, denemeTakvimi: gelecek denemeler, program: haftalık program (program.js);
 //             hedefNetler: sınav türü başına hedef net; gunlukSoru: her gün paragraf ve problem (gunluk.js);
-//             odak: derse göre çalışma süreleri (odak.js), odakSuren: süren sayaç, yalnızca bu cihazda, yedeğe girmez; seri: günlerin işleri (seri.js);
+//             odak: derse göre çalışma süreleri (odak.js), odakSuren: süren sayaç, isSureleri: branş denemesi sayacı, bugunSirasi: öne alınan işler, üçü yalnızca bu cihazda, yedeğe girmez; seri: günlerin işleri (seri.js);
 //             hatirlatma: bildirim saati (hatirlatma.js), yalnızca bu cihazda, yedeğe girmez;
 //             yarim-<id> ve yarimkesim-<id>: eklenmesi bitmemiş fotoğraflar, yalnızca bu cihazda, yedeğe girmez)
 
 import { gunlukGecerliMi } from './gunluk.js';
-import { odakGecerliMi } from './odak.js';
+import { odakGecerliMi, sureBasladi, sureDurdu } from './odak.js';
 import { bekleyenleriSil, CEVAP, kayitlariEkle, programGecerliMi } from './program.js';
 import { seriDondur, seriGecerliMi } from './seri.js';
 import { SINAVLAR } from './sinavlar.js';
@@ -171,13 +171,14 @@ export async function ayarSil(anahtar) {
 }
 
 // Okuma ve yazma tek işlemde: art arda iki değişiklik (ya da hesaptan gelen kayıt) birbirini ezmez
-async function ayarDegistir(anahtar, degistir) {
+// bildir: false ise yalnızca bu cihazı ilgilendiren ayar; bulut ve hesap uyandırılmaz
+async function ayarDegistir(anahtar, degistir, bildir = true) {
   const tx = await islem('ayarlar', 'readwrite');
   const d = tx.objectStore('ayarlar');
   const istek = d.get(anahtar);
   istek.onsuccess = () => d.put(degistir(istek.result ?? undefined), anahtar);
   await bitince(tx);
-  degisti();
+  if (bildir) degisti();
 }
 
 // Koçun planındaki görevlerden bitenler: { görevId: { bitti, dogru?, yanlis? } }. kayit null ise geri alınır.
@@ -185,6 +186,12 @@ export const gorevKaydet = (id, kayit) => ayarDegistir('gorevler', (gorevler = {
   const { [id]: _, ...kalan } = gorevler;
   return kayit ? { ...kalan, [id]: kayit } : kalan;
 });
+
+// Bugün'de öğrencinin öne aldığı işler, son alınan önce: { gun, idler }. Ertesi gün geçersizdir; plana ve programa yazılmaz
+export const oneGetir = (id, gun) => ayarDegistir('bugunSirasi', (s) => ({ gun, idler: [id, ...(s?.gun === gun ? s.idler.filter((x) => x !== id) : [])] }), false);
+
+export const sureBaslat = (id, biten) => ayarDegistir('isSureleri', (l = {}) => sureBasladi(l, id, biten), false);
+export const sureDurdur = (id, an) => ayarDegistir('isSureleri', (l = {}) => sureDurdu(l, id, an), false);
 
 // Kullanıcının eklediği konular: [{ id, tur: 'tekrar' | 'calis' (soru çözümü), sinav?, ders, konu, ad, eklendi }].
 // Bugün'de iş olarak görünür; bitince 'gorevler'e yazılır, plandaki işler gibi.

@@ -875,6 +875,10 @@ a.gorev-ad[target] { color: var(--ana-renk); }
 .gorev-yazi .baglanti-dugme { min-height: 44px; margin-bottom: -8px; padding: 9px 0; font-size: 14px; }
 /* Satırdaki düğme yalnızca mavi yazı */
 .gorev > .buton { min-width: 60px; min-height: 48px; padding: 8px 0 8px 10px; justify-content: flex-end; border-radius: 8px; background: none; color: var(--ana-renk); }
+.one-alinir { cursor: pointer; }
+.one-alinir > .simge { flex: none; width: 18px; height: 18px; color: var(--soluk); }
+button.gorev-ad { width: 100%; padding: 0; border: 0; background: none; font-family: inherit; text-align: left; cursor: pointer; }
+.sira-notu { margin: 10px 0 0; text-align: center; }
 .gorev.bitti .gorev-ad { font-weight: 400; color: var(--soluk); }
 .gorev-baslik { margin: 14px 0 0; font-size: 15px; letter-spacing: 0; }
 .gorev-sonuc { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; width: 100%; margin-top: 10px; }
@@ -934,6 +938,9 @@ a.gorev-ad[target] { color: var(--ana-renk); }
 
 .odak-ders { margin: 0; font-size: 19px; font-weight: 600; }
 .odak-sayac { margin: 6px 0 20px; font-size: 64px; font-weight: 600; line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.is-sayac { margin: 22px 0 -8px; }
+.siradaki:has(.gorev-sonuc) :is(.is-sayac, [data-sure]) { display: none; }
+.siradaki-dugmeler [data-sure] { padding-inline: 14px; white-space: nowrap; }
 .odak .alan { margin-bottom: 16px; }
 .odak p.kucuk { margin: 12px 0 0; }
 

@@ -23,6 +23,23 @@ export function sayacYazisi(sn) {
   return sa ? `${sa}:${iki(dk)}:${iki(sn % 60)}` : `${dk}:${iki(sn % 60)}`;
 }
 
+// ---- Branş denemesinin süresi ----
+// 'isSureleri' ayarı: { işin kimliği: { biriken: sn, basla: ms ya da null (durdu) } }. Yalnızca bu cihazdadır;
+// "Bitti"de forma dakika olarak yazılır, kalıcısı 'gorevler'deki sure'dir (dk).
+
+// Koçun planında ayrı tür yok, adından tanınır: "1. branş denemesi (bitki sorularını atla)"
+export const bransMi = (g) => g.tur === 'soru' && /branş deneme/i.test(g.ad);
+
+export const gecenSn = (s, simdi = Date.now()) => (s ? s.biriken + (s.basla ? Math.max(0, Math.floor((simdi - s.basla) / 1000)) : 0) : 0);
+
+export const sureDurdu = (l, id, simdi = Date.now()) => (l[id]?.basla ? { ...l, [id]: { biriken: gecenSn(l[id], simdi), basla: null } } : l);
+
+// Aynı anda tek sayaç yürür: ötekiler durur. Biten işlerin kaydı (geri alınırsa diye duruyordu) burada silinir
+export function sureBasladi(l, id, biten, simdi = Date.now()) {
+  const kalan = Object.fromEntries(Object.keys(l).filter((x) => x === id || !biten[x]).map((x) => [x, x === id ? l[x] : sureDurdu(l, x, simdi)[x]]));
+  return kalan[id]?.basla ? kalan : { ...kalan, [id]: { biriken: kalan[id]?.biriken ?? 0, basla: simdi } };
+}
+
 // Yedekten ya da hesaptan gelen kayıt
 export const odakGecerliMi = (l) => Array.isArray(l) && l.every((k) => k && typeof k.id === 'string' && typeof k.ders === 'string'
   && Number.isInteger(k.basla) && k.basla > 0 && k.basla < 8e15 && Number.isInteger(k.sn) && k.sn > 0 && k.sn <= 7 * 86400);
