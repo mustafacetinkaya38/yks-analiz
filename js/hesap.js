@@ -250,9 +250,8 @@ export function birlestir(taban, yerel, uzak, hesaptaki = false) {
 }
 
 // Sunucuda duracak fotoğrafların soruları, önem sırasıyla: önce Tekrar'da işi bitmeyenler, sonra yeniden eskiye.
-// Dosyadan eklenenler en sonda: dosya yeniden açılabilir, öğrencinin çektiği fotoğrafın başka kopyası yok.
 // Bütün cihazlar aynı sıraya bakar ki biri silip öteki yeniden koymasın.
-const onem = (s) => (s.id.startsWith('dosya-') ? -1 : fotoGerekli({ ...s, foto: true }) ? 1 : 0);
+const onem = (s) => (fotoGerekli({ ...s, foto: true }) ? 1 : 0);
 export function saklanacaklar(sorular, fotolar, kota) {
   const giden = new Set(fotolar);
   return sorular.filter((s) => s.foto || giden.has(s.id))

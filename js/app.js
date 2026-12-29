@@ -12,13 +12,12 @@ import { mesajGonder, say } from './sayac.js';
 import { EN_COK as GUNLUK_EN_COK, GUNLUK, gunlukGidisat, gunlukIsler, gunlukSuresi } from './gunluk.js';
 import { EN_KISA_SN, UZUN_SN, odakToplami, sayacYazisi } from './odak.js';
 import { seriDurumu, seriKaydi } from './seri.js';
-import { dosyaCoz, EN_BUYUK_MB, fotoKimligi } from './aktar.js';
 import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gunEkle, haftaKur, haftayiToparla, konuDurumu, konuIsaretle, okulYili, oneAl, oneAlinacaklar, programDersleri, programDurumu, programGunu, programTurleri, sinifiGuncelle, siradakiKonu, takvimiYansit, yerelGun, yukAyarla, zorDersler } from './program.js';
 
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.107';
+const SURUM = '1.108';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -2675,7 +2674,6 @@ async function testSorulariSayfasi() {
         Günde birkaç soru yeter. Nedenini seçtiğin soru sonra Tekrar'da karşına çıkar.</p>
       ${fotoAlani()}
     </section>
-    ${dosyaAlani()}
     ${konuTekrarAlani}`;
   document.getElementById('testTur').addEventListener('click', (e) => {
     const b = e.target.closest('[data-tur]');
@@ -2684,7 +2682,6 @@ async function testSorulariSayfasi() {
     yerelYaz('testTuru', kaynak.tur);
     document.querySelectorAll('#testTur [data-tur]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
   });
-  dosyaBagla(testSorulariSayfasi);
   await soruBolumu(kaynak);
 }
 
@@ -4892,77 +4889,6 @@ function teklifBagla(t) {
   });
 }
 
-// ---- Dosyadan soru ekleme (biçimi aktar.js'te) ----
-
-let aktarim = null; // az önce eklenenler: { metin, idler }; sayfa yeniden çizilince bir kez yazılır
-
-function dosyaAlani() {
-  const a = aktarim;
-  aktarim = null;
-  return `<section class="kutu dosya-ekle">
-      <label class="buton genis">Dosyadan soru ekle
-        <input type="file" id="soruDosyasi" accept="application/json,.json" class="gizli-dosya">
-      </label>
-      <p class="kucuk${a ? ' basari' : ' soluk'}" id="dosyaDurum" role="status">${a ? esc(a.metin) : 'Sana gönderilen soru dosyasını seç, soruları Tekrar listene girer.'}</p>
-      ${a?.idler.length ? `<button class="baglanti-dugme" type="button" id="dosyaGeriAl" data-idler="${esc(a.idler.join(' '))}">Geri al</button>` : ''}
-    </section>`;
-}
-
-function dosyaBagla(ciz) {
-  const [giris, yer] = [document.getElementById('soruDosyasi'), document.getElementById('dosyaDurum')];
-  const yaz = (metin, tur) => { yer.textContent = metin; yer.className = `kucuk ${tur}`; };
-  giris.addEventListener('change', async () => {
-    const dosya = giris.files[0];
-    giris.value = '';
-    if (!dosya) return;
-    giris.disabled = true;
-    try {
-      aktarim = await dosyadanEkle(dosya, (metin) => yaz(metin, 'soluk'));
-    } catch (e) {
-      console.error(e);
-      yaz(e.message, 'hata');
-      giris.disabled = false;
-      return;
-    }
-    if (yer.isConnected) yerindeCiz(ciz);
-    bugunRozeti();
-  });
-  document.getElementById('dosyaGeriAl')?.addEventListener('click', async (e) => {
-    e.currentTarget.disabled = true;
-    await db.sorulariSil(e.currentTarget.dataset.idler.split(' '));
-    aktarim = { metin: 'Geri alındı, eklenen sorular silindi.', idler: [] };
-    yerindeCiz(ciz);
-    bugunRozeti();
-  });
-}
-
-// Sorular test sorusu olarak girer: denemelere, nete ve rapora karışmaz
-async function dosyadanEkle(dosya, bildir) {
-  if (dosya.size > EN_BUYUK_MB * 1e6) throw new Error(`Dosya çok büyük (en fazla ${EN_BUYUK_MB} MB). Soruları birkaç dosyaya bölünmüş iste.`);
-  bildir('Dosya okunuyor…');
-  const { sorular, atlanan, konusuz } = dosyaCoz(await dosya.text());
-  const simdi = Date.now();
-  const yeni = [];
-  let bozuk = atlanan;
-  for (const [i, { foto, ...s }] of sorular.entries()) {
-    bildir(`Sorular ekleniyor: ${i + 1} / ${sorular.length}`);
-    try {
-      const kucuk = await fotoKucult(await (await fetch(foto)).blob());
-      yeni.push({ id: await fotoKimligi(foto) ?? db.yeniId(), denemeId: TEST, ...s, foto: kucuk, durum: 'tekrar', hataTuru: '', olusturma: simdi + i });
-    } catch (e) {
-      console.error(e);
-      bozuk++;
-    }
-  }
-  if (!yeni.length) throw new Error(bozuk ? 'Dosyadaki soruların fotoğrafı ya da sınavı eksik, hiçbiri eklenemedi.' : 'Dosyada soru yok.');
-  const idler = await db.sorulariAktar(yeni);
-  const vardi = yeni.length - idler.length;
-  return { idler, metin: [
-    idler.length ? `${idler.length} soru eklendi, ilk kez ${gunYaz(yerelGun(simdi + ARALIK.ilk * 86400000))} günü sorulacak.` : 'Yeni soru eklenmedi.',
-    vardi && `${vardi} soru zaten vardı.`, bozuk && `${bozuk} soru okunamadı.`, konusuz && `${konusuz} sorunun konusu listede bulunamadı, istersen sen seç.`,
-  ].filter(Boolean).join(' ') };
-}
-
 async function tekrarSayfasi(mod) {
   ustCubuk('Tekrar', '#/bugun');
   const [tumSorular, denemeler] = await Promise.all([db.hepsi('sorular'), db.hepsi('denemeler')]);
@@ -4982,7 +4908,7 @@ async function tekrarSayfasi(mod) {
 
   const ciz = () => tekrarSayfasi(mod);
   const aciklama = `
-    <p class="soluk kucuk tekrar-aciklama">Buraya fotoğrafını ekleyip nedenini seçtiğin, "Tekrar bakılacak" dediğin ve dosyadan eklediğin sorular gelir. Soru eklendikten ${ARALIK.ilk} gün sonra
+    <p class="soluk kucuk tekrar-aciklama">Buraya fotoğrafını ekleyip nedenini seçtiğin ya da "Tekrar bakılacak" dediğin sorular gelir. Soru eklendikten ${ARALIK.ilk} gün sonra
       konusu gizli olarak sorulur. Konu eksiği olan soruya tekrar eklediysen önce konu tekrarını bitirmen beklenir${
         kocVar ? '; eklemediysen plandaki konu tekrarını bekler' : ''}.
       Çözemezsen ${ARALIK.cozemedim} gün sonra yeniden gelir; çözersen ${ARALIK.cozdum} gün sonra bir kez daha, ikinci kez
@@ -4991,8 +4917,8 @@ async function tekrarSayfasi(mod) {
   if (!l.bugun.length && !l.bekleyen.length && !l.konuBekleyen.length && !l.ogrenildi.length) {
     ana.innerHTML = `
       <section class="kutu bos-durum"><h2>Tekrar listen boş</h2>${aciklama}
-      <a class="buton birincil genis" href="#/sorular">Soru ekle</a></section>${dosyaAlani()}`;
-    return dosyaBagla(ciz);
+      <a class="buton birincil genis" href="#/sorular">Soru ekle</a></section>`;
+    return;
   }
 
   const rakamlar = `<div class="rakamlar">
@@ -5014,9 +4940,8 @@ async function tekrarSayfasi(mod) {
           Sınav yaklaştıysa beklemeden de çözebilirsin.</p>` : ''}
         ${konuHtml}
         ${erkenler.length ? `<a class="buton" href="#/tekrar/erken">Erken tekrar et (${erkenler.length} soru)</a>` : ''}
-      </div>${dosyaAlani()}${aciklama}`;
+      </div>${aciklama}`;
     teklifBagla(teklif);
-    dosyaBagla(ciz);
     return;
   }
 
@@ -5056,11 +4981,9 @@ async function tekrarSayfasi(mod) {
       </div>
       <a class="kucuk" href="#/soru/${esc(s.id)}">Sorunun sayfasını aç</a>
     </section>
-    ${dosyaAlani()}
     ${aciklama}`;
 
   teklifBagla(teklif);
-  dosyaBagla(ciz);
   document.getElementById('buyut').addEventListener('click', () => fotoBuyut(document.querySelector('#buyut img').src));
 
   // Çift dokunuşta ikinci cevap yazılmasın: ilk "Çözdüm" kaydedilince ikincisi soruyu "öğrenildi" sayıyordu

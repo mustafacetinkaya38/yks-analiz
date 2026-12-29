@@ -924,7 +924,6 @@ a.gorev-ad[target] { color: var(--ana-renk); }
 .odak-sayac { margin: 6px 0 20px; font-size: 64px; font-weight: 600; line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .odak .alan { margin-bottom: 16px; }
 .odak p.kucuk { margin: 12px 0 0; }
-.dosya-ekle p { margin: 10px 0 0; text-wrap: balance; }
 
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
 

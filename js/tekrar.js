@@ -5,7 +5,7 @@
 // bilinmeden sormak boşuna). Koçun planı varsa plandaki konu tekrarını bekler, bitince hemen sorulur.
 // Süre sorusunda "Sonradan çözebildin mi?" sorulur (evdeCozdu): çözdüyse listeye hiç girmez, çözemediyse diğerleri
 // gibi iki kez üst üste çözülene kadar gelir. Cevap verilmediyse bir kez sorulur.
-// "Tekrar bakılacak" denen (ya da dosyadan eklenen) sorunun nedeni yoktur, o da iki kez üst üste çözülene kadar gelir.
+// "Tekrar bakılacak" denen sorunun nedeni yoktur, o da iki kez üst üste çözülene kadar gelir.
 // Cevapsız süre sorusu ilk denemede çözülürse sorun süreymiş: listeden çıkar. Çözülemezse diğerleri
 // gibi iki kez üst üste çözülene kadar gelir.
 

@@ -24,35 +24,10 @@ Kapatmak için açılan siyah pencereyi kapat.
 - `js/rapor.js`: deneme raporu ve geçmiş hesabı (net kaybı, tekrar eden hatalar, tekrar önerisi)
 - `js/odak.js`: odak sayacı, derse göre çalışma süresi
 - `js/seri.js`: programı tamamlanan günlerin serisi; geri getirme süresi ve aylık hak en üstteki `SERI_AYARI`'nda
-- `js/aktar.js`: dosyadan soru ekleme (biçimi aşağıda)
 - `js/sayac.js`: kullanan sayacı ve geri bildirimin gönderilmesi
 - `sunucu/`: bunları alan küçük Cloudflare sunucusu (Worker ve D1); uygulamanın kendisi sunucusuz çalışır
 - `sw.js`, `manifest.webmanifest`, `icons/`: ana ekrana ekleme ve çevrimdışı çalışma
 - `fonts/`: Onest yazı tipi (SIL Open Font License; lisans metni klasörde)
-
-## Soru dosyası
-
-Tekrar ve Test soruları sayfalarındaki "Dosyadan soru ekle" bu dosyayı okur. Tek bir `.json` dosyasıdır (UTF-8, en fazla 150 MB), fotoğraflar içindedir:
-
-```json
-{
-  "bicim": "optik-kaydi-sorular",
-  "surum": 1,
-  "sinav": "AYT",
-  "sorular": [
-    { "ders": "Matematik", "konu": "Türev", "numara": "12", "altKonu": "Zincir kuralı", "foto": "data:image/jpeg;base64,/9j/4AAQ..." },
-    { "sinav": "TYT", "ders": "Fizik", "konu": "Optik", "foto": "data:image/png;base64,iVBORw0..." }
-  ]
-}
-```
-
-- `bicim` ve `surum` aynen böyle yazılır.
-- `sinav`: `TYT`, `AYT` (sayısal), `AYT-EA`, `AYT-SOZ` ya da `YDT`. En üste yazılırsa bütün sorular için geçerlidir, soruda yazan onun yerine geçer.
-- `foto`: zorunlu, her soruda bir fotoğraf; `data:image/jpeg;base64,` (png ve webp de olur) ile başlar. Uygulama 1600 piksele küçültür.
-- `ders`, `konu`: isteğe bağlı, `js/konular.js`'teki adlarla; büyük küçük harf fark etmez. Listede olmayan konu boş kalır, soru yine eklenir.
-- `numara`, `altKonu`: isteğe bağlı.
-
-Sorular "Tekrar bakılacak" olarak girer, ilk kez 3 gün sonra sorulur; denemelere, nete ve rapora karışmaz. Aynı fotoğraf ikinci kez eklenmez.
 
 ## Yapılanlar
 
@@ -76,7 +51,6 @@ Sorular "Tekrar bakılacak" olarak girer, ilk kez 3 gün sonra sorulur; denemele
 - [x] Odak sayacı: ders seçilir, başlatılıp durdurulur; bugünün ve son 7 günün süreleri derslere göre görünür
 - [x] Seri: o günün programındaki işlerin hepsi bitince bir artar; bozulunca 24 saat içinde kaçan günün işleri biterse geri gelir (ayda 3 hak)
 - [x] Tekrar bakılacak: Yanlış / Boş yanında üçüncü seçenek; hepsi doğru denemeye de soru eklenir, nete ve rapora girmez
-- [x] Dosyadan soru ekleme: fotoğrafı, dersi ve konusu hazır sorular tek dosyadan Tekrar listesine girer
 - [x] Net kartı: toplam net ve derslerin netleri resim olarak paylaşılır ya da indirilir (konular yazmaz)
 - [x] Optik kartın: girilen her deneme optik formda bir balon karalar; kart resim olarak paylaşılır
 - [x] "Bunları düzelttin" kartı ve arada bir çıkan geri bildirim sorusu

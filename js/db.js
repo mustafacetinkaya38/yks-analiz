@@ -338,31 +338,6 @@ export async function sorulariEkle(sorular, yarimId, kalanDosyalar = []) {
   degisti();
 }
 
-// Dosyadan gelen sorular (aktar.js) tek işlemde: ya hepsi ya hiçbiri. Kimliği cihazda olan soru değişmez. Eklenenlerin kimliklerini döner
-export async function sorulariAktar(sorular) {
-  const tx = await islem('sorular', 'readwrite');
-  const d = tx.objectStore('sorular');
-  const eklenen = [];
-  for (const s of sorular) {
-    const istek = d.getKey(s.id);
-    istek.onsuccess = () => {
-      if (istek.result !== undefined || eklenen.includes(s.id)) return; // aynı fotoğraf dosyada iki kez de olabilir
-      d.put(s);
-      eklenen.push(s.id);
-    };
-  }
-  await bitince(tx);
-  if (eklenen.length) degisti();
-  return eklenen;
-}
-
-export async function sorulariSil(idler) {
-  const tx = await islem('sorular', 'readwrite');
-  idler.forEach((id) => tx.objectStore('sorular').delete(id));
-  await bitince(tx);
-  degisti();
-}
-
 // ---- Yedek ----
 // Fotoğraflar yedek dosyasında metin (data URL) olarak durur.
 // Gemini anahtarı yedeğe yazılmaz: dosya paylaşılırsa anahtar sızmasın.
