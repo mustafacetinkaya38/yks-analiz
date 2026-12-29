@@ -122,7 +122,10 @@ details[open] > summary:not(:has(.simge))::after { margin-bottom: -2px; transfor
 .ust.buyuk { position: static; background: none; grid-template-columns: minmax(0, 1fr) auto; min-height: 0; padding: calc(env(safe-area-inset-top) + 22px) var(--yan) 0; }
 .ust.buyuk h1 { grid-column: 1; padding-left: 8px; font-size: 36px; line-height: 1.15; letter-spacing: -.04em; text-align: left; }
 .seri-ates { display: inline-flex; align-items: center; gap: 3px; margin-left: 12px; vertical-align: middle; font-size: 18px; letter-spacing: -.01em; }
-.seri-ates svg { width: 26px; height: 26px; }
+.seri-ates svg { width: 30px; height: 30px; }
+.ates { overflow: visible; }
+.ates-govde { transform-box: fill-box; transform-origin: 50% 100%; animation: ates 2.8s ease-in-out infinite; }
+@keyframes ates { 50% { transform: scale(.96, 1.05) skewX(-2deg); } }
 .ust.buyuk .ust-sag { grid-column: 2; }
 .ust.marka h1 { padding: 0; font-size: 15px; font-weight: 400; letter-spacing: 0; color: var(--soluk); }
 .ust-sag a.ust-giris { min-height: 44px; padding: 0 18px; font-size: 15px; }
@@ -938,7 +941,11 @@ button.gorev-ad { width: 100%; padding: 0; border: 0; background: none; font-fam
 .gunluk-gidisat p { margin: 0; }
 .kacan-isler { margin-top: 14px; }
 #toparlandi { margin: 14px 0 0; }
-.ilerleme .seri-satir { margin-top: 4px; }
+.seri-satir { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.seri-satir p { margin: 0; text-wrap: balance; }
+.maskot { flex: none; width: 72px; height: 73px; color: var(--yazi); overflow: visible; }
+.seri-satir.yeni .maskot { animation: maskot .7s ease-out; }
+@keyframes maskot { 30% { transform: translateY(-14px) rotate(-5deg); } 60% { transform: none; } 80% { transform: translateY(-5px); } }
 .seri-satir b { color: var(--yazi); }
 
 .odak-ders { margin: 0; font-size: 19px; font-weight: 600; }

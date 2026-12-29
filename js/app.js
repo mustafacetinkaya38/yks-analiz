@@ -17,7 +17,7 @@ import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gunEkle, h
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.111';
+const SURUM = '1.112';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -1008,7 +1008,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
   const [ilk, ...sonra] = program.haftaSor ? [null, ...yapilacak] : yapilacak;
   const brans = ilk && bransMi(ilk);
 
-  const seriSatiri = seri ? seriYazisi(seri) : '';
+  const seriSatiri = seri ? seriYazisi(seri, yeniBiten) : '';
   if (acikSayfa() === 'bugun') document.getElementById('ustBaslik').innerHTML = `Bugün${seri?.sayi ? seriAtesi(seri.sayi) : ''}`;
   const ilerleme = toplam ? `
     <div class="ilerleme">
@@ -1231,16 +1231,45 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
 
 // ---- Seri (hesabı seri.js'te) ----
 
-// "Bugün" başlığının yanındaki ateş; başka sayfaya geçince ustCubuk başlıkla birlikte siler
-const seriAtesi = (sayi) => `<span class="seri-ates" role="img" aria-label="${sayi} günlük seri"><svg viewBox="0 0 24 24" aria-hidden="true">
-  <path fill="#ff6a1a" d="M12.6 1.5c.6 3.4-1 5.2-2.700 7.100C8.300 10.400 6 12.300 6 15.700 6 19.700 8.900 22.500 12.200 22.500s6.300-2.700 6.300-6.700c0-3-1.500-5.300-2.900-6.900-.1 1.700-.7 2.800-1.700 3.500.6-4-.1-8-1.300-10.900Z"/>
-  <path fill="#ffc53d" d="M12.300 13.200c.2 1.700-2.700 2.700-2.700 5.300 0 1.900 1.300 3 2.700 3s2.700-1.100 2.700-3c0-2.300-1.700-3.300-2.700-5.300Z"/></svg><span>${sayi}<span class="seri-gun"> gün</span></span></span>`;
+// Seri uzadıkça ateş değişir: [kaçıncı günden, üst renk, alt renk, içi, kıvılcım sayısı]. Yalnızca görünüş, ateşe bağlı bir özellik yok
+const ATESLER = [[1, '#bcd0ff', '#8fb0ff', '#f1f5ff', 0], [3, '#8db2ff', '#5484ff', '#e3ecff', 0], [7, '#5b9bff', '#1c5cff', '#cfe6ff', 0],
+  [14, '#4fd0ff', '#1c5cff', '#e2f8ff', 1], [30, '#3f8bff', '#1a2fd0', '#8fe6ff', 2], [100, '#a58bff', '#3a2be0', '#d3f3ff', 3]];
+const atesSirasi = (sayi) => Math.max(0, ATESLER.filter(([gun]) => sayi >= gun).length - 1);
+const KIVILCIM = [[20.6, 6.2, 1.3], [3.4, 7.4, 1.1], [18.2, 2.4, .9]];
+// ek: svg'nin yeri ve boyu (maskotun elindeyken)
+function atesCiz(sayi, ek = '') {
+  const sira = atesSirasi(sayi);
+  const [, ust, alt, ic, kivilcim] = ATESLER[sira];
+  return `<svg class="ates" viewBox="0 0 24 24" aria-hidden="true" ${ek}><defs><linearGradient id="ates${sira}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${ust}"/><stop offset="1" stop-color="${alt}"/></linearGradient></defs>
+    <g class="ates-govde"><path fill="url(#ates${sira})" d="M12.300 1.800c.9 0 1.500.5 2 1.200 1.700 2.500 5.700 5.900 5.700 11.200a8 8 0 0 1-16 0c0-2.400.8-4.300 1.900-5.700.7-.9 1.900-.7 2.300.3.2.5.4.9.7 1.200.7-2.300.9-4.400 1.500-6.500.3-1 .9-1.700 1.900-1.700Z"/>
+    <path fill="${ic}" d="M12 11.400c.6 0 1 .3 1.300.8.9 1.300 2.500 2.600 2.500 4.700a3.800 3.800 0 0 1-7.600 0c0-2.100 1.600-3.400 2.500-4.700.3-.5.7-.8 1.300-.8Z"/></g>
+    ${KIVILCIM.slice(0, kivilcim).map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${ust}"/>`).join('')}</svg>`;
+}
 
-function seriYazisi({ sayi, bugun: durum, kurtar, hakBitti, donen }) {
-  const yazi = sayi ? [donen && 'Kaçan günü tamamladın, serin geri geldi.', durum === 'acik' && `Bugünün programı bitince serin <b>${sayi + 1} gün</b> olur`].filter(Boolean).join(' ')
+// Maskot: optik kâğıdı, elinde serinin ateşi. Bugünün programı bitince sevinir; üzülen hali bilerek yok
+function maskotCiz(sayi, sevinc) {
+  const balon = [0, 1, 2].flatMap((s) => [0, 1, 2, 3].map((i) => `<circle cx="${88 + i * 20}" cy="${140 + s * 20}" r="6"${i === [1, 3, 0][s] ? ' fill="#1c5cff" stroke="#1c5cff"' : ''}/>`)).join('');
+  return `<svg class="maskot" viewBox="22 14 230 234" aria-hidden="true">
+    <g fill="none" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+      <path stroke="currentColor" d="${sevinc ? 'M66 146q-26-12-24-44' : 'M66 146q-18 14-14 36'}M174 146q20 4 30-18M104 204v34h-12M136 204v34h12"/>
+      <g stroke="#10182b"><path fill="#fff" d="M66 44h84l24 24v138H66z"/><path fill="#8fb0ff" d="M150 44v24h24z"/>
+        ${sevinc ? '<path d="M93 96q8-12 16 0M127 96q8-12 16 0"/><path fill="#10182b" d="M106 109h24q-2 14-12 14t-12-14z"/>'
+          : '<path stroke-width="12" d="M101 93h.1M135 93h.1"/><path d="M108 109q10 8 20 0"/>'}<g stroke-width="4">${balon}</g></g>
+    </g>${sayi ? atesCiz(sayi, 'x="172" y="50" width="76" height="76"') : ''}</svg>`;
+}
+
+// "Bugün" başlığının yanındaki ateş; başka sayfaya geçince ustCubuk başlıkla birlikte siler
+const seriAtesi = (sayi) => `<span class="seri-ates" role="img" aria-label="${sayi} günlük seri">${atesCiz(sayi)}<span>${sayi}<span class="seri-gun"> gün</span></span></span>`;
+
+// yeniBitti: günün son işi şimdi bitti, maskot bir kez zıplar
+function seriYazisi({ sayi, bugun: durum, kurtar, hakBitti, donen }, yeniBitti) {
+  const sonraki = ATESLER.find(([gun]) => gun > sayi)?.[0];
+  const yazi = sayi ? [donen && 'Kaçan günü tamamladın, serin geri geldi.',
+    durum === 'acik' ? `Bugünün programı bitince serin <b>${sayi + 1} gün</b> olur${sonraki === sayi + 1 ? ', ateşin de değişir' : ''}`
+      : `<b>${sayi} gün</b> üst üste.${sonraki ? ` Ateşin ${sonraki}. günde değişecek.` : ''}`].filter(Boolean).join(' ')
     : hakBitti ? 'Serin bozuldu. O ayın geri getirme hakları bitmişti.'
     : durum === 'acik' && !kurtar ? 'Bugünün programını bitirirsen serin başlar' : '';
-  return yazi && `<p class="seri-satir">${yazi}</p>`;
+  return yazi && `<div class="seri-satir${yeniBitti && durum === 'tam' ? ' yeni' : ''}">${maskotCiz(sayi, durum === 'tam')}<p>${yazi}</p></div>`;
 }
 
 // Bozulan seri: kaçan günün işleri süresi içinde biterse geri gelir. gorunen: zaten yukarıdaki listede duran işler
