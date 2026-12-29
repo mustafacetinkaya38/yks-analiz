@@ -13,6 +13,7 @@ import { EN_COK as GUNLUK_EN_COK, GUNLUK, gunlukGidisat, gunlukIsler, gunlukSure
 import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gunEkle, haftaKur, haftayiToparla, hedefSigmiyor, konuDurumu, konuIsaretle, okulYili, oneAl, oneAlinacaklar, programDersleri, programDurumu, programGunu, programTurleri, sinifiGuncelle, siradakiKonu, takvimiYansit, yerelGun, yukAyarla, zorDersler } from './program.js';
 import { hedefAraligi, hedefKayitlari, hedefSeviyesi, tablolariAl } from './siralama.js';
 import { DIPLOMA, PUAN_TURLERI } from './hedef-ayar.js';
+import { bayatMi, EN_COK_DK, gunlukVideolar, HIZLAR, kacGun, kalanVideolar, listeKimligi, listeVideolari, listeyiGetir, suresiDolduMu, videoLinki, videoOnerisi, videoSuresi } from './video.js';
 
 const ana = document.getElementById('ana');
 
@@ -128,7 +129,7 @@ function ustCubuk(baslik, geri = null, sag = null) {
 }
 
 const SEKME_ADLARI = { '': 'Denemeler', bugun: 'Bugün', gecmis: 'Geçmiş', ayarlar: 'Ayarlar' };
-const SEKMELER = { bugun: 'bugun', tekrar: 'bugun', sorular: 'bugun', takvim: 'bugun', program: 'bugun', gunluk: 'bugun', hedef: 'bugun', '': 'denemeler', yeni: 'denemeler', deneme: 'denemeler', duzenle: 'denemeler', kart: 'denemeler',
+const SEKMELER = { bugun: 'bugun', tekrar: 'bugun', sorular: 'bugun', takvim: 'bugun', program: 'bugun', gunluk: 'bugun', hedef: 'bugun', videolar: 'bugun', '': 'denemeler', yeni: 'denemeler', deneme: 'denemeler', duzenle: 'denemeler', kart: 'denemeler',
   soru: 'denemeler', nedenler: 'denemeler', rapor: 'denemeler', gecmis: 'gecmis', ayarlar: 'ayarlar', gizlilik: 'ayarlar' };
 
 function sekmeSec(sayfa) {
@@ -179,7 +180,7 @@ window.addEventListener('unhandledrejection', (e) => {
   document.body.insertAdjacentHTML('beforeend', `<div id="yazilamadi" role="alert"><p>${esc(e.reason.message)}</p><button class="buton" type="button">Tamam</button></div>`);
   const kutu = document.getElementById('yazilamadi');
   kutu.querySelector('button').addEventListener('click', () => kutu.remove());
-  if (!['yeni', 'duzenle', 'program', 'gunluk', 'ayarlar'].includes(acikSayfa()) && !document.querySelector('dialog[open]')
+  if (!['yeni', 'duzenle', 'program', 'gunluk', 'videolar', 'ayarlar'].includes(acikSayfa()) && !document.querySelector('dialog[open]')
     && !document.activeElement?.matches('input, textarea')) yerindeCiz(sayfayiCiz);
 });
 
@@ -258,6 +259,8 @@ async function sayfayiCiz() {
         return await gunlukSayfasi();
       case 'hedef':
         return await hedefSayfasi();
+      case 'videolar':
+        return id ? await videoListesiSayfasi(id) : await videolarSayfasi();
       case 'ayarlar':
         return id === 'gelismis' ? await gelismisSayfasi() : await ayarlarSayfasi();
       default:
@@ -601,9 +604,11 @@ async function planOku() {
   });
   // Program dondurulmuşken yeni iş gösterilmez, öğrencinin ekledikleri dönüşü bekler
   const gunluk = gunlukIsler(await db.gunlukSoru(), biten, gun).filter((g) => biten[g.id] || !(program.donuk || program.dinlenme));
+  const { listeler, veriler } = await videolariOku();
+  const videolar = gunlukVideolar(listeler, veriler, biten, gun).filter((g) => biten[g.id] || !(program.donuk || program.dinlenme));
   const bekler = (g) => !!program.donuk && !biten[g.id];
   const buguneKadar = [...gunler.filter((g) => g.tarih <= gun)
-    .flatMap((g) => g.gorevler.map((x) => ({ ...x, kalan: g.tarih < gun ? g.tarih : null }))), ...program.bugunku, ...kendi.filter((g) => !bekler(g)), ...gunluk];
+    .flatMap((g) => g.gorevler.map((x) => ({ ...x, kalan: g.tarih < gun ? g.tarih : null }))), ...program.bugunku, ...videolar, ...kendi.filter((g) => !bekler(g)), ...gunluk];
   return {
     biten,
     planVar: !!plan,
@@ -644,6 +649,7 @@ async function bugunSayfasi() {
   ana.innerHTML = '<div id="bugunIcerik"></div>';
   await bugunCiz();
   bulut.planiYenile();
+  videolariYenile();
 }
 
 // Optik formdaki gibi bir balon; dolusu kurşun kalemle karalanmış görünür, her birinin çizgisi başka yöne
@@ -690,7 +696,7 @@ const denemeAdi = (d) => (d.test ? 'Test soruların' : d.ad || `${sinavAdi(d.tur
 
 // Bugün'deki tek "Yarım kalanlar" kutusu: her satır bir denemenin bir eksiği.
 // kapatilan: az önce kapatılan hatırlatma { deneme, alan }. cozulen: az önce süre sonucu yazılan deneme
-function yarimKalanlar({ fotolu, girilmeyen, eklenmemis, sureli, nedensiz, oneAlinacak }, kapatilan, cozulen) {
+function yarimKalanlar({ fotolu, girilmeyen, eklenmemis, sureli, nedensiz, oneAlinacak, videoOne }, kapatilan, cozulen) {
   const satir = (ad, yol, bilgi, dugme, vazgec = '') => `<li class="gorev">
       <div class="gorev-yazi"><a class="gorev-ad" href="${yol}">${ad}</a>
         <span class="soluk kucuk">${bilgi}</span>${vazgec}</div>
@@ -734,6 +740,12 @@ function yarimKalanlar({ fotolu, girilmeyen, eklenmemis, sureli, nedensiz, oneAl
       return satir(konu, '#/program', `${ders}, son iki denemede de yanlışın ya da boşun çıktı, daha bitirmedin. İstersen öne alalım.`,
         `<button class="buton" type="button" data-one-al="${esc(k)}" aria-label="Öne al: ${konu}">Öne al</button>`,
         `<button class="baglanti-dugme" type="button" data-one-alma="${esc(k)}" aria-label="Şimdi değil: ${konu}">Şimdi değil</button>`);
+    }),
+    ...videoOne.map(({ liste, konu, adet }) => {
+      const veri = `data-liste="${esc(liste)}" data-konu="${esc(konu)}"`;
+      return satir(esc(konu), `#/videolar/${esc(liste)}`, `video listende ${adet} videosu var, son denemelerinde bu konudan net kaybettin. İstersen öne alalım.`,
+        `<button class="buton" type="button" data-video-one ${veri} aria-label="Videolarını öne al: ${esc(konu)}">Öne al</button>`,
+        `<button class="baglanti-dugme" type="button" data-video-gec ${veri} aria-label="Şimdi değil: ${esc(konu)}">Şimdi değil</button>`);
     }),
   ];
   const n = cozulen?.sureCozemedi;
@@ -940,6 +952,8 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
   const konuSor = konuSorusu?.gun === bugun() && program.cevap && konuDurumu(program.cevap, konuSorusu.anahtar, konuSorusu.konu) !== 2 ? konuSorusu : null;
   const sorular = await db.hepsi('sorular');
   const eksikler = { ...await eksikleriOku(sorular), oneAlinacak: program.hafta ? oneAlinacaklar(await programGirdisi(), bugun()).slice(0, 1) : [] };
+  const videoOne = program.donuk || eksikler.oneAlinacak.length ? null : await videoOnerisiBul(sorular);
+  eksikler.videoOne = videoOne ? [videoOne] : [];
   const yarimVar = Object.values(eksikler).some((x) => x.length);
   const takvim = await db.denemeTakvimi();
   const takvimBilgi = takvimDurumu(takvim, bugun());
@@ -956,6 +970,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
   const url = (g) => (/^https:\/\//.test(g.url ?? '') ? esc(g.url) : '');
   const bilgi = (g) => {
     const b = biten[g.id];
+    if (g.video) return ['YouTube', dersiYaz(g.dersi), `${sureYaz(g.dk)}${g.hiz > 1 ? ` (${hizYaz(g.hiz)} hızda)` : ''}`, g.konu].filter(Boolean).map(esc).join(', ');
     if (g.gunluk) return (b ? [b.yanlis !== undefined && `${b.yanlis} yanlış`, b.sure !== undefined && sureYaz(Number(b.sure))] : [`yaklaşık ${sureYaz(g.dk)}`, 'her gün'])
       .filter(Boolean).map(esc).join(', ');
     return [g.ders, g.dk && sureYaz(Number(g.dk)), g.kendi ? 'kendin ekledin' : g.kalan && (g.kalan === dun ? 'dünden kaldı' : `${kisaTarih(g.kalan)} ${g.program ? 'programından' : 'planından'}`),
@@ -1056,6 +1071,8 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
       program.donuk ? `${uzunGun(program.donuk)} günü devam ediyor` : program.acik ? 'konularını işaretle, değiştir ya da dondur' : '6 soruyla kur'}</span></span>${simge('sag')}</a>`}
     <a class="katlanan" href="#/gunluk"><span>Paragraf ve problem <span class="soluk kucuk">${
       gunlukIsler(await db.gunlukSoru(), {}, '').map((g) => g.ad).join(', ') || 'istersen her gün birkaç soru'}</span></span>${simge('sag')}</a>
+    <a class="katlanan" href="#/videolar"><span>Video listeleri <span class="soluk kucuk">${
+      esc((await db.videoListeleri()).map((l) => dersiYaz(l.ders)).join(', ')) || 'hocanın YouTube listesini günlere böl'}</span></span>${simge('sag')}</a>
     <a class="katlanan" href="#/hedef"><span>Hedefin <span class="soluk kucuk">${hedefOzeti(hedefler)}</span></span>${simge('sag')}</a>
     <a class="katlanan" href="#/takvim"><span>Deneme takvimi <span class="soluk kucuk">${
       takvim.length ? `${takvim.length} deneme` : 'gireceğin denemelerin tarihini yaz'}</span></span>${simge('sag')}</a>
@@ -1096,6 +1113,12 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
     });
   cevapDugmesi('[data-one-al]', (c, v) => oneAl(c, v.oneAl));
   cevapDugmesi('[data-one-alma]', (c, v) => ({ ...c, gec: [...(c.gec ?? []), v.oneAlma] }));
+  yer.querySelectorAll('[data-video-one], [data-video-gec]').forEach((dugme) => dugme.addEventListener('click', async () => {
+    const { liste: id, konu } = dugme.dataset;
+    dugme.disabled = true;
+    await db.videoListesiDegistir(id, ('videoOne' in dugme.dataset ? konuyuOneAl : onerisiKapansin)(konu));
+    await bugunCiz();
+  }));
   yer.querySelectorAll('[data-hafta]').forEach((dugme) => dugme.addEventListener('click', async () => {
     if (dugme.disabled) return;
     const dugmeler = [...yer.querySelectorAll('[data-hafta]')];
@@ -1165,9 +1188,9 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
 // ---- Haftalık program (hesabı program.js'te) ----
 
 async function programGirdisi(cevap) {
-  const [denemeler, sorular, takvim, kayitlar, biten, gunluk, hedefler] = await Promise.all([db.hepsi('denemeler'), db.hepsi('sorular'),
-    db.denemeTakvimi(), programKayitlari(), db.ayarGetir('gorevler'), db.gunlukSoru(), db.hedefNetler()]);
-  return { cevap: cevap ?? kayitlar.find((k) => k.id === CEVAP), denemeler, sorular, takvim, kayitlar, biten: biten ?? {}, gunlukDk: gunlukSuresi(gunluk), hedefler };
+  const [denemeler, sorular, takvim, kayitlar, biten, gunluk, hedefler, video] = await Promise.all([db.hepsi('denemeler'), db.hepsi('sorular'),
+    db.denemeTakvimi(), programKayitlari(), db.ayarGetir('gorevler'), db.gunlukSoru(), db.hedefNetler(), videolariOku()]);
+  return { cevap: cevap ?? kayitlar.find((k) => k.id === CEVAP), denemeler, sorular, takvim, kayitlar, biten: biten ?? {}, gunlukDk: gunlukSuresi(gunluk) + videoSuresi(video.listeler, video.veriler, video.biten), hedefler };
 }
 
 // Bugünden (dondurulmuşsa dönüş gününden) başlayan yedi günü kurar, cevaplarla birlikte tek işlemde yazar
@@ -1323,6 +1346,8 @@ async function gunlukBolumu() {
 async function gunlukSayfasi() {
   const ayar = await db.gunlukSoru();
   const program = programDurumu(await programKayitlari(), {}, bugun());
+  const video = await videolariOku();
+  const videoDk = videoSuresi(video.listeler, video.veriler, video.biten);
   const gidisat = await gunlukBolumu();
   if (!location.hash.startsWith('#/gunluk')) return; // bu arada başka sayfaya geçildi
   ustCubuk('Paragraf ve problem', '#/bugun');
@@ -1340,7 +1365,7 @@ async function gunlukSayfasi() {
   const secilen = () => Object.keys(GUNLUK).map((id) => ({ id, adet: Math.trunc(Number(form.elements[id].value)) })).filter((x) => x.adet > 0);
   const uyar = () => {
     const yer = document.getElementById('gunlukUyari');
-    const n = program.acik ? derssizGun(program.cevap, gunlukSuresi(secilen())) : 0;
+    const n = program.acik ? derssizGun(program.cevap, gunlukSuresi(secilen()) + videoDk) : 0;
     if (!yer) return;
     yer.hidden = !n;
     yer.textContent = n ? `Bu kadar soru günde ${sureYaz(gunlukSuresi(secilen()))} sürer; haftanın ${n} gününde derslere yer kalmaz.` : '';
@@ -1355,9 +1380,277 @@ async function gunlukSayfasi() {
     const gunlukDk = gunlukSuresi(secilen());
     try {
       // Önce program: yazılamazsa sayı da eski kalır, sonraki denemede fark yine görülür
-      if ((program.hafta || program.donuk) && gunlukDk !== gunlukSuresi(ayar)) await haftayiKur(program.cevap, { gunlukDk });
+      if ((program.hafta || program.donuk) && gunlukDk !== gunlukSuresi(ayar)) await haftayiKur(program.cevap, { gunlukDk: gunlukDk + videoDk });
       await db.gunlukYaz(secilen());
       location.hash = '#/bugun';
+    } catch (err) {
+      yazilamadi([dugme], dugme, err);
+    }
+  });
+}
+
+// ---- Hocanın video listeleri (hesabı video.js'te) ----
+
+// Videoların adı ve süresi yalnızca bu cihazda, en çok 29 gün durur; haftada bir tazelenir. Değişen olduysa true
+const videoDenemesi = new Map(); // listeId → { an, hata }: arızada her açılışta yeniden sorulmasın
+let videoSirasi = Promise.resolve();
+function videolariTazele(zorla = false) {
+  videoSirasi = videoSirasi.catch(() => {}).then(async () => {
+    const listeler = await db.videoListeleri();
+    const eski = (await db.ayarGetir('videoVeri')) ?? {};
+    if (!listeler.length && !Object.keys(eski).length) return false;
+    const simdi = Date.now();
+    const veriler = Object.fromEntries(Object.entries(eski).filter(([id, v]) => !suresiDolduMu(v, simdi) && listeler.some((l) => l.id === id)));
+    let degisti = Object.keys(veriler).length < Object.keys(eski).length;
+    if (degisti) await db.ayarKaydet('videoVeri', veriler);
+    for (const { id, ders } of listeler) {
+      const v = veriler[id];
+      if (v?.ders === ders && !bayatMi(v, simdi)) continue;
+      if (!zorla && simdi - (videoDenemesi.get(id)?.an ?? 0) < 10 * 60000) continue;
+      try {
+        veriler[id] = await listeyiGetir(id, ders);
+        videoDenemesi.delete(id);
+      } catch (e) {
+        videoDenemesi.set(id, { an: simdi, hata: e.message });
+        if (e.kod !== 404 || !v) continue;
+        delete veriler[id]; // liste kapatılmış
+      }
+      await db.ayarKaydet('videoVeri', veriler);
+      degisti = true;
+    }
+    return degisti;
+  });
+  return videoSirasi;
+}
+const videolariYenile = () => videolariTazele().then((degisti) => { if (degisti) bugunuTazele(); }).catch((e) => console.warn(e));
+
+async function videolariOku() {
+  const [listeler, veriler, biten] = await Promise.all([db.videoListeleri(), db.ayarGetir('videoVeri'), db.ayarGetir('gorevler')]);
+  return { listeler, veriler: veriler ?? {}, biten: biten ?? {} };
+}
+
+async function videoOnerisiBul(sorular) {
+  const { listeler, veriler, biten } = await videolariOku();
+  if (!listeler.length) return null;
+  const denemeler = await db.hepsi('denemeler');
+  const kaciran = sorular.filter((s) => s.hataTuru !== 'dikkat'); // dikkatsizliğin videosu olmaz
+  return videoOnerisi(listeler, veriler, biten, (tur) => gecmisRaporu(denemeler, kaciran, tur, 5).konular);
+}
+const konuyuOneAl = (konu) => (l) => ({ ...l, one: [konu, ...(l.one ?? []).filter((k) => k !== konu)] });
+const onerisiKapansin = (konu) => (l) => ({ ...l, gec: [...(l.gec ?? []), konu] });
+
+const dersiYaz = (ders) => { const [tur, ad] = ders.split('|'); return `${tur.split('-')[0]} ${ad}`; }; // "AYT Fizik"
+const hizYaz = (hiz) => `${sayiYaz(hiz)}x`;
+
+// Listelerin süresi değişince programın saati de değişir. Önce program yazılır: yazılamazsa liste de eski kalır
+async function videoSuresineGoreKur(yeniListeler) {
+  const { listeler, veriler, biten } = await videolariOku();
+  const program = programDurumu(await programKayitlari(), {}, bugun());
+  const [eski, yeni] = [listeler, yeniListeler(listeler)].map((l) => videoSuresi(l, veriler, biten));
+  if ((program.hafta || program.donuk) && eski !== yeni) await haftayiKur(program.cevap, { gunlukDk: gunlukSuresi(await db.gunlukSoru()) + yeni });
+}
+
+const videoAyarAlanlari = (liste) => `
+  <label class="alan">Günde kaç dakika video izleyeceksin?
+    <input type="number" name="dk" min="1" max="${EN_COK_DK}" inputmode="numeric" value="${liste?.dk ?? 60}"></label>
+  <p class="alan-adi" id="hizAdi">Hangi hızda izliyorsun?</p>
+  <div class="segment" role="radiogroup" aria-labelledby="hizAdi">${HIZLAR.map((h) =>
+    `<button type="button" role="radio" data-hiz="${h}" aria-checked="${h === (liste?.hiz ?? 1)}">${hizYaz(h)}</button>`).join('')}</div>`;
+const videoProgramNotu = (program) => (!program.acik ? '' : `<p class="soluk kucuk">Bu süre programındaki çalışma saatinden düşülür, dinlenme günlerinde video çıkmaz.${program.hafta || program.donuk
+  ? ` Kaydedince programın ${program.donuk ? 'döneceğin günden' : 'bugünden'} başlayan yeni yedi gün olarak kurulur: bitirdiklerin durur, önceki günlerden kalanlar silinir.` : ''}</p>`);
+// Formdaki dakika ve hız: { dk, hiz } ya da { eksik }
+function videoAyariOku(form) {
+  const dk = Number(form.elements.dk.value);
+  return Number.isInteger(dk) && dk > 0 && dk <= EN_COK_DK ? { dk, hiz: Number(form.querySelector('[data-hiz][aria-checked="true"]').dataset.hiz) }
+    : { eksik: `Günde 1 ile ${EN_COK_DK} dakika arasında bir süre yaz.` };
+}
+const hizSecimi = (form) => form.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-hiz]');
+  if (b) form.querySelectorAll('[data-hiz]').forEach((x) => x.setAttribute('aria-checked', String(x === b)));
+});
+
+async function videolarSayfasi() {
+  const { listeler, veriler, biten } = await videolariOku();
+  const program = programDurumu(await programKayitlari(), {}, bugun());
+  if (location.hash !== '#/videolar') return; // bu arada başka sayfaya geçildi
+  ustCubuk('Video listeleri', '#/bugun');
+  const turler = program.acik ? programTurleri(program.cevap.alan) : Object.keys(SINAVLAR);
+  ana.innerHTML = `
+    <p class="soluk">Takip ettiğin hocanın YouTube oynatma listesini ekle. Sıra bozulmadan her gün süren kadar video Bugün'de çıkar, izlemediğin ertesi güne kalır.</p>
+    ${listeler.length ? `<div class="katlananlar">${listeler.map((l) => {
+      const v = listeVideolari(l, veriler[l.id], biten);
+      const kalan = kalanVideolar(l, v).length;
+      return `<a class="katlanan" href="#/videolar/${esc(l.id)}"><span>${esc(veriler[l.id]?.ad ?? dersiYaz(l.ders))} <span class="soluk kucuk">${esc(dersiYaz(l.ders))}, ${
+        !v.length ? 'videoları henüz alınamadı' : kalan ? `${v.length} videodan ${kalan} tanesi kaldı` : 'hepsi bitti'}</span></span>${simge('sag')}</a>`;
+    }).join('')}</div>` : ''}
+    <form class="kutu" id="videoForm" novalidate>
+      <h3>${listeler.length ? 'Yeni liste ekle' : 'Liste ekle'}</h3>
+      <label class="alan">Oynatma listesinin linki
+        <input type="text" name="link" inputmode="url" autocomplete="off" spellcheck="false" maxlength="500" placeholder="https://youtube.com/playlist?list=…"></label>
+      <label class="alan">Hangi ders?
+        <select name="ders"><option value="">Ders seç</option>${turler.map((tur) => `<optgroup label="${esc(sinavAdi(tur))}">${dersler(tur).map((d) =>
+          `<option value="${esc(`${tur}|${d.ad}`)}">${esc(d.ad)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+      ${videoAyarAlanlari()}
+      <p class="hata" role="alert" hidden></p>
+      <button class="buton birincil genis">Listeyi ekle</button>
+      ${videoProgramNotu(program)}
+    </form>
+    <p class="soluk kucuk">Videolar YouTube'da açılır. Listenin herkese açık olması gerekir.</p>`;
+  const form = document.getElementById('videoForm');
+  const hata = form.querySelector('.hata');
+  const dugme = form.querySelector('.birincil');
+  hizSecimi(form);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (dugme.disabled) return;
+    const { id, hata: linkHatasi } = listeKimligi(form.elements.link.value);
+    const ders = form.elements.ders.value;
+    const ayar = videoAyariOku(form);
+    const eksik = !form.elements.link.value.trim() ? 'Listenin linkini yapıştır.' : linkHatasi || (listeler.some((l) => l.id === id) ? 'Bu liste zaten ekli.' : !ders ? 'Listenin dersini seç.' : ayar.eksik);
+    hata.textContent = eksik ?? '';
+    hata.hidden = !eksik;
+    if (eksik) return;
+    dugme.disabled = true;
+    dugme.textContent = 'Videolar alınıyor…';
+    try {
+      const veri = await listeyiGetir(id, ders);
+      const liste = { id, ders, ...ayar };
+      await db.ayarKaydet('videoVeri', { ...await db.ayarGetir('videoVeri'), [id]: veri });
+      await videoSuresineGoreKur((l) => [...l, liste]);
+      await db.videoListesiEkle(liste);
+      videoDenemesi.delete(id);
+      if (location.hash === '#/videolar') location.hash = `#/videolar/${id}`;
+    } catch (err) {
+      console.error(err);
+      hata.textContent = err.message;
+      hata.hidden = false;
+      dugme.disabled = false;
+      dugme.textContent = 'Listeyi ekle';
+    }
+  });
+}
+
+const GORUNEN_VIDEO = 20; // kalanlardan ilk bu kadarı açık durur, gerisi katlanır
+async function videoListesiSayfasi(id) {
+  const adres = location.hash;
+  let { listeler, veriler, biten } = await videolariOku();
+  const liste = listeler.find((l) => l.id === id);
+  if (!liste) return location.replace('#/videolar');
+  const uygun = () => (veriler[id]?.ders === liste.ders ? veriler[id] : undefined); // öteki cihazda başka derse eklenmiş olabilir
+  if (!uygun()) {
+    ustCubuk(dersiYaz(liste.ders), '#/videolar');
+    ana.innerHTML = '<p class="kutu bos" role="status">Videolar alınıyor…</p>';
+    await videolariTazele(true).catch((e) => console.warn(e));
+    if (location.hash !== adres) return; // bu arada başka sayfaya geçildi
+    ({ veriler, biten } = await videolariOku());
+  }
+  const veri = uygun();
+  const program = programDurumu(await programKayitlari(), {}, bugun());
+  const oneri = await videoOnerisiBul(await db.hepsi('sorular'));
+  if (location.hash !== adres) return;
+  const videolar = listeVideolari(liste, veri, biten);
+  const kalan = kalanVideolar(liste, videolar);
+  const gecen = videolar.filter((v) => v.bitti || v.gecildi);
+  const acik = [...ana.querySelectorAll('details[open]')].map((d) => d.id);
+  const satir = (v) => `<li class="gorev ${v.bitti || v.gecildi ? 'bitti' : ''}" data-video="${esc(v.id)}">
+      <div class="gorev-yazi"><a class="gorev-ad" href="${esc(videoLinki(v.id, id))}" target="_blank" rel="noopener">${esc(v.ad)}</a>
+        <span class="soluk kucuk">${v.sira + 1}. video, ${sureYaz(v.dk)}, ${v.konu ? esc(v.konu) : 'konusu seçilmedi'}${v.gecildi ? ', atladın' : ''}</span>
+        <span class="video-dugmeler"><button class="baglanti-dugme" type="button" data-konu-sec aria-label="Konusunu değiştir: ${esc(v.ad)}">Konusunu değiştir</button>
+        ${v.bitti || v === kalan[0] ? '' : `<button class="baglanti-dugme" type="button" data-basla aria-label="Buradan başla: ${esc(v.ad)}">Buradan başla</button>`}</span></div>
+      ${v.gecildi ? '' : `<button class="buton" type="button" data-izledim aria-label="${v.bitti ? 'Geri al' : 'İzledim'}: ${esc(v.ad)}">${v.bitti ? 'Geri al' : 'İzledim'}</button>`}
+    </li>`;
+  const katlanan = (ad, baslik, l) => (l.length ? `<details class="katlanan" id="${ad}"${acik.includes(ad) ? ' open' : ''}><summary>${baslik}${simge('asagi')}</summary>
+    <ul class="gorevler">${l.map(satir).join('')}</ul></details>` : '');
+  const gunler = kacGun(liste, kalan);
+  ustCubuk(dersiYaz(liste.ders), '#/videolar');
+  ana.innerHTML = `
+    ${veri ? `<section class="kutu video-ozet"><h2 class="orta">${esc(veri.ad)}</h2>
+      <p class="soluk">${esc(veri.kanal)}, YouTube</p>
+      <p>${kalan.length ? `${videolar.length} videodan ${kalan.length} tanesi kaldı. Günde ${sureYaz(liste.dk)} izlersen yaklaşık ${gunler} çalışma gününde biter.` : 'Bu listenin bütün videoları bitti.'}</p>
+      <a class="buton genis" href="https://www.youtube.com/playlist?list=${encodeURIComponent(id)}" target="_blank" rel="noopener">Listeyi YouTube'da aç</a></section>`
+      : `<section class="kutu"><p class="hata" role="alert">${esc(videoDenemesi.get(id)?.hata ?? 'Videolar alınamadı.')}</p>
+      <button class="buton genis" type="button" data-yeniden>Yeniden dene</button></section>`}
+    ${oneri?.liste === id ? `<section class="kutu eksikler"><h3>${esc(oneri.konu)}</h3>
+      <p class="soluk kucuk">Son denemelerinde bu konudan net kaybettin. Listende ${oneri.adet} videosu var, istersen öne alalım.</p>
+      <div class="siradaki-dugmeler esit"><button class="buton" type="button" data-one="gec">Sırası kalsın</button>
+        <button class="buton birincil" type="button" data-one="al">Öne al</button></div></section>` : ''}
+    ${liste.one?.length && kalan.some((v) => liste.one.includes(v.konu)) ? `<section class="kutu"><p>Öne aldığın: ${liste.one.map(esc).join(', ')}</p>
+      <button class="buton genis" type="button" data-sirala>Listenin kendi sırasına dön</button></section>` : ''}
+    ${kalan.length ? `<section class="kutu sonra"><h3 class="gizli-yazi">Kalan videolar</h3><ul class="gorevler">${kalan.slice(0, GORUNEN_VIDEO).map(satir).join('')}</ul></section>` : ''}
+    <div class="katlananlar">
+      ${katlanan('digerVideolar', `Sonraki videolar (${kalan.length - GORUNEN_VIDEO})`, kalan.slice(GORUNEN_VIDEO))}
+      ${katlanan('gecenVideolar', `İzlediklerin ve atladıkların (${gecen.length})`, gecen)}
+      <details class="katlanan" id="videoAyari"${acik.includes('videoAyari') ? ' open' : ''}><summary>Süre ve hız<span class="soluk kucuk">günde ${sureYaz(liste.dk)}, ${hizYaz(liste.hiz)}</span>${simge('asagi')}</summary>
+        <form id="videoAyarForm" novalidate>${videoAyarAlanlari(liste)}
+          <p class="hata" role="alert" hidden></p>
+          <button class="buton birincil genis">Kaydet</button>${videoProgramNotu(program)}</form></details>
+    </div>
+    <section class="sil-alani"><button class="buton tehlike genis" type="button" id="listeSil">Listeyi kaldır</button></section>`;
+
+  const ciz = () => yerindeCiz(() => videoListesiSayfasi(id));
+  const degistir = async (f) => { await db.videoListesiDegistir(id, f); await ciz(); };
+  const video = (oge) => videolar.find((v) => v.id === oge.closest('[data-video]').dataset.video);
+  // Her çizimde yeni kapsayıcı: dinleyiciler üst üste binmesin
+  ana.querySelectorAll('.kutu, .katlananlar').forEach((kap) => kap.addEventListener('click', async (e) => {
+    const b = e.target.closest('button[type=button]');
+    if (!b || b.disabled) return;
+    const v = b.dataset;
+    if ('konuSec' in v) return konuSectir(b, video(b));
+    if (!['izledim', 'basla', 'one', 'sirala', 'yeniden'].some((x) => x in v)) return;
+    b.disabled = true;
+    try {
+      if ('izledim' in v) {
+        const { id: videoId, bitti } = video(b);
+        await db.gorevKaydet(`v-${videoId}`, bitti ? null : { bitti: new Date().toISOString() });
+        await ciz();
+      } else if ('basla' in v) await degistir((l) => ({ ...l, bas: { id: video(b).id, sira: video(b).sira } }));
+      else if ('one' in v) await degistir((v.one === 'al' ? konuyuOneAl : onerisiKapansin)(oneri.konu));
+      else if ('sirala' in v) await degistir(({ one, ...l }) => l);
+      else await ciz();
+      bugunRozeti();
+    } catch (err) {
+      yazilamadi([b], b, err);
+    }
+  }));
+  function konuSectir(dugme, v) {
+    const [tur, ders] = liste.ders.split('|');
+    const konular = dersBul(tur, ders)?.konular ?? [];
+    dugme.parentElement.insertAdjacentHTML('afterend', `<select aria-label="Videonun konusu: ${esc(v.ad)}"><option value="">Konusu yok</option>${konular.map((k) =>
+      `<option${k === v.konu ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select>`);
+    dugme.disabled = true;
+    const secim = dugme.parentElement.nextElementSibling;
+    secim.focus();
+    secim.addEventListener('change', () => degistir((l) => ({ ...l, konu: { ...l.konu, [v.id]: secim.value } })).catch((err) => yazilamadi([dugme], secim, err)));
+  }
+  const form = document.getElementById('videoAyarForm');
+  hizSecimi(form);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const { eksik, ...ayar } = videoAyariOku(form);
+    const hata = form.querySelector('.hata');
+    const dugme = form.querySelector('.birincil');
+    hata.textContent = eksik ?? '';
+    hata.hidden = !eksik;
+    if (eksik || dugme.disabled) return;
+    dugme.disabled = true;
+    const yeni = (l) => ({ ...l, ...ayar });
+    try {
+      await videoSuresineGoreKur((l) => l.map((x) => (x.id === id ? yeni(x) : x)));
+      await db.videoListesiDegistir(id, yeni);
+      location.hash = '#/bugun';
+    } catch (err) {
+      yazilamadi([dugme], dugme, err);
+    }
+  });
+  document.getElementById('listeSil').addEventListener('click', async (e) => {
+    if (!confirm('Bu liste kaldırılsın mı? İzlediğin videolar hatırlanır; öne aldıkların ve konu düzeltmelerin silinir.')) return;
+    const dugme = e.currentTarget;
+    dugme.disabled = true;
+    try {
+      await videoSuresineGoreKur((l) => l.filter((x) => x.id !== id));
+      await db.videoListesiSil(id);
+      location.hash = '#/videolar';
+      videolariYenile(); // videoların kaydı da silinir
     } catch (err) {
       yazilamadi([dugme], dugme, err);
     }
@@ -1806,7 +2099,11 @@ function bugunuTazele() {
   bugunRozeti();
 }
 window.addEventListener('plan', bugunuTazele);
-document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && bugunuTazele());
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  bugunuTazele();
+  videolariYenile();
+});
 
 // Ana sayfanın üstü: her sınav türü için bir kutu (son net, değişim, rekor, sıralama).
 // Gidişat grafiği Geçmiş sekmesinde.

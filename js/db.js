@@ -14,6 +14,7 @@ import { bekleyenleriSil, CEVAP, kayitlariEkle, programGecerliMi } from './progr
 import { PUAN_TURLERI } from './hedef-ayar.js';
 import { SINAVLAR } from './sinavlar.js';
 import { KONU_ISLERI } from './tekrar.js';
+import { videoGecerliMi } from './video.js';
 
 const DB_ADI = 'yks-analiz';
 const DB_SURUMU = 1;
@@ -223,6 +224,15 @@ export async function gunlukSoru() {
 
 export const gunlukYaz = (liste) => ayarDegistir('gunlukSoru', () => liste);
 
+// Hocanın oynatma listeleri, biçimi video.js'te
+export async function videoListeleri() {
+  return (await ayarGetir('videoListeleri')) ?? [];
+}
+
+export const videoListesiEkle = (liste) => ayarDegistir('videoListeleri', (l = []) => [...l.filter((x) => x.id !== liste.id), liste]);
+export const videoListesiDegistir = (id, degistir) => ayarDegistir('videoListeleri', (l = []) => l.map((x) => (x.id === id ? degistir(x) : x)));
+export const videoListesiSil = (id) => ayarDegistir('videoListeleri', (l = []) => l.filter((x) => x.id !== id));
+
 // Haftalık program: cevaplar ve haftalar, biçimi program.js'te. Aynı kimlikli kaydın yerine yenisi geçer.
 export async function program() {
   return (await ayarGetir('program')) ?? [];
@@ -314,7 +324,7 @@ export async function yedekDosyasi() {
   const parcalar = [
     `{"uygulama":"yks-analiz","yedekSurumu":${YEDEK_SURUMU},"tarih":${JSON.stringify(new Date().toISOString())},`,
     `"denemeler":${JSON.stringify(denemeler)},"gorevler":${JSON.stringify((await ayarGetir('gorevler')) ?? {})},`,
-    `"konuTekrarlari":${JSON.stringify(await kendiTekrarlari())},"denemeTakvimi":${JSON.stringify(await denemeTakvimi())},"program":${JSON.stringify(await program())},"hedefNetler":${JSON.stringify(await hedefNetler())},"gunlukSoru":${JSON.stringify(await gunlukSoru())},"sorular":[`,
+    `"konuTekrarlari":${JSON.stringify(await kendiTekrarlari())},"denemeTakvimi":${JSON.stringify(await denemeTakvimi())},"program":${JSON.stringify(await program())},"hedefNetler":${JSON.stringify(await hedefNetler())},"gunlukSoru":${JSON.stringify(await gunlukSoru())},"videoListeleri":${JSON.stringify(await videoListeleri())},"sorular":[`,
   ];
   for (let i = 0; i < sorular.length; i++) {
     const { foto, ...kayit } = sorular[i];
@@ -395,7 +405,7 @@ export function yedekDenetle(veri) {
     if (![d.siralama, d.katilimci, d.dikkat, d.sure, d.sureCozemedi].every((x) => x == null || sayiMi(x))) throw bozuk();
   }
   if (veri.sorular !== undefined && !Array.isArray(veri.sorular)) throw bozuk();
-  // v1.50'den eski yedekte ilk ikisi, v1.60'tan eskisinde takvim, v1.89'dan eskisinde program, v1.91'den eskisinde hedef, v1.92'den eskisinde günlük soru yoktur; o zaman cihazdakiler kalır
+  // v1.50'den eski yedekte ilk ikisi, v1.60'tan eskisinde takvim, v1.89'dan eskisinde program, v1.91'den eskisinde hedef, v1.92'den eskisinde günlük soru, v1.106 ve eskisinde video listesi yoktur; o zaman cihazdakiler kalır
   const { gorevler, konuTekrarlari, denemeTakvimi: takvim } = veri;
   const tarihMi = (x) => typeof x === 'string' && !Number.isNaN(Date.parse(x));
   if (gorevler !== undefined && !(gorevler && typeof gorevler === 'object' && !Array.isArray(gorevler)
@@ -408,6 +418,7 @@ export function yedekDenetle(veri) {
   if (veri.hedefNetler !== undefined && !(Array.isArray(veri.hedefNetler) && veri.hedefNetler.every((x) => x && typeof x.id === 'string'
     && Number.isFinite(x.net) && x.net > 0 && siralamaHedefiMi(x)))) throw bozuk();
   if (veri.gunlukSoru !== undefined && !gunlukGecerliMi(veri.gunlukSoru)) throw bozuk();
+  if (veri.videoListeleri !== undefined && !videoGecerliMi(veri.videoListeleri)) throw bozuk();
   for (const s of veri.sorular || []) {
     if (!s || typeof s.id !== 'string' || !s.id || typeof s.denemeId !== 'string') throw bozuk();
     if (![s.ders, s.konu, s.altKonu, s.hataTuru, s.ipucu].every(metinMi)) throw bozuk();
@@ -434,9 +445,10 @@ export async function yedektenYukle(veri) {
     if (foto !== undefined && !(foto instanceof Blob)) throw bozuk();
     sorular.push(hatayiGuncelle({ ...s, foto }));
   }
-  // Programı ya da günlük sorusu olmayan eski yedekte cihazdaki kalır; onun biten işleri de (kimliği p- ya da g- ile başlar) kalsın
+  // Programı, günlük sorusu ya da video listesi olmayan eski yedekte cihazdaki kalır; onun biten işleri de (kimliği p-, g- ya da v- ile başlar) kalsın
   const kalan = Object.entries((await ayarGetir('gorevler')) ?? {})
-    .filter(([id]) => (!veri.program && id.startsWith('p-')) || (!veri.gunlukSoru && id.startsWith('g-')));
+    .filter(([id]) => (!veri.program && id.startsWith('p-')) || (!veri.gunlukSoru && id.startsWith('g-'))
+      || (!veri.videoListeleri && id.startsWith('v-')));
   const tx = await islem(['denemeler', 'sorular', 'ayarlar'], 'readwrite');
   const sonuc = bitince(tx);
   try {
@@ -452,6 +464,7 @@ export async function yedektenYukle(veri) {
     if (veri.program) tx.objectStore('ayarlar').put(veri.program, 'program');
     if (veri.hedefNetler) tx.objectStore('ayarlar').put(veri.hedefNetler, 'hedefNetler');
     if (veri.gunlukSoru) tx.objectStore('ayarlar').put(veri.gunlukSoru, 'gunlukSoru');
+    if (veri.videoListeleri) tx.objectStore('ayarlar').put(veri.videoListeleri, 'videoListeleri');
   } catch (e) {
     // Bir kayıt yazılamazsa işlem geri alınır: silme (clear) de iptal olur, eski veriler kalır.
     tx.abort();
@@ -471,7 +484,7 @@ export async function birlestirerekYaz(sec) {
   const istekler = {
     denemeler: tx.objectStore('denemeler').getAll(), sorular: tx.objectStore('sorular').getAll(),
     gorevler: ayarlar.get('gorevler'), konuTekrarlari: ayarlar.get('konuTekrarlari'), denemeTakvimi: ayarlar.get('denemeTakvimi'),
-    hedefNetler: ayarlar.get('hedefNetler'), gunlukSoru: ayarlar.get('gunlukSoru'), program: ayarlar.get('program'),
+    hedefNetler: ayarlar.get('hedefNetler'), gunlukSoru: ayarlar.get('gunlukSoru'), videoListeleri: ayarlar.get('videoListeleri'), program: ayarlar.get('program'),
   };
   let hata;
   istekler.program.onsuccess = () => { // istekler sırayla biter, bu sonuncusu
@@ -489,6 +502,7 @@ export async function birlestirerekYaz(sec) {
       ayarlar.put([...yeni.denemeTakvimi.values()], 'denemeTakvimi');
       ayarlar.put([...yeni.hedefNetler.values()], 'hedefNetler');
       ayarlar.put([...yeni.gunlukSoru.values()], 'gunlukSoru');
+      ayarlar.put([...yeni.videoListeleri.values()], 'videoListeleri');
       ayarlar.put([...yeni.program.values()], 'program');
     } catch (e) {
       hata = e;

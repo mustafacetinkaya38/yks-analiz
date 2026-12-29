@@ -132,8 +132,9 @@ async function yereldekiler() {
   const program = await db.program();
   const hedefNetler = await db.hedefNetler();
   const gunlukSoru = await db.gunlukSoru();
+  const videoListeleri = await db.videoListeleri();
   // Boşken yazılmaz: takvim kullanmayan cihaz, veri değişmediği halde yeniden göndermesin
-  const veri = { denemeler, sorular, gorevler, konuTekrarlari: await db.kendiTekrarlari(), ...(takvim.length && { denemeTakvimi: takvim }), ...(program.length && { program }), ...(hedefNetler.length && { hedefNetler }), ...(gunlukSoru.length && { gunlukSoru }) };
+  const veri = { denemeler, sorular, gorevler, konuTekrarlari: await db.kendiTekrarlari(), ...(takvim.length && { denemeTakvimi: takvim }), ...(program.length && { program }), ...(hedefNetler.length && { hedefNetler }), ...(gunlukSoru.length && { gunlukSoru }), ...(videoListeleri.length && { videoListeleri }) };
   return { veri, fotolar, metin: JSON.stringify(veri) };
 }
 
@@ -283,7 +284,8 @@ export async function buluttanGetir(ilerleme = () => {}) {
       sorular.push({ ...s, foto: new Blob([await y.arrayBuffer()], { type: tur }) });
     }
     await db.yedektenYukle({ ...u.veri, sorular, gorevler: u.veri.gorevler ?? {}, konuTekrarlari: u.veri.konuTekrarlari ?? [],
-      denemeTakvimi: u.veri.denemeTakvimi ?? [], program: u.veri.program ?? [], hedefNetler: u.veri.hedefNetler ?? [], gunlukSoru: u.veri.gunlukSoru ?? [] });
+      denemeTakvimi: u.veri.denemeTakvimi ?? [], program: u.veri.program ?? [], hedefNetler: u.veri.hedefNetler ?? [], gunlukSoru: u.veri.gunlukSoru ?? [],
+      videoListeleri: u.veri.videoListeleri ?? [] });
     const { metin, fotolar } = await yereldekiler();
     await durumYaz({
       ...b, sha: u.sha, gonderilen: metin, fotolar: [...new Set([...b.fotolar, ...fotolar.keys()])],

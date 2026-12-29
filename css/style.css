@@ -925,6 +925,15 @@ a.gorev-ad[target] { color: var(--ana-renk); }
 .hedef-sigmiyor h3 { margin-top: 0; }
 .hedef-sigmiyor .siradaki-dugmeler { margin-top: 14px; }
 .hedef-baglanti { margin: 4px 0 0; }
+#videoForm .segment, #videoAyarForm .segment { margin-bottom: 18px; background: var(--zemin); }
+:is(#videoForm, #videoAyarForm) .alan-adi { margin: 18px 0 8px; font-weight: 500; }
+:is(#videoForm, #videoAyarForm) > .soluk { margin: 14px 0 0; }
+#videoAyarForm { padding-bottom: 12px; }
+#videoAyari > summary > .kucuk { margin-left: auto; font-weight: 400; }
+.video-dugmeler { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.gorev-yazi select { margin: 8px 0 4px; }
+.video-ozet p { margin: 6px 0 0; }
+.video-ozet .buton { margin-top: 14px; }
 #toparlandi { margin: 14px 0 0; }
 
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }

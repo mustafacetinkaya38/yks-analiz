@@ -192,7 +192,7 @@ export async function sec(secim) {
 
 // ---- Birleştirme ----
 
-const ALANLAR = ['denemeler', 'sorular', 'gorevler', 'konuTekrarlari', 'denemeTakvimi', 'program', 'hedefNetler', 'gunlukSoru'];
+const ALANLAR = ['denemeler', 'sorular', 'gorevler', 'konuTekrarlari', 'denemeTakvimi', 'program', 'hedefNetler', 'gunlukSoru', 'videoListeleri'];
 // Hepsi kimlik → kayıt tablosuna çevrilir (gorevler zaten öyle bir nesne)
 const tablo = (veri, ad) => (ad === 'gorevler' ? new Map(Object.entries(veri?.gorevler ?? {})) : new Map((veri?.[ad] ?? []).map((x) => [x.id, x])));
 const kiyas = (x) => (x ? JSON.stringify({ ...x, foto: undefined }) : '');
@@ -323,7 +323,7 @@ async function gidecek(fotolar, kota) {
   const sorular = hepsi.map(({ foto, ...kalan }) => (fotolar.includes(kalan.id) && kalacak.has(kalan.id) ? { ...kalan, foto: 'var' } : kalan));
   const veri = {
     uygulama: 'yks-analiz', denemeler: await db.hepsi('denemeler'), sorular,
-    gorevler: (await db.ayarGetir('gorevler')) ?? {}, konuTekrarlari: await db.kendiTekrarlari(), denemeTakvimi: await db.denemeTakvimi(), program: await db.program(), hedefNetler: await db.hedefNetler(), gunlukSoru: await db.gunlukSoru(),
+    gorevler: (await db.ayarGetir('gorevler')) ?? {}, konuTekrarlari: await db.kendiTekrarlari(), denemeTakvimi: await db.denemeTakvimi(), program: await db.program(), hedefNetler: await db.hedefNetler(), gunlukSoru: await db.gunlukSoru(), videoListeleri: await db.videoListeleri(),
   };
   return { veri, metin: JSON.stringify(veri) };
 }
@@ -367,7 +367,7 @@ async function esitleIs() {
           uzak = null;
         }
         if (!h.gonderilen && !h.secim && (uzak?.veri || h.yabanci)
-          && ((await db.hepsi('denemeler')).length || (await db.hepsi('sorular')).length || (await db.program()).length || (await db.gunlukSoru()).length)) {
+          && ((await db.hepsi('denemeler')).length || (await db.hepsi('sorular')).length || (await db.program()).length || (await db.gunlukSoru()).length || (await db.videoListeleri()).length)) {
           h.soru = { hesapta: uzak?.veri?.denemeler?.length ?? 0, program: !!uzak?.veri?.program?.length };
           await durumYaz(h);
           return;

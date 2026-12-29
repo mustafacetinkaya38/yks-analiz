@@ -23,6 +23,7 @@ const DOSYALAR = [
   'veri/yks-2025.json',
   'veri/yks-2026.json',
   'js/gunluk.js',
+  'js/video.js',
   'js/rapor.js',
   'js/tekrar.js',
   'js/sayac.js',
