@@ -51,6 +51,9 @@ const SIMGELER = {
   sag: ['<path d="M9 5l7 7-7 7"/>'],
   sol: ['<path d="M15 5l-7 7 7 7"/>'],
   asagi: ['<path d="M6 9.5l6 6 6-6"/>'],
+  kamera: ['<path d="M4 8h3.2l1.6-2.5h6.4L16.8 8H20a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.4"/>'],
+  sayfa: ['<path d="M6 3.5h8.5L19 8v12.5H6zM14.5 3.5V8H19M9 12h7M9 16h5"/>'],
+  galeri: ['<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="8.8" cy="9.6" r="1.6"/><path d="M4 17l5-4.5 3.5 3 3.5-4 4.5 4.5"/>'],
   // Nedenler: ad, HATA_TURLERI'ndeki kod
   bilgi: ['<path d="M12 6.5C10 5 7 4.5 3.5 5v13.5c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5V20"/>'],
   anlamadim: ['<path d="M8 8.5a4 4 0 1 1 5.7 3.6c-1.1.6-1.7 1.3-1.7 2.9M12 19.5v.01"/>'],
@@ -2672,7 +2675,7 @@ async function testSorulariSayfasi() {
       </div>
       <p class="soluk kucuk">Bilmediğin ya da çözümünü zor anladığın soruları ekle; dikkat hatalarını ekleme.
         Günde birkaç soru yeter. Nedenini seçtiğin soru sonra Tekrar'da karşına çıkar.</p>
-      ${fotoAlani()}
+      ${fotoAlani(true)}
     </section>
     ${konuTekrarAlani}`;
   document.getElementById('testTur').addEventListener('click', (e) => {
@@ -2801,12 +2804,16 @@ async function konuTekrariCiz(sorular, kaynak) {
 // ---- Yanlış/boş soru fotoğrafları ----
 
 // Fotoğraf düğmeleri, durum yazıları ve soru listesi (deneme ve test soruları sayfalarında; soruBolumu doldurur)
-const fotoAlani = () => `
-      <div class="satir">
-        <label class="buton birincil">Sayfa çek
+// tekSoru: testte çoğu zaman tek bir soru çekilir, büyük düğme odur; denemede sayfa çekilir
+const fotoAlani = (tekSoru = false) => `
+      <div class="foto-sec">
+        ${tekSoru ? `<label class="buton birincil tek-soru">${simge('kamera')}<span>Soru çek<small>Kamerayı tek soruya tut</small></span>
+          <input type="file" id="tekKamera" accept="image/*" capture="environment" class="gizli-dosya">
+        </label>` : ''}
+        <label class="buton${tekSoru ? '' : ' birincil'}">${simge('sayfa')}<span>Sayfa çek<small>Birden çok soru</small></span>
           <input type="file" id="kamera" accept="image/*" capture="environment" class="gizli-dosya">
         </label>
-        <label class="buton">Fotoğraf seç
+        <label class="buton">${simge('galeri')}<span>Galeriden fotoğraf seç</span>
           <input type="file" id="galeri" accept="image/*" multiple class="gizli-dosya">
         </label>
       </div>
@@ -3026,8 +3033,9 @@ const EN_KUCUK_KUTU = 24;  // bundan ince kutu yanlışlıkla çizilmiştir (pik
 
 // secilen: önceki ekranda seçilmiş soru sayısı; buradan vazgeçilse de eklenirler
 // Tarayıcı pencereyi sormadan kapatırsa sonuç null (kutular saklıysa) ya da o ana kadar kesilenler; bakilmayan: kutu çizilmemiş sayfalar
+// tek: fotoğrafta tek soru var; bütünü seçili açılır, Yanlış / Boş seçilince biter.
 // devam: yarım kalmış fotoğraflar, vazgeçerken sorulur. sakla(durum): her değişiklikte çağrılır. kalan: daha önce saklanan durum { no, donusler, kesilenler: [[fotoğraf sırası, kutu, seçim]] }
-function soruKesme(sayfalar, not = '', secilen = 0, { devam = false, sakla = null, kalan = null } = {}) {
+function soruKesme(sayfalar, not = '', secilen = 0, { devam = false, sakla = null, kalan = null, tek = false } = {}) {
   return new Promise((coz) => {
     const bitenler = []; // önceki fotoğraflardan kesilenler
     let no = 0;
@@ -3069,7 +3077,7 @@ function soruKesme(sayfalar, not = '', secilen = 0, { devam = false, sakla = nul
       const son = no === sayfalar.length - 1;
       const n = kesilenler().length;
       bul('[data-no]').textContent = sayfalar.length > 1 ? `Fotoğraf ${no + 1} / ${sayfalar.length}` : '';
-      bul('.kes-ipucu').textContent = secili ? 'Yanlış mıydı, boş mu, yoksa yalnızca yeniden mi bakacaksın? Kutuyu köşelerinden düzeltebilirsin.'
+      bul('.kes-ipucu').textContent = secili ? `Yanlış mıydı, boş mu, yoksa yalnızca yeniden mi bakacaksın? ${tek ? 'Fazlalık varsa kutuyu köşelerinden daralt.' : 'Kutuyu köşelerinden düzeltebilirsin.'}`
         : kutular.length ? 'Sıradaki soruya kutu çiz. Değiştirmek için kutuya dokun.'
         : `${not && !bitenler.length ? `${not} ` : ''}Yapamadığın sorunun üstüne parmağınla kutu çiz.`;
       bul('.secim-alt').innerHTML = secili
@@ -3082,8 +3090,8 @@ function soruKesme(sayfalar, not = '', secilen = 0, { devam = false, sakla = nul
     }
 
     async function sayfaAc() {
-      kutular = [];
-      secili = null;
+      secili = tek ? { kutu: [0, 0, 1000, 1000], secim: '' } : null;
+      kutular = tek ? [secili] : [];
       await sayfaGoster();
     }
     async function kaldigiYerdenAc() {
@@ -3209,7 +3217,7 @@ function soruKesme(sayfalar, not = '', secilen = 0, { devam = false, sakla = nul
         secili.secim = d.dataset.deger;
         const tam = kutular.length === 1 && secili.kutu.join() === '0,0,1000,1000';
         secili = null;
-        if (tam) return sayfaBitti(); // "Kesmeden ekle": bu fotoğrafta başka soru yok
+        if (tam || tek) return sayfaBitti(); // "Kesmeden ekle" ya da "Soru çek": bu fotoğrafta başka soru yok
       } else if (d.hasAttribute('data-sil')) {
         kutular = kutular.filter((k) => k !== secili);
         secili = null;
@@ -3407,7 +3415,7 @@ async function soruBolumu(deneme, t) {
   // Ayarlarda "AI ayırsın" seçiliyse soruları AI ayırır, kullanıcı seçer; ayırma başarısızsa ya da yanlışsa kullanıcı soruları kendisi keser.
   // yarimId: fotoğrafların saklandığı kayıt (saklanamadıysa null). devam: yarım kalmıştı.
   // Yalnızca true dönerse (sorular eklendi ya da kullanıcı vazgeçti) kayıt silinir; öbür durumlarda kullanıcı yeniden deneyebilir.
-  async function fotoEkle(dosyalar, tur, yarimId, devam) {
+  async function fotoEkle(dosyalar, tur, yarimId, devam, tek = false) {
     const resimler = [...dosyalar].filter((f) => f.type.startsWith('image/') || f.type === '');
     if (!resimler.length) {
       durumGoster('Seçtiğin dosya fotoğraf değil.', 'hata');
@@ -3458,7 +3466,7 @@ async function soruBolumu(deneme, t) {
         }
         const kayit = { sira, sayfa, adaylar: [], bolundu: false };
         sayfalar.push(kayit);
-        if (kalan || !ayarlar.anahtar || !ayarlar.aiAyirir) continue;
+        if (kalan || tek || !ayarlar.anahtar || !ayarlar.aiAyirir) continue;
         if (surenler.size >= AYNI_ANDA) await Promise.race(surenler);
         const is = ayir(kayit).finally(() => surenler.delete(is));
         surenler.add(is);
@@ -3502,7 +3510,7 @@ async function soruBolumu(deneme, t) {
     if (kesilecek.length) {
       let kesilenler;
       try {
-        kesilenler = await soruKesme(kesilecek, kesmeNotu, secilenler.length, { devam, sakla, kalan });
+        kesilenler = await soruKesme(kesilecek, kesmeNotu, secilenler.length, { devam, sakla, kalan, tek });
       } catch (e) {
         console.error(e);
         durumGoster('Fotoğraflar şu an hazırlanamadı. İşaretlediklerin duruyor; sayfayı yenileyip yeniden dene.', 'hata');
@@ -3575,7 +3583,7 @@ async function soruBolumu(deneme, t) {
   }
 
   // saklama: fotoğrafların kaydedilip kaydedilmediği (söz); yarım kalmış fotoğraflarda verilmez
-  function sirayaKoy(dosyalar, tur, id, saklama) {
+  function sirayaKoy(dosyalar, tur, id, saklama, tek) {
     islenenYarimlar.add(id);
     siradakiFoto++;
     siraYenile();
@@ -3585,7 +3593,7 @@ async function soruBolumu(deneme, t) {
       .then(async () => {
         siradakiFoto--;
         const sakli = saklama ? await saklama : true;
-        bitti = await fotoEkle(dosyalar, tur, sakli ? id : null, !saklama);
+        bitti = await fotoEkle(dosyalar, tur, sakli ? id : null, !saklama, tek);
         if (sakli && bitti) await db.yarimSil(id);
       }))
       .catch((err) => console.error(err))
@@ -3670,15 +3678,15 @@ async function soruBolumu(deneme, t) {
     }
   }
 
-  for (const id of ['kamera', 'galeri']) {
-    document.getElementById(id).addEventListener('change', async (e) => {
+  for (const id of ['tekKamera', 'kamera', 'galeri']) {
+    document.getElementById(id)?.addEventListener('change', async (e) => {
       const dosyalar = [...e.target.files];
       e.target.value = '';
       if (!dosyalar.length) return;
       const yarimId = db.yeniId();
       // Saklanamazsa (telefonda yer yoksa) ekleme yine sürer, yalnızca yarım kalırsa geri gelmez
       sirayaKoy(dosyalar, deneme.tur, yarimId, db.yarimKaydet({ id: yarimId, denemeId: deneme.id, tur: deneme.tur, dosyalar, olusturma: Date.now() })
-        .then(() => true, (err) => { console.error(err); return false; }));
+        .then(() => true, (err) => { console.error(err); return false; }), id === 'tekKamera');
     });
   }
 

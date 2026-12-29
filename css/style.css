@@ -184,6 +184,18 @@ p .baglanti-dugme { min-height: 0; padding: 4px 0; }
 label.buton { position: relative; }
 label.buton:focus-within { outline: 2px solid var(--ana-renk); outline-offset: 2px; }
 #soruBolumu, #kacanOzet, #konuTekrar, #kacanAlani, #bitisKutu { scroll-margin-top: 72px; }
+/* Fotoğraf düğmeleri: testte üstte büyük "Soru çek", altta iki kutu; denemede yalnızca iki kutu */
+.foto-sec { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 12px; margin: 20px 0 16px; }
+.foto-sec .buton { flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 18px; min-height: 124px; padding: 16px 18px; border-radius: 24px; text-align: left; box-shadow: 0 0 0 1px #dbe4f8, 0 3px 0 #cddaf8; }
+.foto-sec .simge { width: 28px; height: 28px; stroke-width: 1.8; color: var(--ana-renk); }
+.foto-sec small { display: block; margin-top: 3px; font-size: 14px; font-weight: 400; color: var(--soluk); }
+.foto-sec .birincil { box-shadow: 0 4px 0 #1445cf, 0 16px 26px -12px rgba(28, 92, 255, .5); }
+.foto-sec .birincil :is(.simge, small) { color: #fff; }
+.foto-sec .tek-soru { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: flex-start; min-height: 88px; padding: 16px 20px; font-size: 20px; }
+.foto-sec .tek-soru .simge { box-sizing: content-box; padding: 12px; border-radius: 50%; background: rgba(255, 255, 255, .18); }
+.foto-sec .buton:active { transform: translateY(2px); }
+[data-tema="koyu"] .foto-sec .buton { box-shadow: inset 0 0 0 1px #28324c, 0 10px 24px -14px rgba(52, 104, 255, .5); }
+[data-tema="koyu"] .foto-sec .birincil { box-shadow: 0 12px 28px -12px rgba(52, 104, 255, .75); }
 .satir { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 16px; }
 .satir > .buton { flex: 1 1 auto; }
 .alan .satir { margin-top: 6px; flex-wrap: nowrap; }
