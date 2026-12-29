@@ -392,6 +392,9 @@ nav.donem { margin-bottom: 14px; }
 .mini-segment :is([data-durum="yanlis"], [data-deger="yanlis"])[aria-pressed="true"] { background: #c2272d; }
 .mini-segment :is([data-durum="bos"], [data-deger="bos"])[aria-pressed="true"] { background: #5a6478; }
 .genis-segment button { min-height: 46px; font-size: 16px; }
+.mini-segment :is([data-durum="tekrar"], [data-deger="tekrar"]) { flex-grow: 1.7; }
+.secim-durum { flex-wrap: wrap; border-radius: 26px; }
+.secim-durum [data-deger="tekrar"] { flex-basis: 100%; }
 
 .cipler { display: flex; flex-wrap: wrap; gap: 8px; }
 .cip { min-height: 46px; padding: 9px 18px; border: 0; border-radius: 99px; background: var(--yuzey); font: inherit; font-weight: 500; color: var(--yazi); cursor: pointer; }
@@ -631,7 +634,10 @@ select:disabled { color: var(--soluk); opacity: 1; }
 .kes-ekrani .secim-alt { min-height: 82px; }
 .kes-ekrani [data-deger][aria-pressed="true"] { background: #5a6478; color: #fff; }
 .kes-ekrani [data-deger="yanlis"][aria-pressed="true"] { background: #c2272d; }
-.kes-ekrani .secim-alt .tehlike { flex: none; }
+.kes-kutu.tekrar { --k: #1c5cff; }
+.kes-ekrani [data-deger="tekrar"][aria-pressed="true"] { background: #1c5cff; }
+.kes-ekrani .secim-alt [data-deger] { padding-inline: 8px; line-height: 1.15; }
+.kes-ekrani .secim-alt .tehlike { flex: none; padding-inline: 16px; }
 
 /* ---------- Net kartı, gizlilik ---------- */
 .kart-ekrani { overflow: hidden; }
@@ -911,6 +917,14 @@ a.gorev-ad[target] { color: var(--ana-renk); }
 .gunluk-gidisat p { margin: 0; }
 .kacan-isler { margin-top: 14px; }
 #toparlandi { margin: 14px 0 0; }
+.ilerleme .seri-satir { margin-top: 4px; }
+.seri-satir b { color: var(--yazi); }
+
+.odak-ders { margin: 0; font-size: 19px; font-weight: 600; }
+.odak-sayac { margin: 6px 0 20px; font-size: 64px; font-weight: 600; line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.odak .alan { margin-bottom: 16px; }
+.odak p.kucuk { margin: 12px 0 0; }
+.dosya-ekle p { margin: 10px 0 0; text-wrap: balance; }
 
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
 

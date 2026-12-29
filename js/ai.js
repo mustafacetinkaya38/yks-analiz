@@ -121,7 +121,7 @@ function base64(blob) {
 function istem(tur, durum) {
   const liste = dersler(tur).map((d) => `${d.ad}: ${d.konular.join('; ')}`).join('\n');
   return `Fotoğraftaki soru bir YKS ${SINAVLAR[tur]?.ad ?? tur} denemesinden. Öğrenci bu soruyu ${
-    durum === 'bos' ? 'boş bıraktı' : 'yanlış yaptı'
+    durum === 'tekrar' ? 'yeniden çözmek için ayırdı' : durum === 'bos' ? 'boş bıraktı' : 'yanlış yaptı'
   }. Görevin sorunun dersini ve konusunu belirlemek.
 
 Kurallar:

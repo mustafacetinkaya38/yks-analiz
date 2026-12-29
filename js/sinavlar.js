@@ -146,6 +146,10 @@ export const HATA_TURLERI = [
   { kod: 'sure', ad: 'Süre yetmedi', sayiyla: true },
 ];
 
+// Sorunun durumu. 'tekrar': doğru yapılmış ya da dosyadan gelmiş de olsa yeniden bakılacak soru; net kaybına ve rapora girmez, nedeni sorulmaz
+export const bakilacakMi = (s) => s.durum === 'tekrar';
+export const durumAdi = (s) => (bakilacakMi(s) ? 'Tekrar bakılacak' : s.durum === 'bos' ? 'Boş' : 'Yanlış');
+
 export function hataTuruAdi(kod) {
   return HATA_TURLERI.find((h) => h.kod === kod)?.ad ?? '';
 }

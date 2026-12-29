@@ -5,10 +5,12 @@
 // bilinmeden sormak boşuna). Koçun planı varsa plandaki konu tekrarını bekler, bitince hemen sorulur.
 // Süre sorusunda "Sonradan çözebildin mi?" sorulur (evdeCozdu): çözdüyse listeye hiç girmez, çözemediyse diğerleri
 // gibi iki kez üst üste çözülene kadar gelir. Cevap verilmediyse bir kez sorulur.
+// "Tekrar bakılacak" denen (ya da dosyadan eklenen) sorunun nedeni yoktur, o da iki kez üst üste çözülene kadar gelir.
 // Cevapsız süre sorusu ilk denemede çözülürse sorun süreymiş: listeden çıkar. Çözülemezse diğerleri
 // gibi iki kez üst üste çözülene kadar gelir.
 
 import { yerelGun } from './program.js';
+import { bakilacakMi } from './sinavlar.js';
 
 const GUN = 86400000;
 // Günü geldi mi: saate değil takvim gününe bakılır; akşam eklenen soru, günü gelince sabahtan sorulur
@@ -30,8 +32,11 @@ export function tekCozumYeterMi(s) {
 }
 
 export function tekrarlikMi(s) {
-  return s.hataTuru === 'bilgi' || s.hataTuru === 'anlamadim' || (sureMi(s) && s.evdeCozdu !== true);
+  return bakilacakMi(s) || s.hataTuru === 'bilgi' || s.hataTuru === 'anlamadim' || (sureMi(s) && s.evdeCozdu !== true);
 }
+
+// Neden kaçtığı daha seçilmemiş soru
+export const nedenBekler = (s) => !s.hataTuru && !bakilacakMi(s);
 
 // Sorunun fotoğrafına hâlâ ihtiyaç var mı: Tekrar'da işi bitmedi ya da nedeni henüz seçilmedi (hesap.js kota dolunca önce bunları tutar)
 export function fotoGerekli(s) {

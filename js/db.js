@@ -1,16 +1,19 @@
 // Cihazdaki veritabanı (IndexedDB). Asıl veri buradadır; bulut.js ve hesap.js kopyasını gönderir.
 //  denemeler: { id, tarih, tur, ad, bolumler: [{ ad, soru, d, y, b, sureYetmedi? }], olusturma,
 //               dikkat, sure (kaç soru; girilmediyse null), sureCozemedi?, eklemeBitti?, sureGecildi? }
-//  sorular:   { id, denemeId, foto: Blob, durum: 'yanlis' | 'bos', hataTuru, ders, konu, tekrar?, evdeCozdu? (süre sorusu: true | false), olusturma }
+//  sorular:   { id, denemeId, foto: Blob, durum: 'yanlis' | 'bos' | 'tekrar' (tekrar bakılacak, nedeni olmaz), hataTuru, ders, konu, tekrar?, evdeCozdu? (süre sorusu: true | false), olusturma }
 //             Deneme dışı test soruları: denemeId 'test', sınav türü sorunun kendi 'tur' alanında
 //  ayarlar:   anahtar → değer (Gemini anahtarı, model, bulut ve hesap bağlantısı; gorevler: biten işler,
 //             konuTekrarlari: kullanıcının yazdığı konu tekrarı işleri, denemeTakvimi: gelecek denemeler, program: haftalık program (program.js);
 //             hedefNetler: sınav türü başına hedef net; gunlukSoru: her gün paragraf ve problem (gunluk.js);
+//             odak: derse göre çalışma süreleri (odak.js), odakSuren: süren sayaç, yalnızca bu cihazda, yedeğe girmez; seri: günlerin işleri (seri.js);
 //             hatirlatma: bildirim saati (hatirlatma.js), yalnızca bu cihazda, yedeğe girmez;
 //             yarim-<id> ve yarimkesim-<id>: eklenmesi bitmemiş fotoğraflar, yalnızca bu cihazda, yedeğe girmez)
 
 import { gunlukGecerliMi } from './gunluk.js';
+import { odakGecerliMi } from './odak.js';
 import { bekleyenleriSil, CEVAP, kayitlariEkle, programGecerliMi } from './program.js';
+import { seriGecerliMi } from './seri.js';
 import { SINAVLAR } from './sinavlar.js';
 import { KONU_ISLERI } from './tekrar.js';
 
@@ -218,6 +221,55 @@ export async function gunlukSoru() {
 
 export const gunlukYaz = (liste) => ayarDegistir('gunlukSoru', () => liste);
 
+// Odak sayacı (odak.js). Süren sayaç varken ikincisi başlamaz; iki sekmede ya da çift dokunuşta da süre bir kez yazılır
+export async function odakKayitlari() {
+  return (await ayarGetir('odak')) ?? [];
+}
+
+export async function odakBaslat(ders) {
+  const tx = await islem('ayarlar', 'readwrite');
+  const d = tx.objectStore('ayarlar');
+  const istek = d.get('odakSuren');
+  istek.onsuccess = () => { if (!istek.result) d.put({ ders, basla: Date.now() }, 'odakSuren'); };
+  await bitince(tx);
+}
+
+// sn null ise kaydetmeden durdurur
+export async function odakBitir(suren, sn) {
+  const tx = await islem('ayarlar', 'readwrite');
+  const d = tx.objectStore('ayarlar');
+  const [simdiki, liste] = [d.get('odakSuren'), d.get('odak')];
+  liste.onsuccess = () => {
+    if (simdiki.result?.basla !== suren.basla) return;
+    d.delete('odakSuren');
+    if (sn) d.put([...(liste.result ?? []), { id: yeniId(), ...suren, sn }], 'odak');
+  };
+  await bitince(tx);
+  if (sn) degisti();
+}
+
+export const odakSil = (id) => ayarDegistir('odak', (l = []) => l.filter((x) => x.id !== id));
+
+// Seri (seri.js). degistir(liste): yeni liste ya da değişmediyse null. Güncel listeyi döner.
+// degisti() çağrılmaz: yalnızca uygulamayı açmak gönderme başlatmasın, sıradaki değişiklikle birlikte gider
+export async function seri() {
+  return (await ayarGetir('seri')) ?? [];
+}
+
+export async function seriGuncelle(degistir) {
+  const tx = await islem('ayarlar', 'readwrite');
+  const d = tx.objectStore('ayarlar');
+  let liste;
+  const istek = d.get('seri');
+  istek.onsuccess = () => {
+    const yeni = degistir(istek.result ?? []);
+    if (yeni) d.put(yeni, 'seri');
+    liste = yeni ?? istek.result ?? [];
+  };
+  await bitince(tx);
+  return liste;
+}
+
 // Haftalık program: cevaplar ve haftalar, biçimi program.js'te. Aynı kimlikli kaydın yerine yenisi geçer.
 export async function program() {
   return (await ayarGetir('program')) ?? [];
@@ -286,6 +338,31 @@ export async function sorulariEkle(sorular, yarimId, kalanDosyalar = []) {
   degisti();
 }
 
+// Dosyadan gelen sorular (aktar.js) tek işlemde: ya hepsi ya hiçbiri. Kimliği cihazda olan soru değişmez. Eklenenlerin kimliklerini döner
+export async function sorulariAktar(sorular) {
+  const tx = await islem('sorular', 'readwrite');
+  const d = tx.objectStore('sorular');
+  const eklenen = [];
+  for (const s of sorular) {
+    const istek = d.getKey(s.id);
+    istek.onsuccess = () => {
+      if (istek.result !== undefined) return;
+      d.put(s);
+      eklenen.push(s.id);
+    };
+  }
+  await bitince(tx);
+  if (eklenen.length) degisti();
+  return eklenen;
+}
+
+export async function sorulariSil(idler) {
+  const tx = await islem('sorular', 'readwrite');
+  idler.forEach((id) => tx.objectStore('sorular').delete(id));
+  await bitince(tx);
+  degisti();
+}
+
 // ---- Yedek ----
 // Fotoğraflar yedek dosyasında metin (data URL) olarak durur.
 // Gemini anahtarı yedeğe yazılmaz: dosya paylaşılırsa anahtar sızmasın.
@@ -309,7 +386,7 @@ export async function yedekDosyasi() {
   const parcalar = [
     `{"uygulama":"yks-analiz","yedekSurumu":${YEDEK_SURUMU},"tarih":${JSON.stringify(new Date().toISOString())},`,
     `"denemeler":${JSON.stringify(denemeler)},"gorevler":${JSON.stringify((await ayarGetir('gorevler')) ?? {})},`,
-    `"konuTekrarlari":${JSON.stringify(await kendiTekrarlari())},"denemeTakvimi":${JSON.stringify(await denemeTakvimi())},"program":${JSON.stringify(await program())},"hedefNetler":${JSON.stringify(await hedefNetler())},"gunlukSoru":${JSON.stringify(await gunlukSoru())},"sorular":[`,
+    `"konuTekrarlari":${JSON.stringify(await kendiTekrarlari())},"denemeTakvimi":${JSON.stringify(await denemeTakvimi())},"program":${JSON.stringify(await program())},"hedefNetler":${JSON.stringify(await hedefNetler())},"gunlukSoru":${JSON.stringify(await gunlukSoru())},"odak":${JSON.stringify(await odakKayitlari())},"seri":${JSON.stringify(await seri())},"sorular":[`,
   ];
   for (let i = 0; i < sorular.length; i++) {
     const { foto, ...kayit } = sorular[i];
@@ -385,7 +462,7 @@ export function yedekDenetle(veri) {
     if (![d.siralama, d.katilimci, d.dikkat, d.sure, d.sureCozemedi].every((x) => x == null || sayiMi(x))) throw bozuk();
   }
   if (veri.sorular !== undefined && !Array.isArray(veri.sorular)) throw bozuk();
-  // v1.50'den eski yedekte ilk ikisi, v1.60'tan eskisinde takvim, v1.89'dan eskisinde program, v1.91'den eskisinde hedef, v1.92'den eskisinde günlük soru yoktur; o zaman cihazdakiler kalır
+  // v1.50'den eski yedekte ilk ikisi, v1.60'tan eskisinde takvim, v1.89'dan eskisinde program, v1.91'den eskisinde hedef, v1.92'den eskisinde günlük soru, v1.106 ve öncesinde odak ve seri yoktur; o zaman cihazdakiler kalır
   const { gorevler, konuTekrarlari, denemeTakvimi: takvim } = veri;
   const tarihMi = (x) => typeof x === 'string' && !Number.isNaN(Date.parse(x));
   if (gorevler !== undefined && !(gorevler && typeof gorevler === 'object' && !Array.isArray(gorevler)
@@ -398,6 +475,8 @@ export function yedekDenetle(veri) {
   if (veri.hedefNetler !== undefined && !(Array.isArray(veri.hedefNetler) && veri.hedefNetler.every((x) => x && typeof x.id === 'string'
     && Number.isFinite(x.net) && x.net > 0))) throw bozuk();
   if (veri.gunlukSoru !== undefined && !gunlukGecerliMi(veri.gunlukSoru)) throw bozuk();
+  if (veri.odak !== undefined && !odakGecerliMi(veri.odak)) throw bozuk();
+  if (veri.seri !== undefined && !seriGecerliMi(veri.seri)) throw bozuk();
   for (const s of veri.sorular || []) {
     if (!s || typeof s.id !== 'string' || !s.id || typeof s.denemeId !== 'string') throw bozuk();
     if (![s.ders, s.konu, s.altKonu, s.hataTuru, s.ipucu].every(metinMi)) throw bozuk();
@@ -442,6 +521,8 @@ export async function yedektenYukle(veri) {
     if (veri.program) tx.objectStore('ayarlar').put(veri.program, 'program');
     if (veri.hedefNetler) tx.objectStore('ayarlar').put(veri.hedefNetler, 'hedefNetler');
     if (veri.gunlukSoru) tx.objectStore('ayarlar').put(veri.gunlukSoru, 'gunlukSoru');
+    if (veri.odak) tx.objectStore('ayarlar').put(veri.odak, 'odak');
+    if (veri.seri) tx.objectStore('ayarlar').put(veri.seri, 'seri');
   } catch (e) {
     // Bir kayıt yazılamazsa işlem geri alınır: silme (clear) de iptal olur, eski veriler kalır.
     tx.abort();
@@ -461,7 +542,7 @@ export async function birlestirerekYaz(sec) {
   const istekler = {
     denemeler: tx.objectStore('denemeler').getAll(), sorular: tx.objectStore('sorular').getAll(),
     gorevler: ayarlar.get('gorevler'), konuTekrarlari: ayarlar.get('konuTekrarlari'), denemeTakvimi: ayarlar.get('denemeTakvimi'),
-    hedefNetler: ayarlar.get('hedefNetler'), gunlukSoru: ayarlar.get('gunlukSoru'), program: ayarlar.get('program'),
+    hedefNetler: ayarlar.get('hedefNetler'), gunlukSoru: ayarlar.get('gunlukSoru'), odak: ayarlar.get('odak'), seri: ayarlar.get('seri'), program: ayarlar.get('program'),
   };
   let hata;
   istekler.program.onsuccess = () => { // istekler sırayla biter, bu sonuncusu
@@ -479,6 +560,8 @@ export async function birlestirerekYaz(sec) {
       ayarlar.put([...yeni.denemeTakvimi.values()], 'denemeTakvimi');
       ayarlar.put([...yeni.hedefNetler.values()], 'hedefNetler');
       ayarlar.put([...yeni.gunlukSoru.values()], 'gunlukSoru');
+      ayarlar.put([...yeni.odak.values()], 'odak');
+      ayarlar.put([...yeni.seri.values()], 'seri');
       ayarlar.put([...yeni.program.values()], 'program');
     } catch (e) {
       hata = e;

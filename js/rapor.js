@@ -1,9 +1,11 @@
 // Deneme raporu: konu başına net kaybı ve tekrar önerisi.
 // Yanlış 1,25 net götürür (1 doğru + 1/4 ceza), boş 1 net.
-import { ALT_DERSLER, HATA_TURLERI, SINAVLAR, bolumBul, hataTuruAdi, listeOzeti, netHesapla, toplamlar } from './sinavlar.js';
+import { ALT_DERSLER, HATA_TURLERI, SINAVLAR, bakilacakMi, bolumBul, hataTuruAdi, listeOzeti, netHesapla, toplamlar } from './sinavlar.js';
 import { dersBul } from './konular.js';
 
 export const KAYIP = { yanlis: 1.25, bos: 1 };
+
+const kacanlar = (sorular) => sorular.filter((s) => !bakilacakMi(s)); // "Tekrar bakılacak" sorular kaçan sayılmaz
 
 export function soruKaybi(s) {
   return KAYIP[s.durum] ?? KAYIP.yanlis;
@@ -47,6 +49,7 @@ export function kacanDagilimi(d, sorular = []) {
 // diye işaretlenmiş sorular o sayının içindedir, ikinci kez sayılmaz. Evde de çözülemeyen süre soruları
 // yapılamayanlara geçtiği için o kadarı yeniden katılır. (Hiç bakılmamış bölümün boşları işaretli sorulara karışmaz.)
 function sayilanSorular(sorular, g) {
+  sorular = kacanlar(sorular);
   const sureli = g.cozulenSure ? sorular.filter((s) => s.hataTuru === 'sure') : [];
   const ayri = sorular.filter((s) => !(s.hataTuru === 'dikkat' && g.dikkat) && !sureli.includes(s));
   return [...ayri, ...sureli.slice(0, Math.max(0, Math.min(g.sureCozemedi ?? 0, g.yapamadi - ayri.length)))];
@@ -61,6 +64,7 @@ export function eklemeDurumu(deneme, sorular) {
 // Yanlışından ya da boşundan çok soru eklenmiş bölümler: [{ ad, y, b, yanlis, bos }] (y, b: denemede yazılan; yanlis, bos: eklenen).
 // Hiçbir bölüm aşılmamış ama toplam aşılmışsa (dersi seçilmemiş sorular) tek satır, ad boş.
 export function fazlaSorular(deneme, sorular) {
+  sorular = kacanlar(sorular);
   const say = (l) => ({ yanlis: l.filter((s) => s.durum !== 'bos').length, bos: l.filter((s) => s.durum === 'bos').length });
   const asan = (x) => x.yanlis > x.y || x.bos > x.b;
   // Geometri, Temel Matematik'in içindedir; eski denemelerde sosyal dersler tek bölümde durur
@@ -152,14 +156,14 @@ export function nedenDokumu(denemeler, sorular) {
   return [...satirlar.values()].filter((x) => x.soru);
 }
 
-// Konuya göre gruplar, en çok net götürenden aza sıralar.
-export function denemeRaporu(sorular) {
+// Konuya göre gruplar, en çok net götürenden aza sıralar. hepsi: "Tekrar bakılacak" sorular da sayılsın (yalnızca soru sayısı için)
+export function denemeRaporu(sorular, hepsi = false) {
   const konular = new Map();
   const toplam = bosGrup();
   const konusuz = bosGrup();
   konusuz.sorular = [];
 
-  for (const s of sorular) {
+  for (const s of hepsi ? sorular : kacanlar(sorular)) {
     ekle(toplam, s);
     if (!s.konu) {
       ekle(konusuz, s);
@@ -220,7 +224,7 @@ export function gecmisRaporu(denemeler, sorular, tur, sonN = null) {
       .slice(0, sonN);
   }
   const denemeMap = new Map(secili.map((d) => [d.id, d]));
-  const ilgili = sorular.filter((s) => denemeMap.has(s.denemeId));
+  const ilgili = kacanlar(sorular).filter((s) => denemeMap.has(s.denemeId));
   const r = denemeRaporu(ilgili);
 
   for (const g of r.konular) {
@@ -334,7 +338,7 @@ export function denemeOzeti(deneme, denemeler, sorular, sonN) {
   const buraya = new Set(g.liste.slice(0, sira + 1).map((x) => x.id)); // sonraki denemeler karışmaz
   const gecmis = gecmisRaporu(denemeler.filter((d) => buraya.has(d.id)), sorular, deneme.tur, sonN);
   const kac = new Map(gecmis.konular.map((k) => [`${k.ders}|${k.konu}`, k.denemeSayisi]));
-  const kendi = sorular.filter((s) => s.denemeId === deneme.id);
+  const kendi = kacanlar(sorular).filter((s) => s.denemeId === deneme.id);
   const r = denemeRaporu(kendi);
   const nedenler = new Map();
   for (const { kod, ad, soru, kayip } of nedenDokumu([deneme], kendi)) {
@@ -393,7 +397,7 @@ export function duzeltilenler(denemeler, sorular) {
     const liste = denemeler.filter((d) => d.tur === tur)
       .sort((a, b) => b.tarih.localeCompare(a.tarih) || b.olusturma - a.olusturma)
       .map(({ id, ...d }) => {
-        const kendi = sorular.filter((s) => s.denemeId === id);
+        const kendi = kacanlar(sorular).filter((s) => s.denemeId === id);
         const { eklenen, beklenen } = eklemeDurumu(d, kendi);
         const { sure, sureCozemedi } = kacanDagilimi(d, kendi);
         return {

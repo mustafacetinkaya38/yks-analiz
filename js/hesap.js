@@ -1,5 +1,5 @@
 // Hesap: Google ile giriş ve kaydın kendi sunucumuzdaki kopyası (sunucu/index.js). İsteğe bağlıdır, asıl veri yine cihazdadır.
-//  Kayıt: denemeler, sorular, biten işler, konu tekrarları, deneme takvimi, haftalık program, hedef netler, günlük soru sayıları. Soru fotoğrafının yerinde foto: 'var' durur.
+//  Kayıt: denemeler, sorular, biten işler, konu tekrarları, deneme takvimi, haftalık program, hedef netler, günlük soru sayıları, odak süreleri, seri. Soru fotoğrafının yerinde foto: 'var' durur.
 //  Fotoğraflar: küçültülerek, hesabın kotası kadar (sunucu söyler). Kota dolunca Tekrar'da işi bitenlerin en eskisi
 //  sunucudan silinir, cihazdaki kalır.
 // Her cihaz sunucudan en son aldığı kaydı (gonderilen) saklar. İki cihazda ayrı ayrı değişiklik olduysa üçü karşılaştırılıp
@@ -192,7 +192,7 @@ export async function sec(secim) {
 
 // ---- Birleştirme ----
 
-const ALANLAR = ['denemeler', 'sorular', 'gorevler', 'konuTekrarlari', 'denemeTakvimi', 'program', 'hedefNetler', 'gunlukSoru'];
+const ALANLAR = ['denemeler', 'sorular', 'gorevler', 'konuTekrarlari', 'denemeTakvimi', 'program', 'hedefNetler', 'gunlukSoru', 'odak', 'seri'];
 // Hepsi kimlik → kayıt tablosuna çevrilir (gorevler zaten öyle bir nesne)
 const tablo = (veri, ad) => (ad === 'gorevler' ? new Map(Object.entries(veri?.gorevler ?? {})) : new Map((veri?.[ad] ?? []).map((x) => [x.id, x])));
 const kiyas = (x) => (x ? JSON.stringify({ ...x, foto: undefined }) : '');
@@ -225,7 +225,8 @@ export function birlestir(taban, yerel, uzak, hesaptaki = false) {
     // Sunucudaki sıra önce: iki cihaz aynı sırada birleşsin, durmadan birbirine yazmasın
     for (const id of new Set([...u.keys(), ...y.keys()])) {
       const [kt, ky, ku] = [t, y, u].map((m) => kiyas(m.get(id)));
-      const secilen = !taban ? u.get(id) ?? y.get(id)
+      // Serinin geçmiş günleri en son kaydeden cihazdan: uzun süre açılmamış cihaz aradaki günleri eski programdan doldurur
+      const secilen = !taban || (ad === 'seri' && !hesaptaki) ? u.get(id) ?? y.get(id)
         : ky === kt || (!ky && ku !== kt) ? u.get(id) : y.get(id);
       if (secilen) sonuc[ad].set(id, secilen);
     }
@@ -323,7 +324,7 @@ async function gidecek(fotolar, kota) {
   const sorular = hepsi.map(({ foto, ...kalan }) => (fotolar.includes(kalan.id) && kalacak.has(kalan.id) ? { ...kalan, foto: 'var' } : kalan));
   const veri = {
     uygulama: 'yks-analiz', denemeler: await db.hepsi('denemeler'), sorular,
-    gorevler: (await db.ayarGetir('gorevler')) ?? {}, konuTekrarlari: await db.kendiTekrarlari(), denemeTakvimi: await db.denemeTakvimi(), program: await db.program(), hedefNetler: await db.hedefNetler(), gunlukSoru: await db.gunlukSoru(),
+    gorevler: (await db.ayarGetir('gorevler')) ?? {}, konuTekrarlari: await db.kendiTekrarlari(), denemeTakvimi: await db.denemeTakvimi(), program: await db.program(), hedefNetler: await db.hedefNetler(), gunlukSoru: await db.gunlukSoru(), odak: await db.odakKayitlari(), seri: await db.seri(),
   };
   return { veri, metin: JSON.stringify(veri) };
 }

@@ -13,7 +13,7 @@
 // Denemedeki yanlıştan kendiliğinden iş yazılmaz; konuyu öğrenci ekler (kullanıcı kararı, 2026-12-23).
 // Biten işler öbürleri gibi 'gorevler' ayarında durur.
 
-import { SINAVLAR, toplamlar } from './sinavlar.js';
+import { SINAVLAR, bakilacakMi, toplamlar } from './sinavlar.js';
 import { dersBul, dersler } from './konular.js';
 import { cozulmemis } from './rapor.js';
 
@@ -201,6 +201,7 @@ export function oneAlinacaklar({ cevap, denemeler, sorular, kayitlar, biten }, g
   const { hafta } = programDurumu(kayitlar, biten, gun);
   if (!hafta) return [];
   const dersleri = new Set(isleri(hafta).filter((x) => x.anahtar && !biten[x.id]).map((x) => x.anahtar));
+  sorular = sorular.filter((s) => !bakilacakMi(s));
   const sorulu = new Set(sorular.map((s) => s.denemeId));
   return programTurleri(cevap.alan).flatMap((tur) => {
     const [son, onceki] = sonDenemeler(denemeler.filter((d) => sorulu.has(d.id)), tur)
