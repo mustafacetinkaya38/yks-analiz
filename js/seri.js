@@ -18,7 +18,7 @@ const ayrintiGun = (ayar) => Math.max(7, Math.ceil(ayar.kurtarmaSaat / 24) + 2);
 // girdi: { plan: koç planı ya da null, kayitlar: haftalık program, biten: 'gorevler' ayarı }
 function gununIsleri({ plan, kayitlar, biten }, gun) {
   const gunler = plan ? plan.gunler : programDurumu(kayitlar, biten, gun).hafta?.gunler ?? [];
-  return gunler.filter((g) => g.tarih === gun).flatMap((g) => g.gorevler).map(({ id, ad }) => ({ id, ad: String(ad ?? '') }));
+  return gunler.filter((g) => g.tarih === gun).flatMap((g) => g.gorevler).map(({ id, ad }) => ({ id: String(id), ad: String(ad ?? '') }));
 }
 
 const gunBasi = (gun) => new Date(`${gun}T00:00:00`).getTime();
@@ -61,9 +61,12 @@ export function seriDurumu(seri, biten, simdi = Date.now(), ayar = SERI_AYARI) {
 // Bugünün işlerini ve uygulamanın açılmadığı günleri yazar, eskileri kısaltır. Değişen bir şey yoksa null
 export function seriKaydi(seri, girdi, simdi = Date.now(), ayar = SERI_AYARI) {
   const gun = yerelGun(simdi);
-  const son = seri.map((k) => k.id).sort().at(-1);
-  if (son > gun) return null; // cihazın saati geri alınmış
-  const yeni = new Map(seri.map((k) => [k.id, k]));
+  // İleri tarihli kayıt: iş de ileri tarihte bitmişse cihazın saati şimdi geri, dokunulmaz.
+  // Değilse saat bir ara ileri gitmiş: o günler silinir, yoksa gerçek günler yazılamaz
+  const bugune = seri.filter((k) => k.id <= gun);
+  if (bugune.length < seri.length && Object.values(girdi.biten).some((b) => yerelGun(new Date(b.bitti).getTime()) > gun)) return null;
+  const son = bugune.map((k) => k.id).sort().at(-1);
+  const yeni = new Map(bugune.map((k) => [k.id, k]));
   const ilk = son && son < gun ? gunEkle(son, 1) : gun;
   for (let g = ilk < gunEkle(gun, -EN_ESKI) ? gunEkle(gun, -EN_ESKI) : ilk; g <= gun; g = gunEkle(g, 1)) yeni.set(g, { id: g, isler: gununIsleri(girdi, g) });
   if (!son && !yeni.get(gun).isler.length) return null; // programı hiç olmamış
@@ -71,6 +74,12 @@ export function seriKaydi(seri, girdi, simdi = Date.now(), ayar = SERI_AYARI) {
   const sonuc = [...yeni.values()].sort((a, b) => a.id.localeCompare(b.id)).flatMap((k) => (k.sonuc || k.id >= gunEkle(gun, -ayrintiGun(ayar)) ? [k]
     : k.isler.length ? [{ id: k.id, sonuc: sonuclar.get(k.id) }] : []));
   return JSON.stringify(sonuc) === JSON.stringify(seri) ? null : sonuc;
+}
+
+// Biten işler değişmeden önce (serisi olmayan eski yedek yüklenirken) tamamlanmış günlerin sonucunu yazar, "kaçtı"ya dönmesinler
+export function seriDondur(seri, biten, simdi = Date.now()) {
+  const { sonuclar } = seriDurumu(seri, biten, simdi);
+  return seri.map((k) => (!k.sonuc && k.id < yerelGun(simdi) && ['tam', 'kurtarildi'].includes(sonuclar.get(k.id)) ? { id: k.id, sonuc: sonuclar.get(k.id) } : k));
 }
 
 // Yedekten ya da hesaptan gelen kayıt

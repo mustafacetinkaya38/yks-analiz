@@ -704,9 +704,9 @@ async function eksikleriOku(sorular) {
 
 const denemeAdi = (d) => (d.test ? 'Test soruların' : d.ad || `${sinavAdi(d.tur)} denemesi`);
 
-// Bugün'deki tek "Yarım kalanlar" kutusu: her satır bir denemenin bir eksiği.
+// Bugün'deki tek "Yarım kalanlar" kutusu: her satır bir denemenin bir eksiği, en önde bozulan serinin işleri (süresi var).
 // kapatilan: az önce kapatılan hatırlatma { deneme, alan }. cozulen: az önce süre sonucu yazılan deneme
-function yarimKalanlar({ fotolu, girilmeyen, eklenmemis, sureli, nedensiz, oneAlinacak }, kapatilan, cozulen) {
+function yarimKalanlar({ fotolu, girilmeyen, eklenmemis, sureli, nedensiz, oneAlinacak }, kapatilan, cozulen, seriIsleri) {
   const satir = (ad, yol, bilgi, dugme, vazgec = '') => `<li class="gorev">
       <div class="gorev-yazi"><a class="gorev-ad" href="${yol}">${ad}</a>
         <span class="soluk kucuk">${bilgi}</span>${vazgec}</div>
@@ -715,6 +715,7 @@ function yarimKalanlar({ fotolu, girilmeyen, eklenmemis, sureli, nedensiz, oneAl
   const kapat = (id, alan, yazi, ad) =>
     `<button class="baglanti-dugme" type="button" data-kapat="${esc(id)}" data-alan="${alan}" aria-label="${yazi}: ${ad}">${yazi}</button>`;
   const satirlar = [
+    ...seriIsleri,
     ...fotolu.map(({ kaynak, sayi }) => {
       const ad = esc(denemeAdi(kaynak));
       const yol = kaynak.test ? '#/sorular/devam' : `#/deneme/${esc(kaynak.id)}/devam`;
@@ -1007,6 +1008,9 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
 
   const tumu = new Map([...(seri?.kurtar?.eksik ?? []), ...yapilacak, ...bitenler, ...program.kacan, ...sonraki.flatMap((g) => g.gorevler)].map((g) => [g.id, g]));
 
+  // Program dondurulduysa ya da kapatıldıysa kaçan günün işleri de istenmez
+  const seriIsleri = seri?.kurtar && !program.donuk && (planVar || program.hafta)
+    ? seriSatirlari(seri.kurtar, (x) => satir(tumu.get(x.id)), new Set([ilk, ...sonra].map((g) => g?.id))) : [];
   const bekleyenler = [tekrar.bugun.length && `${tekrar.bugun.length} tekrar sorusu`, bekleyenIs && `eklediğin ${bekleyenIs} konu işi`].filter(Boolean).join(' ve ');
   const siradaki = program.haftaSor ? haftaSorusu(program.onceki, biten) : program.donuk ? `
     <section class="kutu siradaki" aria-labelledby="siradakiAd">
@@ -1031,7 +1035,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
     </section>` : `
     <section class="kutu siradaki">
       <h2 class="orta">${toplam ? 'Hepsi bu kadar' : program.hafta ? 'Bugün dinlenme günün' : 'Bugün için görev yok'}</h2>
-      <p class="soluk">${toplam ? `Bugünün işlerini tamamladın. ${yarimVar ? 'İstersen aşağıdaki yarım kalanlara bak.' : 'İyi dinlen.'}` : program.hafta ? 'Programında bugün iş yok.' : planVar ? 'Planına yeni iş eklenince burada görünür.'
+      <p class="soluk">${toplam ? `Bugünün işlerini tamamladın. ${yarimVar || seriIsleri.length ? 'İstersen aşağıdaki yarım kalanlara bak.' : 'İyi dinlen.'}` : program.hafta ? 'Programında bugün iş yok.' : planVar ? 'Planına yeni iş eklenince burada görünür.'
         : 'Alanını ve boş saatlerini söyle, haftanı kuralım. Bugün ne çalışacağın her gün burada yazsın.'}</p>
       ${toplam || program.hafta || planVar ? '' : '<div class="siradaki-dugmeler"><a class="buton birincil" href="#/program">Haftalık programını kur</a></div>'}
     </section>`;
@@ -1062,10 +1066,9 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
     ${sonra.length || tekrarSatiri ? `<h2 class="gizli-yazi">Sonra</h2>
       <section class="kutu sonra"><ul class="gorevler">${sonra.map(satir).join('')}${tekrarSatiri}</ul></section>` : ''}
     ${not ? `<p class="oneri">${esc(not)}</p>` : ''}
-    ${seri?.kurtar ? seriKutusu(seri.kurtar, (x) => satir(tumu.get(x.id)), new Set([ilk, ...sonra].map((g) => g?.id))) : ''}
     ${kacanKutusu(program, satir, toparlandi, acik.includes('kacanIsler'))}
     ${siradakiDeneme(takvimBilgi, await db.hepsi('denemeler'), sorular)}
-    ${yarimKalanlar(eksikler, kapatilan, cozulen)}
+    ${yarimKalanlar(eksikler, kapatilan, cozulen, seriIsleri)}
     <a class="buton genis soru-ekle" href="#/sorular">Soru ekle</a>
     <p class="soluk kucuk soru-ekle-not">Test çözerken yapamadığın, tekrar çözmeye değer sorular</p>
     <div class="katlananlar">
@@ -1187,20 +1190,17 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
 
 function seriYazisi({ sayi, bugun: durum, kurtar, hakBitti, donen }) {
   const yazi = sayi ? `<b>${sayi} günlük seri</b>${donen ? ', kaçan günü tamamladın, geri geldi' : durum === 'acik' ? ', bugünün programı bitince bir artar' : ''}`
-    : hakBitti ? 'Serin bozuldu. Bu ay geri getirme hakkın kalmadı.'
+    : hakBitti ? 'Serin bozuldu. O ayın geri getirme hakları bitmişti.'
     : durum === 'acik' && !kurtar ? 'Bugünün programını bitirirsen serin başlar' : '';
   return yazi && `<p class="seri-satir">${yazi}</p>`;
 }
 
 // Bozulan seri: kaçan günün işleri süresi içinde biterse geri gelir. gorunen: zaten yukarıdaki listede duran işler
-function seriKutusu({ gun, sayi, sonAn, eksik, hak }, satir, gorunen) {
+function seriSatirlari({ gun, sayi, sonAn, eksik, hak }, satir, gorunen) {
   const sa = Math.ceil((sonAn - Date.now()) / 3600000);
   const kalan = eksik.filter((x) => !gorunen.has(x.id));
-  return `<section class="kutu eksikler" aria-labelledby="seriBaslik">
-      <h2 id="seriBaslik">${sayi} günlük serin bozuldu</h2>
-      <p class="soluk kucuk">${gunYaz(gun)} gününden kalan ${eksik.length} işi ${sa} saat içinde bitirirsen geri gelir. Bu ay ${hak} hakkın var, biri kullanılır.</p>
-      ${kalan.length ? `<ul class="gorevler">${kalan.map(satir).join('')}</ul>` : ''}
-    </section>`;
+  return [`<li class="gorev"><div class="gorev-yazi"><span class="gorev-ad">${sayi} günlük serin bozuldu</span>
+        <span class="soluk kucuk">${gunYaz(gun)} gününden kalan ${eksik.length} işi ${sa} saat içinde bitirirsen geri gelir. ${hak} hakkın var, biri kullanılır.</span></div></li>`, ...kalan.map(satir)];
 }
 
 // ---- Odak sayacı (hesabı odak.js'te) ----
@@ -3805,11 +3805,11 @@ async function soruSayfasi(id) {
       <img src="${foto.src}"${foto.boyut} alt="Soru ${sira + 1}">
       ${soru.numara ? `<span class="soru-no">${esc(soru.numara)}. soru</span>` : ''}
       <span class="buyut-etiket" aria-hidden="true">${simge('buyut')} Büyüt</span>
-    </button>` : '<p class="soluk kucuk">Bu soru fotoğrafsız eklendi; rapora girer, Tekrar\'da çıkmaz.</p>'}
+    </button>` : `<p class="soluk kucuk">${bakilacakMi(soru) ? 'Bu sorunun fotoğrafı bu cihazda yok;' : 'Bu soru fotoğrafsız eklendi; rapora girer,'} Tekrar'da çıkmaz.</p>`}
     <div class="mini-segment genis-segment" id="durum">
       <button type="button" data-durum="yanlis" aria-pressed="${soru.durum === 'yanlis'}">Yanlış</button>
       <button type="button" data-durum="bos" aria-pressed="${soru.durum === 'bos'}">Boş</button>
-      ${foto ? `<button type="button" data-durum="tekrar" aria-pressed="${bakilacakMi(soru)}">Tekrar bakılacak</button>` : ''}
+      ${foto || bakilacakMi(soru) ? `<button type="button" data-durum="tekrar" aria-pressed="${bakilacakMi(soru)}">Tekrar bakılacak</button>` : ''}
     </div>
 
     <section class="kutu">
@@ -4034,8 +4034,8 @@ async function soruSayfasi(id) {
     if (!b) return;
     // Tekrar bakılacak sorunun nedeni olmaz; yanlışlıkla dokunan geri dönünce eski nedeni yerine gelir
     const yeni = b.dataset.durum;
-    if (yeni === 'tekrar' && !bakilacakMi(soru)) eskiNeden = { hataTuru: soru.hataTuru, evdeCozdu: soru.evdeCozdu };
-    await soruAlanlariniKaydet(soru, { durum: yeni, ...(yeni === 'tekrar' ? { hataTuru: '', evdeCozdu: undefined } : bakilacakMi(soru) ? eskiNeden : {}) });
+    if (yeni === 'tekrar' && !bakilacakMi(soru)) eskiNeden = { hataTuru: soru.hataTuru, evdeCozdu: soru.evdeCozdu, ...(soru.tekrar?.ogrenildi && { tekrar: soru.tekrar }) };
+    await soruAlanlariniKaydet(soru, { durum: yeni, ...(yeni === 'tekrar' ? { hataTuru: '', evdeCozdu: undefined, ...(soru.tekrar?.ogrenildi && { tekrar: undefined }) } : bakilacakMi(soru) ? eskiNeden : {}) });
     if (!b.isConnected) return;
     tekrarNotuYaz();
     document.querySelectorAll('#durum [data-durum]').forEach((x) =>

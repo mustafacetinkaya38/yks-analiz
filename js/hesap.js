@@ -228,6 +228,8 @@ export function birlestir(taban, yerel, uzak, hesaptaki = false) {
       // Serinin geçmiş günleri en son kaydeden cihazdan: uzun süre açılmamış cihaz aradaki günleri eski programdan doldurur
       const secilen = !taban || (ad === 'seri' && !hesaptaki) ? u.get(id) ?? y.get(id)
         : ky === kt || (!ky && ku !== kt) ? u.get(id) : y.get(id);
+      // Onun doldurduğu, sunucuda hiç olmayan eski günler de alınmaz
+      if (ad === 'seri' && taban && !hesaptaki && u.size && !u.has(id) && id < [...u.keys()].sort().at(-1)) continue;
       if (secilen) sonuc[ad].set(id, secilen);
     }
   }
@@ -248,8 +250,9 @@ export function birlestir(taban, yerel, uzak, hesaptaki = false) {
 }
 
 // Sunucuda duracak fotoğrafların soruları, önem sırasıyla: önce Tekrar'da işi bitmeyenler, sonra yeniden eskiye.
+// Dosyadan eklenenler en sonda: dosya yeniden açılabilir, öğrencinin çektiği fotoğrafın başka kopyası yok.
 // Bütün cihazlar aynı sıraya bakar ki biri silip öteki yeniden koymasın.
-const onem = (s) => (fotoGerekli({ ...s, foto: true }) ? 1 : 0);
+const onem = (s) => (s.id.startsWith('dosya-') ? -1 : fotoGerekli({ ...s, foto: true }) ? 1 : 0);
 export function saklanacaklar(sorular, fotolar, kota) {
   const giden = new Set(fotolar);
   return sorular.filter((s) => s.foto || giden.has(s.id))

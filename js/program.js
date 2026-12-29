@@ -435,6 +435,16 @@ export function haftayiToparla(girdi, gun, damga = Date.now().toString(36)) {
   yerlestir(gunler, duran.filter((x) => !x.sabit).map(({ tarih, ...x }) => x).slice(0, yer));
   const yeni = new Map(gunler.map((g) => [g.tarih, g]));
   const kimlik = kimlikci(damga);
+  // Yeniden yazılan deneme ve inceleme eski kimliğini korur: önce kendi günündeki, sonra kaçanlar. Yoksa kaçan günün serisi geri gelemez
+  const eskiler = duran.filter((x) => x.sabit);
+  for (const kacan of [false, true]) {
+    for (const g of gunler) {
+      g.sabit = g.sabit.map((x) => {
+        const i = x.id ? -1 : eskiler.findIndex((e) => (kacan ? e.tarih < gun : e.tarih === g.tarih) && e.ad === x.ad && e.denemeTur === x.denemeTur);
+        return i < 0 ? x : { ...x, id: eskiler.splice(i, 1)[0].id };
+      });
+    }
+  }
   const sonuc = { ...hafta, gunler: hafta.gunler.map((g) => {
     const bitmis = g.gorevler.filter((x) => biten[x.id]);
     return { ...g, ...(yeni.has(g.tarih) ? gunYaz(yeni.get(g.tarih), bitmis, kimlik) : { gorevler: bitmis }) };

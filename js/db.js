@@ -13,7 +13,7 @@
 import { gunlukGecerliMi } from './gunluk.js';
 import { odakGecerliMi } from './odak.js';
 import { bekleyenleriSil, CEVAP, kayitlariEkle, programGecerliMi } from './program.js';
-import { seriGecerliMi } from './seri.js';
+import { seriDondur, seriGecerliMi } from './seri.js';
 import { SINAVLAR } from './sinavlar.js';
 import { KONU_ISLERI } from './tekrar.js';
 
@@ -346,7 +346,7 @@ export async function sorulariAktar(sorular) {
   for (const s of sorular) {
     const istek = d.getKey(s.id);
     istek.onsuccess = () => {
-      if (istek.result !== undefined) return;
+      if (istek.result !== undefined || eklenen.includes(s.id)) return; // aynı fotoğraf dosyada iki kez de olabilir
       d.put(s);
       eklenen.push(s.id);
     };
@@ -504,7 +504,9 @@ export async function yedektenYukle(veri) {
     sorular.push(hatayiGuncelle({ ...s, foto }));
   }
   // Programı ya da günlük sorusu olmayan eski yedekte cihazdaki kalır; onun biten işleri de (kimliği p- ya da g- ile başlar) kalsın
-  const kalan = Object.entries((await ayarGetir('gorevler')) ?? {})
+  const eskiBiten = (await ayarGetir('gorevler')) ?? {};
+  const kalanSeri = gorevler && !veri.seri ? seriDondur(await seri(), eskiBiten) : [];
+  const kalan = Object.entries(eskiBiten)
     .filter(([id]) => (!veri.program && id.startsWith('p-')) || (!veri.gunlukSoru && id.startsWith('g-')));
   const tx = await islem(['denemeler', 'sorular', 'ayarlar'], 'readwrite');
   const sonuc = bitince(tx);
@@ -522,7 +524,7 @@ export async function yedektenYukle(veri) {
     if (veri.hedefNetler) tx.objectStore('ayarlar').put(veri.hedefNetler, 'hedefNetler');
     if (veri.gunlukSoru) tx.objectStore('ayarlar').put(veri.gunlukSoru, 'gunlukSoru');
     if (veri.odak) tx.objectStore('ayarlar').put(veri.odak, 'odak');
-    if (veri.seri) tx.objectStore('ayarlar').put(veri.seri, 'seri');
+    if (veri.seri || kalanSeri.length) tx.objectStore('ayarlar').put(veri.seri ?? kalanSeri, 'seri');
   } catch (e) {
     // Bir kayıt yazılamazsa işlem geri alınır: silme (clear) de iptal olur, eski veriler kalır.
     tx.abort();
