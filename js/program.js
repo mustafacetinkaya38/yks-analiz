@@ -221,13 +221,20 @@ const dersBitti = (cevap, anahtar) => dersKonulari(anahtar).length > 0 && dersKo
 
 // Ders işine konusunu yazar. Biten işte o gün çalışılan konu durur (gorevler'deki konu).
 // Çalışılacak konu kalmadıysa: bütün konuları biten derse branş denemesi (tur 'soru': süre, doğru ve yanlış sorulur), öbürüne karışık test
-function adla(x, cevap, biten, gun) {
+// bransi: branş denemesi olabilecek işler (bransIsleri)
+function adla(x, cevap, biten, gun, bransi) {
   const konu = !x.anahtar || !cevap ? null : biten[x.id] ? biten[x.id].konu : siradakiKonu(cevap, x.anahtar, gun);
   if (konu == null) return x;
-  const brans = !konu && (biten[x.id] ? biten[x.id].dogru !== undefined : dersBitti(cevap, x.anahtar));
+  const brans = !konu && (biten[x.id] ? biten[x.id].dogru !== undefined : bransi.has(x.id) && dersBitti(cevap, x.anahtar));
   return { ...x, calisilan: konu, ...(brans && { tur: 'soru' }),
     ad: `${x.ad.split(': ')[0]}: ${konu ? konu + (x.ad.endsWith(AYNI) ? ', soru çöz' : '') : brans ? BRANS : TEST}` };
 }
+
+// Bir günde aynı dersten en çok bir branş denemesi: o gün bitmişi varsa hiç, yoksa ilk iş; kalanı karışık test
+const bransIsleri = (hafta, biten) => new Set((hafta?.gunler ?? []).flatMap((g) => {
+  const dersi = new Set(g.gorevler.filter((x) => biten[x.id]?.dogru !== undefined).map((x) => x.anahtar));
+  return g.gorevler.filter((x) => x.anahtar && !biten[x.id] && !dersi.has(x.anahtar) && dersi.add(x.anahtar)).map((x) => x.id);
+}));
 
 const haftalar = (kayitlar) => kayitlar.filter((k) => k.id !== CEVAP).sort((a, b) => a.id.localeCompare(b.id));
 const isleri = (hafta) => hafta.gunler.flatMap((g) => g.gorevler.map((x) => ({ ...x, tarih: g.tarih })));
@@ -245,14 +252,15 @@ export function programDurumu(kayitlar, biten, gun) {
   const simdiki = hafta ? isleri(hafta) : [];
   const simdikiler = new Set(simdiki.map((x) => x.id));
   const bugunBitti = (x) => bugunBittiMi(x, biten, gun);
-  const goster = (x) => ({ ...adla(x, cevap, biten, gun), program: true, kalan: x.tarih < gun ? x.tarih : null });
+  const bransi = bransIsleri(hafta, biten);
+  const goster = (x) => ({ ...adla(x, cevap, biten, gun, bransi), program: true, kalan: x.tarih < gun ? x.tarih : null });
   return {
     cevap, acik, donuk, dinlenme: acik && !cevap.saat[haftaGunu(gun)], hafta, onceki: hafta ? null : son ?? null,
     bugunku: [...hepsi.filter((h) => h !== hafta).flatMap(isleri).filter((x) => x.tarih <= gun && bugunBitti(x)),
       ...simdiki.filter((x) => x.tarih === gun || (x.tarih < gun && bugunBitti(x)))].map(goster),
     kacan: simdiki.filter((x) => x.tarih < gun && !biten[x.id]).map(goster),
     sonraki: (hafta?.gunler ?? []).filter((g) => g.tarih > gun && g.gorevler.length)
-      .map((g) => ({ tarih: g.tarih, gorevler: g.gorevler.map((x) => ({ ...adla(x, cevap, biten, gun), program: true })) })),
+      .map((g) => ({ tarih: g.tarih, gorevler: g.gorevler.map((x) => ({ ...adla(x, cevap, biten, gun, bransi), program: true })) })),
     haftaSor: acik && !hafta && !donuk,
     tekrarlar: hepsi.flatMap(isleri).filter((x) => x.tur === 'tekrar' && (biten[x.id] || simdikiler.has(x.id))),
   };

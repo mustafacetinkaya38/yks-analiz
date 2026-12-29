@@ -1258,7 +1258,8 @@ async function ekstraSayfasi() {
   if (acikSayfa() !== 'ekstra') return; // bu arada başka sayfaya geçildi
   const alan = program.find((k) => k.id === CEVAP)?.alan;
   const bilinen = new Set([...denemeler.map((d) => d.tur), ...(alan ? programTurleri(alan) : [])]);
-  const turler = Object.keys(SINAVLAR).filter((t) => dersler(t).length && (!bilinen.size || bilinen.has(t)));
+  // Girdiği sınavlar önce; öbürleri de seçilebilir (daha AYT denemesi girmemiş olabilir)
+  const turler = Object.keys(SINAVLAR).filter((t) => dersler(t).length).sort((a, b) => bilinen.has(b) - bilinen.has(a));
   let is = '';
   ustCubuk('Ekstra iş gir', '#/bugun');
   ana.innerHTML = `
@@ -2836,7 +2837,8 @@ async function konuTekrariCiz(sorular, kaynak) {
   const cevap = (await programKayitlari()).find((k) => k.id === CEVAP);
   const kendisi = (g) => durumlar.get(g.sinav).kendi.get(konuAnahtari(g));
   const kocu = (g) => durumlar.get(g.sinav).koc?.get(g.konu);
-  const isleriBul = (g) => isler.filter((x) => konuAnahtari(x) === konuAnahtari(g) && (!x.sinav || x.sinav === g.sinav));
+  // Konuyu çalışmak gerekiyorsa eklenmiş soru çözümü onun yerine geçmez
+  const isleriBul = (g) => isler.filter((x) => konuAnahtari(x) === konuAnahtari(g) && (!x.sinav || x.sinav === g.sinav) && (x.tur !== 'calis' || !['konu', 'tekrar'].includes(g.is)));
   const elleEkli = (g) => isleriBul(g).some((x) => !biten[x.id]);
   const eklenmisti = (g) => isleriBul(g).length > 0 || !!kendisi(g);
   const yer = document.getElementById('konuTekrar');
@@ -2904,7 +2906,9 @@ async function konuTekrariCiz(sorular, kaynak) {
       const g = gruplar.get(tekrarYaz);
       await db.konuTekrariEkle(g.is, g);
     } else {
-      for (const is of isleriBul(gruplar.get(tekrarSil))) if (!biten[is.id]) await db.konuTekrariSil(is.id);
+      // Yalnızca en son eklenen: "Ekstra iş gir"le aynı konuya başka iş de yazılmış olabilir
+      const son = isleriBul(gruplar.get(tekrarSil)).filter((x) => !biten[x.id]).at(-1);
+      if (son) await db.konuTekrariSil(son.id);
     }
     await konuTekrariCiz(sorular, kaynak);
     const yeni = [...yer.querySelectorAll('[data-tekrar-yaz], [data-tekrar-sil]')]
@@ -4293,7 +4297,7 @@ async function nedenlerSayfasi(id) {
     if (s.hataTuru !== neden) return false;
     const is = onerilecekIs(neden, konuDurumu(kayitlar.find((k) => k.id === CEVAP), `${sinav}|${s.ders}`, s.konu));
     if (!is) { yer.innerHTML = ''; return false; }
-    if (d.kendi.get(a)?.acik || d.koc?.get(s.konu)?.acik || isler.some((x) => konuAnahtari(x) === a && (!x.sinav || x.sinav === sinav) && !biten[x.id])) {
+    if (d.kendi.get(a)?.acik || d.koc?.get(s.konu)?.acik || isler.some((x) => konuAnahtari(x) === a && (!x.sinav || x.sinav === sinav) && !biten[x.id] && (is === 'soru' || x.tur !== 'calis'))) {
       yer.innerHTML = '<p class="kucuk soluk">Bu konu işlerinde var.</p>';
       return false;
     }
