@@ -9,7 +9,7 @@
 // Cevapsız süre sorusu ilk denemede çözülürse sorun süreymiş: listeden çıkar. Çözülemezse diğerleri
 // gibi iki kez üst üste çözülene kadar gelir.
 
-import { yerelGun } from './program.js';
+import { BRANS, yerelGun } from './program.js';
 import { bakilacakMi } from './sinavlar.js';
 
 const GUN = 86400000;
@@ -45,12 +45,18 @@ export function fotoGerekli(s) {
 
 export const konuAnahtari = (x) => `${x.ders}|${x.konu}`;
 
-// Bir konu için Bugün'e eklenebilecek işler
+// Bugün'e eklenebilecek işler. dugme: soruya teklif edilenler; "Ekstra iş gir"de hepsi seçilir
 export const KONU_ISLERI = {
-  konu: { ad: 'Konu çalışması', dugme: 'Konu çalışması ekle' },
-  tekrar: { ad: 'Konu tekrarı', dugme: 'Tekrar ekle' },
-  soru: { ad: 'Soru çözümü', dugme: 'Soru çözümü ekle' },
+  konu: { ad: 'Konu çalışması', dugme: 'Konu çalışması ekle', tur: 'tekrar' },
+  tekrar: { ad: 'Konu tekrarı', dugme: 'Tekrar ekle', tur: 'tekrar' },
+  soru: { ad: 'Soru çözümü', dugme: 'Soru çözümü ekle', tur: 'calis' },
+  brans: { ad: 'Branş denemesi', tur: 'soru' }, // konusu yok; bitince doğru, yanlış ve süre sorulur
 };
+// sinav: 'AYT-EA' gibi. Soru çözümünde konu boş olabilir (karışık)
+export function isAdi(is, { sinav, ders, konu }) {
+  const dersi = `${sinav.split('-')[0]} ${ders}`;
+  return is === 'brans' ? `${dersi}: ${BRANS}` : `${KONU_ISLERI[is].ad}: ${konu || `${dersi}, karışık`}`;
+}
 // Soruya teklif edilen iş. durum: program.js konuDurumu; işaretlenmemişse (null) yalnızca konu eksiğine tekrar
 export function onerilecekIs(neden, durum) {
   if (neden !== 'bilgi' && (neden !== 'anlamadim' || durum === null)) return null;
@@ -58,7 +64,7 @@ export function onerilecekIs(neden, durum) {
 }
 
 // Konu tekrarı işlerinin durumu. koc: plandakiler (konu adıyla; plan yoksa null),
-// kendi: kullanıcının ekledikleri ve v1.89'un haftalık programınkiler (ders ve konuyla); soru çözümü sayılmaz, soruyu bekletmez.
+// kendi: kullanıcının ekledikleri ve v1.89'un haftalık programınkiler (ders ve konuyla); soru çözümü ve branş denemesi sayılmaz, soruyu bekletmez.
 // Her biri: { acik: bitmemiş iş var mı, bitti: en son ne zaman bitirildi (ms) }
 export function konuTekrarlari(plan, kendi, biten) {
   const topla = (gorevler, anahtar) => {
@@ -73,7 +79,7 @@ export function konuTekrarlari(plan, kendi, biten) {
   };
   return {
     koc: plan && topla(plan.gunler.flatMap((x) => x.gorevler).filter((g) => g.tur === 'tekrar' && g.konu), (g) => g.konu),
-    kendi: topla(kendi.filter((g) => g.tur !== 'calis'), konuAnahtari),
+    kendi: topla(kendi.filter((g) => !['calis', 'soru'].includes(g.tur)), konuAnahtari),
   };
 }
 

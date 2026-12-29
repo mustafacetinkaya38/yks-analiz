@@ -15,7 +15,7 @@ import { odakGecerliMi, sureBasladi, sureDurdu } from './odak.js';
 import { bekleyenleriSil, CEVAP, kayitlariEkle, programGecerliMi } from './program.js';
 import { seriDondur, seriGecerliMi } from './seri.js';
 import { SINAVLAR } from './sinavlar.js';
-import { KONU_ISLERI } from './tekrar.js';
+import { isAdi, KONU_ISLERI } from './tekrar.js';
 
 const DB_ADI = 'yks-analiz';
 const DB_SURUMU = 1;
@@ -193,7 +193,7 @@ export const oneGetir = (id, gun) => ayarDegistir('bugunSirasi', (s) => ({ gun, 
 export const sureBaslat = (id, biten) => ayarDegistir('isSureleri', (l = {}) => sureBasladi(l, id, biten), false);
 export const sureDurdur = (id, an) => ayarDegistir('isSureleri', (l = {}) => sureDurdu(l, id, an), false);
 
-// Kullanıcının eklediği konular: [{ id, tur: 'tekrar' | 'calis' (soru çözümü), sinav?, ders, konu, ad, eklendi }].
+// Kullanıcının eklediği işler: [{ id, tur: 'tekrar' | 'calis' (soru çözümü) | 'soru' (branş denemesi), sinav?, ders, konu ('' olabilir), ad, eklendi }].
 // Bugün'de iş olarak görünür; bitince 'gorevler'e yazılır, plandaki işler gibi.
 export async function kendiTekrarlari() {
   return (await ayarGetir('konuTekrarlari')) ?? [];
@@ -201,7 +201,7 @@ export async function kendiTekrarlari() {
 
 // is: KONU_ISLERI'nden biri
 export const konuTekrariEkle = (is, { sinav, ders, konu }) => ayarDegistir('konuTekrarlari', (liste = []) => [...liste,
-  { id: `konu-${yeniId()}`, tur: is === 'soru' ? 'calis' : 'tekrar', sinav, ders, konu, ad: `${KONU_ISLERI[is].ad}: ${konu}`, eklendi: new Date().toISOString() }]);
+  { id: `konu-${yeniId()}`, tur: KONU_ISLERI[is].tur, sinav, ders, konu, ad: isAdi(is, { sinav, ders, konu }), eklendi: new Date().toISOString() }]);
 
 export const konuTekrariSil = (id) => ayarDegistir('konuTekrarlari', (liste = []) => liste.filter((g) => g.id !== id));
 

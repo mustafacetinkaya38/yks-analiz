@@ -216,11 +216,17 @@ export function oneAlinacaklar({ cevap, denemeler, sorular, kayitlar, biten }, g
   });
 }
 
+// Bütün konuları bitti mi. Kalanı okulda daha işlenmediği için iş yazılmayan ders bitmiş sayılmaz
+const dersBitti = (cevap, anahtar) => dersKonulari(anahtar).length > 0 && dersKonulari(anahtar).every((k) => konuDurumu(cevap, anahtar, k) === 2);
+
 // Ders işine konusunu yazar. Biten işte o gün çalışılan konu durur (gorevler'deki konu).
+// Çalışılacak konu kalmadıysa: bütün konuları biten derse branş denemesi (tur 'soru': süre, doğru ve yanlış sorulur), öbürüne karışık test
 function adla(x, cevap, biten, gun) {
   const konu = !x.anahtar || !cevap ? null : biten[x.id] ? biten[x.id].konu : siradakiKonu(cevap, x.anahtar, gun);
   if (konu == null) return x;
-  return { ...x, calisilan: konu, ad: `${x.ad.split(': ')[0]}: ${konu ? konu + (x.ad.endsWith(AYNI) ? ', soru çöz' : '') : TEST}` };
+  const brans = !konu && (biten[x.id] ? biten[x.id].dogru !== undefined : dersBitti(cevap, x.anahtar));
+  return { ...x, calisilan: konu, ...(brans && { tur: 'soru' }),
+    ad: `${x.ad.split(': ')[0]}: ${konu ? konu + (x.ad.endsWith(AYNI) ? ', soru çöz' : '') : brans ? BRANS : TEST}` };
 }
 
 const haftalar = (kayitlar) => kayitlar.filter((k) => k.id !== CEVAP).sort((a, b) => a.id.localeCompare(b.id));
@@ -311,6 +317,7 @@ function yerlestir(gunler, kuyruk, doldur = () => null) {
   }
 }
 
+export const BRANS = 'branş denemesi çöz'; // odak.js bransMi adından tanır; kayda TEST yazılır, gösterilirken bu olur (adla)
 const TEST = 'karışık test çöz';
 const DEVAM = 'kaldığın konudan devam et';
 const AYNI = 'aynı konudan soru çöz'; // o gün aynı dersin ikinci işi (gunYaz)

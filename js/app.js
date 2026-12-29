@@ -7,7 +7,7 @@ import { dondur, fotoKucult, kirp, sayfaHazirla } from './foto.js';
 import { dersler, dersBul, konununDersi } from './konular.js';
 import { AiHatasi, VARSAYILAN_MODEL, ISARET_VARSAYILAN, ILGILI_SINIRI, ilgiliKonulariDuzelt, soruyuAnalizEt, sayfayiAyir, modelleriGetir } from './ai.js';
 import { cozulmemis, denemeOncesi, denemeOzeti, denemeRaporu, dersGidisati, duzeltilenler, eklemeDurumu, eksikDenemeler, fazlaSorular, gecmisRaporu, gidisat, kacanDagilimi, kacDeneme, nedenDokumu, optikKart, sonOrtalama, sureBekleyenler, takvimDurumu, tekrarOnerisi, TEKRAR_ESIGI } from './rapor.js';
-import { ARALIK, KONU_ISLERI, nedenBekler, onerilecekIs, sureMi, tekCozumYeterMi, konuAnahtari, konuTekrarlari, tekrarDurumu, tekrarListesi, cozdumSonucu, cozemedimSonucu } from './tekrar.js';
+import { ARALIK, isAdi, KONU_ISLERI, nedenBekler, onerilecekIs, sureMi, tekCozumYeterMi, konuAnahtari, konuTekrarlari, tekrarDurumu, tekrarListesi, cozdumSonucu, cozemedimSonucu } from './tekrar.js';
 import { mesajGonder, say } from './sayac.js';
 import { EN_COK as GUNLUK_EN_COK, GUNLUK, gunlukGidisat, gunlukIsler, gunlukSuresi } from './gunluk.js';
 import { EN_KISA_SN, UZUN_SN, odakToplami, sayacYazisi, bransMi, gecenSn } from './odak.js';
@@ -17,7 +17,7 @@ import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gunEkle, h
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.110';
+const SURUM = '1.111';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -132,7 +132,7 @@ function ustCubuk(baslik, geri = null, sag = null) {
 }
 
 const SEKME_ADLARI = { '': 'Denemeler', bugun: 'Bugün', gecmis: 'Geçmiş', ayarlar: 'Ayarlar' };
-const SEKMELER = { bugun: 'bugun', tekrar: 'bugun', sorular: 'bugun', takvim: 'bugun', program: 'bugun', gunluk: 'bugun', odak: 'bugun', '': 'denemeler', yeni: 'denemeler', deneme: 'denemeler', duzenle: 'denemeler', kart: 'denemeler',
+const SEKMELER = { bugun: 'bugun', tekrar: 'bugun', sorular: 'bugun', takvim: 'bugun', program: 'bugun', gunluk: 'bugun', odak: 'bugun', ekstra: 'bugun', '': 'denemeler', yeni: 'denemeler', deneme: 'denemeler', duzenle: 'denemeler', kart: 'denemeler',
   soru: 'denemeler', nedenler: 'denemeler', rapor: 'denemeler', gecmis: 'gecmis', ayarlar: 'ayarlar', gizlilik: 'ayarlar' };
 
 function sekmeSec(sayfa) {
@@ -183,7 +183,7 @@ window.addEventListener('unhandledrejection', (e) => {
   document.body.insertAdjacentHTML('beforeend', `<div id="yazilamadi" role="alert"><p>${esc(e.reason.message)}</p><button class="buton" type="button">Tamam</button></div>`);
   const kutu = document.getElementById('yazilamadi');
   kutu.querySelector('button').addEventListener('click', () => kutu.remove());
-  if (!['yeni', 'duzenle', 'program', 'gunluk', 'ayarlar'].includes(acikSayfa()) && !document.querySelector('dialog[open]')
+  if (!['yeni', 'duzenle', 'program', 'gunluk', 'ekstra', 'ayarlar'].includes(acikSayfa()) && !document.querySelector('dialog[open]')
     && !document.activeElement?.matches('input, textarea')) yerindeCiz(sayfayiCiz);
 });
 
@@ -262,6 +262,8 @@ async function sayfayiCiz() {
         return await gunlukSayfasi();
       case 'odak':
         return await odakSayfasi();
+      case 'ekstra':
+        return await ekstraSayfasi();
       case 'ayarlar':
         return id === 'gelismis' ? await gelismisSayfasi() : await ayarlarSayfasi();
       default:
@@ -981,7 +983,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
     const b = biten[g.id];
     if (g.gunluk) return (b ? [b.yanlis !== undefined && `${b.yanlis} yanlış`, b.sure !== undefined && sureYaz(Number(b.sure))] : [`yaklaşık ${sureYaz(g.dk)}`, 'her gün'])
       .filter(Boolean).map(esc).join(', ');
-    return [g.ders, g.dk && sureYaz(Number(g.dk)), g.kendi ? 'kendin ekledin' : g.kalan && (g.kalan === dun ? 'dünden kaldı' : `${kisaTarih(g.kalan)} ${g.program ? 'programından' : 'planından'}`),
+    return [!(g.kendi && g.ad.includes(g.ders)) && g.ders, g.dk && sureYaz(Number(g.dk)), g.kendi ? 'kendin ekledin' : g.kalan && (g.kalan === dun ? 'dünden kaldı' : `${kisaTarih(g.kalan)} ${g.program ? 'programından' : 'planından'}`),
       b?.dogru !== undefined && `${b.dogru} doğru, ${b.yanlis} yanlış`, b?.sure !== undefined && !g.gunluk && sureYaz(Number(b.sure)),
       !b && bransMi(g) && sureler[g.id]?.basla && 'süre işliyor'].filter(Boolean).map(esc).join(', ');
   };
@@ -1080,6 +1082,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
     ${sonra.length || tekrarSatiri ? `<h2 class="gizli-yazi">Sonra</h2>
       <section class="kutu sonra"><ul class="gorevler">${sonra.map((g) => satir(g, !!ilk)).join('')}${tekrarSatiri}</ul></section>
       ${ilk && sonra.length ? '<p class="soluk kucuk sira-notu">Önce yapmak istediğin işe dokun, en üste gelsin.</p>' : ''}` : ''}
+    ${program.donuk ? '' : '<a class="buton genis ekstra-is" href="#/ekstra">Ekstra iş gir</a>'}
     ${not ? `<p class="oneri">${esc(not)}</p>` : ''}
     ${kacanKutusu(program, (g) => satir(g), toparlandi, acik.includes('kacanIsler'))}
     ${siradakiDeneme(takvimBilgi, await db.hepsi('denemeler'), sorular)}
@@ -1246,6 +1249,67 @@ function seriSatirlari({ gun, sayi, sonAn, eksik, hak }, satir, gorunen) {
   const kalan = eksik.filter((x) => !gorunen.has(x.id));
   return [`<li class="gorev"><div class="gorev-yazi"><span class="gorev-ad">${sayi} günlük serin bozuldu</span>
         <span class="soluk kucuk">${gunYaz(gun)} gününden kalan ${eksik.length} işi ${sa} saat içinde bitirirsen geri gelir. ${hak} hakkın var, biri kullanılır.</span></div></li>`, ...kalan.map(satir)];
+}
+
+// ---- Ekstra iş: öğrenci günün işlerine kendi seçtiğini ekler, "Tekrar ekle" ile yazılanlar gibi durur ----
+
+async function ekstraSayfasi() {
+  const [denemeler, program] = await Promise.all([db.hepsi('denemeler'), programKayitlari()]);
+  if (acikSayfa() !== 'ekstra') return; // bu arada başka sayfaya geçildi
+  const alan = program.find((k) => k.id === CEVAP)?.alan;
+  const bilinen = new Set([...denemeler.map((d) => d.tur), ...(alan ? programTurleri(alan) : [])]);
+  const turler = Object.keys(SINAVLAR).filter((t) => dersler(t).length && (!bilinen.size || bilinen.has(t)));
+  let is = '';
+  ustCubuk('Ekstra iş gir', '#/bugun');
+  ana.innerHTML = `
+    <form class="kutu" id="ekstraForm">
+      <h3 id="ekstraNe">Ne yapacaksın?</h3>
+      <div class="cipler" role="group" aria-labelledby="ekstraNe">${['tekrar', 'soru', 'brans', 'konu'].map((k) =>
+        `<button type="button" class="cip" data-is="${k}" aria-pressed="false">${KONU_ISLERI[k].ad}</button>`).join('')}</div>
+      <label class="alan">Ders<select name="ders"><option value="">Ders seç</option>${turler.map((t) =>
+        `<optgroup label="${esc(sinavAdi(t))}">${dersler(t).map((d) => `<option value="${esc(`${t}|${d.ad}`)}">${esc(d.ad)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+      <label class="alan" id="ekstraKonu" hidden>Konu<select name="konu"></select></label>
+      <button class="buton birincil genis" disabled>Bugüne ekle</button>
+    </form>`;
+  const form = document.getElementById('ekstraForm');
+  const { ders, konu } = form.elements;
+  const ekle = form.querySelector('.genis');
+  const secilen = () => {
+    const [sinav, ad] = ders.value.split('|');
+    return { sinav, ders: ad, konu: is === 'brans' ? '' : konu.value };
+  };
+  const yenile = () => {
+    const onceki = konu.value;
+    const konulari = ders.value ? dersBul(...ders.value.split('|')).konular : [];
+    konu.innerHTML = `<option value="">${is === 'soru' ? 'Karışık' : 'Konu seç'}</option>${konulari.map((k) => `<option>${esc(k)}</option>`).join('')}`;
+    if (konulari.includes(onceki)) konu.value = onceki;
+    document.getElementById('ekstraKonu').hidden = !is || is === 'brans' || !ders.value;
+    ekle.disabled = !is || !ders.value || (!konu.value && !['soru', 'brans'].includes(is));
+    form.querySelector('.hata')?.remove();
+  };
+  form.querySelectorAll('[data-is]').forEach((b) => b.addEventListener('click', () => {
+    is = b.dataset.is;
+    form.querySelectorAll('[data-is]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    yenile();
+  }));
+  form.addEventListener('change', yenile);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (ekle.disabled) return;
+    ekle.disabled = true; // çift dokunuşta iki iş eklenmesin
+    try {
+      const x = secilen();
+      const [isler, biten] = [await db.kendiTekrarlari(), (await db.ayarGetir('gorevler')) ?? {}];
+      if (isler.some((g) => !biten[g.id] && g.sinav === x.sinav && g.ders === x.ders && g.ad === isAdi(is, x))) {
+        ekle.insertAdjacentHTML('afterend', '<p class="hata kucuk" role="alert">Bu iş zaten listende, bitirince yeniden ekleyebilirsin.</p>');
+        return;
+      }
+      await db.konuTekrariEkle(is, x);
+      location.hash = '#/bugun';
+    } catch (err) {
+      yazilamadi([ekle], ekle, err);
+    }
+  });
 }
 
 // ---- Odak sayacı (hesabı odak.js'te) ----
@@ -1815,7 +1879,7 @@ function sonucSor(kap, dugme, g, sayac) {
     const sayilar = [...form.querySelectorAll('input')].filter((x) => x.value !== '').map((x) => [x.name, Number(x.value)]);
     try {
       if (sayac) await db.sureDurdur(g.id, an);
-      await gorevIsle(g.id, { bitti: new Date().toISOString(), ...(g.gunluk && { adet: g.adet }), ...Object.fromEntries(sayilar) });
+      await gorevIsle(g.id, { bitti: new Date().toISOString(), ...(g.gunluk && { adet: g.adet }), ...(g.calisilan !== undefined && { konu: g.calisilan }), ...Object.fromEntries(sayilar) });
     } catch (err) {
       yazilamadi([kaydet], form, err);
     }
@@ -5381,7 +5445,7 @@ async function gizlilikSayfasi(nereden) {
   const hesapYazisi = !hesapVar ? '' : `
       <h3>Giriş yaparsan</h3>
       <p>Giriş isteğe bağlı, uygulama hesapsız da aynı çalışır. Google'dan yalnızca hesabının numarasını alırız; adını, e-postanı ve şifreni almayız.</p>
-      <p>Girince denemelerin, netlerin, eklediğin soruların konuları ve nedenleri, bitirdiğin işler, konu tekrarların, deneme takvimin, haftalık programın, bitirdiğini işaretlediğin konular, hedef netin, günlük paragraf ve problem sonuçların, odak sayacındaki sürelerin ve serin Cloudflare'daki
+      <p>Girince denemelerin, netlerin, eklediğin soruların konuları ve nedenleri, bitirdiğin işler ve yazdığın sonuçları, eklediğin işler, deneme takvimin, haftalık programın, bitirdiğini işaretlediğin konular, hedef netin, günlük paragraf ve problem sonuçların, odak sayacındaki sürelerin ve serin Cloudflare'daki
         sunucumuza kopyalanır. Soru fotoğrafların da belli bir sayıya kadar kopyalanır; dolunca en eskiler sunucudan silinir, cihazında kalır.</p>
       <p>Bu kopyayı kimseyle paylaşmayız, reklam için kullanmayız. Sunucuyu biz yönettiğimiz için kopyaya erişebiliriz.</p>
       <p>Ayarlar'daki <b>Hesabımı sil</b> düğmesi sunucudaki her şeyi siler. Cloudflare'ın kendi yedeğinde birkaç gün daha kalabilir. Çıkış yapmak kopyayı silmez.</p>`;
@@ -5833,7 +5897,7 @@ if ('serviceWorker' in navigator) {
   });
   // Bildirime dokunuldu, uygulama zaten açıktı: yazılan bir şey ya da açık pencere yoksa Tekrar açılır
   navigator.serviceWorker.addEventListener('message', (e) => {
-    if (e.data === 'tekrar' && !['yeni', 'duzenle', 'program', 'gunluk', 'takvim', 'nedenler'].includes(acikSayfa())
+    if (e.data === 'tekrar' && !['yeni', 'duzenle', 'program', 'gunluk', 'ekstra', 'takvim', 'nedenler'].includes(acikSayfa())
       && !document.querySelector('dialog[open], .gorev-sonuc, .siralama-mini, .elle-form:not([hidden])') && !document.activeElement?.matches('input, textarea, select')) location.hash = '#/tekrar';
   });
   navigator.serviceWorker.register('sw.js').catch(() => { /* yerelde http ile çalışırken olmayabilir */ });

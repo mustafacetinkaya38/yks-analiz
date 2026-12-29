@@ -864,7 +864,7 @@ label.ayar-satir:focus-within { outline: 2px solid var(--ana-renk); outline-offs
 #bugunIcerik :is(.kutu.sonra, .katlananlar) { padding-block: 8px; }
 .kutu > .gorevler:last-child { margin-bottom: -10px; }
 #bugunIcerik .kutu.sonra .gorevler { margin: 0; }
-#bugunIcerik .siradaki:not(.konu-sor) + :is(.kutu, .soru-ekle, .katlananlar) { margin-top: 28px; } /* kalın alt kenara değmesin */
+#bugunIcerik .siradaki:not(.konu-sor) + :is(.kutu, .soru-ekle, .ekstra-is, .katlananlar) { margin-top: 28px; } /* kalın alt kenara değmesin */
 .soru-ekle-not { text-wrap: balance; }
 .bos-durum h2 { margin: 0; font-size: 24px; }
 .bos-durum > .buton { margin-top: 22px; }
@@ -896,7 +896,8 @@ button.gorev-ad { width: 100%; padding: 0; border: 0; background: none; font-fam
 .eksikler .deneme-oncesi + p { margin-top: 10px; }
 .eksikler > .buton { margin-top: 18px; }
 .eksikler details { margin-top: 14px; }
-.soru-ekle { margin-top: 16px; }
+.soru-ekle, .ekstra-is { margin-top: 16px; }
+#ekstraForm .genis { margin-top: 6px; }
 .soru-ekle-not { margin: 10px 0 0; text-align: center; }
 
 .katlanan > summary, a.katlanan { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; padding: 12px 0; color: var(--yazi); font-size: 17px; font-weight: 600; }
