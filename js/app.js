@@ -277,8 +277,8 @@ async function bugunRozeti() {
   try {
     const sorular = await db.hepsi('sorular');
     const { fotolu, girilmeyen, eklenmemis, sureli, nedensiz } = await eksikleriOku(sorular);
-    const { yapilacak, program } = await planOku();
-    await seriOku(); // uygulama hangi sayfada açılırsa açılsın günün işleri yazılsın
+    const { yapilacak, program, seriGirdisi } = await planOku();
+    await seriOku(seriGirdisi); // uygulama hangi sayfada açılırsa açılsın günün işleri yazılsın
     const n = yapilacak.length + (program.haftaSor ? 1 : 0) + (!program.donuk && tekrarListesi(sorular, await tekrarKonulari()).bugun.length ? 1 : 0)
       + fotolu.length + girilmeyen.length + eklenmemis.length + sureli.length + nedensiz.length;
     const r = document.getElementById('bugunSayi');
@@ -596,7 +596,8 @@ async function planOku() {
   const gun = bugun();
   const gunler = [...(plan?.gunler ?? [])].sort((a, b) => a.tarih.localeCompare(b.tarih));
   const bugunBitti = (g) => biten[g.id] && yerelGun(new Date(biten[g.id].bitti).getTime()) === gun;
-  const program = programDurumu(await programKayitlari(), biten, gun);
+  const kayitlar = await programKayitlari();
+  const program = programDurumu(kayitlar, biten, gun);
   const kendi = (await db.kendiTekrarlari()).map((g) => {
     const tarih = yerelGun(new Date(g.eklendi).getTime());
     return { ...g, kendi: true, kalan: tarih < gun ? tarih : null };
@@ -610,6 +611,7 @@ async function planOku() {
     biten,
     planVar: !!plan,
     program,
+    seriGirdisi: { plan, kayitlar, biten },
     bekleyenIs: kendi.filter(bekler).length,
     not: gunler.find((g) => g.tarih === gun)?.not ?? '',
     isler: buguneKadar.filter((g) => !g.kalan || !biten[g.id] || bugunBitti(g)),
@@ -619,11 +621,12 @@ async function planOku() {
   };
 }
 
-// Bugünün işlerini seriye yazar, serinin durumunu döner. Yazılamazsa null: seri yüzünden Bugün açılmaz olmasın
-async function seriOku() {
+// Bugünün işlerini seriye yazar (değiştiyse), serinin durumunu döner. Yazılamazsa null: seri yüzünden Bugün açılmaz olmasın
+async function seriOku(girdi) {
   try {
-    const girdi = { plan: await kocPlani(), kayitlar: await programKayitlari(), biten: (await db.ayarGetir('gorevler')) ?? {} };
-    return seriDurumu(await db.seriGuncelle((l) => seriKaydi(l, girdi)), girdi.biten);
+    let liste = await db.seri();
+    if (seriKaydi(liste, girdi)) liste = await db.seriGuncelle((l) => seriKaydi(l, girdi));
+    return seriDurumu(liste, girdi.biten);
   } catch (e) {
     console.error(e);
     return null;
@@ -949,7 +952,7 @@ const isBoyu = (deger) => {
 async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, toparlandi = null, konuBitti = '' } = {}) {
   const yer = document.getElementById('bugunIcerik');
   if (!yer) return;
-  const { biten, planVar, program, bekleyenIs, not, isler, yapilacak, bitenler, sonraki } = await planOku();
+  const { biten, planVar, program, bekleyenIs, not, isler, yapilacak, bitenler, sonraki, seriGirdisi } = await planOku();
   const konuSor = konuSorusu?.gun === bugun() && program.cevap && konuDurumu(program.cevap, konuSorusu.anahtar, konuSorusu.konu) !== 2 ? konuSorusu : null;
   const sorular = await db.hepsi('sorular');
   const eksikler = { ...await eksikleriOku(sorular), oneAlinacak: program.hafta ? oneAlinacaklar(await programGirdisi(), bugun()).slice(0, 1) : [] };
@@ -960,7 +963,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
   const tekrarVar = tekrar.bugun.length > 0 && !program.donuk;
   // Bugün tekrar çözüldü ve sırada soru kalmadıysa o da biten bir iş
   const tekrarBitti = !tekrar.bugun.length && sorular.some((x) => x.tekrar?.son && yerelGun(x.tekrar.son) === bugun());
-  const seri = await seriOku();
+  const [seri, suren, odak] = await Promise.all([seriOku(seriGirdisi), db.ayarGetir('odakSuren'), db.odakKayitlari()]);
   const acik = [...yer.querySelectorAll('details[open]')].map((d) => d.id);
   const on11 = program.cevap?.sinif === '11'; // sınavı gelecek yıl, bu yılın YKS'sine gün saymaz
 
@@ -1038,8 +1041,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
       <div class="gorev-yazi"><a class="gorev-ad" href="#/tekrar">Tekrar: ${tekrar.bugun.length} soru</a>
         <span class="soluk kucuk">Yeniden çözeceğin sorular</span></div>
       <a class="buton" href="#/tekrar" aria-label="Çöz: tekrar soruları">Çöz</a></li>` : '';
-  const suren = await db.ayarGetir('odakSuren');
-  const odakBugun = dakika(odakToplami(await db.odakKayitlari(), bugun()).reduce((t, x) => t + x.sn, 0));
+  const odakBugun = dakika(odakToplami(odak, bugun()).reduce((t, x) => t + x.sn, 0));
   const siradakiTekrar = tekrar.bugun.length ? `${tekrar.bugun.length} soru dönüşünü bekliyor` : tekrar.bekleyen.length ? `sıradaki ${kisaTarih(yerelGun(tekrar.bekleyen[0].sonraki))}`
     : tekrar.konuBekleyen.length ? 'önce konu tekrarı' : 'bekleyen soru yok';
 
