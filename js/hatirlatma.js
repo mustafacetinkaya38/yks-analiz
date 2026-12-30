@@ -26,6 +26,7 @@ export function siradakiGun(gunler, saat, simdi = new Date(), isGunleri = []) {
 }
 
 let gunleriBul = async () => ({ tekrar: [], program: [] });
+let siradakiYaz;
 // Açma, kapama ve yenileme üst üste binmesin; aynı anda açık iki pencerede de (sekme ve ana ekrandaki uygulama)
 function sirala(is) {
   if (!navigator.locks) return is();
@@ -47,10 +48,16 @@ const sinirli = (is, mesaj, sure = 10000) => Promise.race([is, new Promise((_, x
 // Samsung Internet 31 yalnızca eski usul geri çağırmaya cevap verebiliyor; o da gelmezse iznin kendisine bakılır
 async function izinIste() {
   if (izinli()) return 'granted';
-  let bak;
+  let bak, bekle;
   const cevap = new Promise((tamam, hata) => {
-    bak = setInterval(() => { if (izinli()) tamam('granted'); }, 500);
-    Notification.requestPermission(tamam)?.then(tamam, hata);
+    // Chrome'da izin cevabı, Notification.permission değişmeden önce gelebiliyor.
+    const kontrol = (sonuc) => {
+      if (izinli()) tamam('granted');
+      else if (sonuc === 'denied' || Notification.permission === 'denied') tamam('denied');
+      else if (sonuc === 'default' && !bekle) bekle = setTimeout(() => tamam(izinli() ? 'granted' : 'default'), 1000);
+    };
+    bak = setInterval(kontrol, 250);
+    Notification.requestPermission(kontrol)?.then(kontrol, hata);
   });
   try {
     return await sinirli(cevap, samsungMu ? 'İzin sorusu çıkmadı ya da cevaplanmadı. Aşağıdaki yolu dene.' : 'İzin sorusu çıkmadı ya da cevaplanmadı. Telefonunun ayarlarından bu uygulamanın (ya da tarayıcının) bildirimlerini aç, sonra yeniden dene.', 25000);
@@ -59,6 +66,7 @@ async function izinIste() {
     return 'granted';
   } finally {
     clearInterval(bak);
+    clearTimeout(bekle);
   }
 }
 
@@ -77,20 +85,34 @@ async function birak(adres) {
   if (silinecek) await yolla('/hatirlat-sil', { adres: silinecek }).catch((e) => console.warn(e));
 }
 
-async function guncelle() {
+async function guncelle(aciliyor = false) {
   const a = await durum();
-  if (!a || !destekVar() || !izinli()) return;
+  if (!a || !destekVar() || !izinli()) {
+    if (aciliyor) throw gosterilecek('Bildirim izni doğrulanamadı. İzni kontrol edip yeniden dene.');
+    return;
+  }
   const { tekrar, program } = await gunleriBul();
   const liste = await caches.open('hatirlatma');
   await liste.put('gunler', new Response(JSON.stringify(tekrar)));
   await liste.put('program', new Response(JSON.stringify(program)));
   const { endpoint: adres } = await aboneOl();
-  const gun = siradakiGun(tekrar, a.saat, new Date(), program.map((x) => x.gun));
+  const simdi = new Date();
+  const bugun = yerelGun(simdi.getTime());
+  const isGunleri = program.map((x) => x.gun);
+  // Saat başında sunucu henüz göndermemiş olabilir. Yalnızca önceden kaydedilmiş ve hâlâ gereken bildirimi koru.
+  const sira = `${bugun} ${a.saat}`;
+  if (simdi.getHours() === a.saat && a.giden === `${adres} ${sira}` && (isGunleri.includes(bugun) || tekrar.some((g) => g <= bugun))) {
+    const gelen = await liste.match('sonHatirlatma');
+    if (await gelen?.text() !== sira) return;
+  }
+  const gun = siradakiGun(tekrar, a.saat, simdi, isGunleri);
   const giden = [adres, gun, a.saat].join(' ');
   if (giden === a.giden) return;
   if (a.adres && a.adres !== adres) await yolla('/hatirlat-sil', { adres: a.adres });
   await (gun ? yolla('/hatirlat', { adres, gun, saat: a.saat }) : yolla('/hatirlat-sil', { adres }));
-  await db.ayarKaydet(AYAR, { ...a, adres, giden });
+  const kayit = { ...a, adres, giden };
+  await db.ayarKaydet(AYAR, kayit);
+  siradakiYaz?.(kayit);
 }
 
 // Gönderilemezse sessiz kalır; uygulama her açılıp kapandığında yeniden denenir.
@@ -98,14 +120,17 @@ async function guncelle() {
 export const yenile = async () => (yarimIstek() ? undefined : sirala(guncelle).catch((e) => console.warn(e)));
 
 let zaman;
-export function baslat(gunleriVer) {
+export function baslat(gunleriVer, siradakiGoster) {
   gunleriBul = gunleriVer;
+  siradakiYaz = siradakiGoster;
   db.degisince(() => {
     clearTimeout(zaman);
     zaman = setTimeout(yenile, 3000);
   });
   // Ana ekrandaki uygulama günlerce arkada açık kalabilir: geri gelince de, kapanırken de bakılır
   document.addEventListener('visibilitychange', yenile);
+  window.addEventListener('plan', yenile);
+  window.addEventListener('online', yenile);
   yenile();
 }
 
@@ -144,7 +169,7 @@ export async function ac(saat, iz = saat) {
       const onceki = await durum();
       await db.ayarKaydet(AYAR, { ...onceki, saat });
       try {
-        await guncelle();
+        await guncelle(true);
       } catch (e) {
         // Yanıtı kaybolan istek sunucuya yazılmış olabilir: eski saat yeniden gönderilsin, ilk açılışta iz kalmasın
         if (onceki) await db.ayarKaydet(AYAR, { ...onceki, giden: '' });
@@ -164,7 +189,10 @@ export async function ac(saat, iz = saat) {
 }
 
 // Sıradaki bildirimin günü: "YYYY-AA-GG", hatırlatılacak bir şey yoksa null, sunucuya hiç yazılamadıysa undefined
-export const siradaki = (a) => { const gun = a?.giden?.split(' ')[1]; return gun === 'null' ? null : gun || undefined; };
+export function siradaki(a) {
+  const gun = a?.giden?.split(' ')[1];
+  return gun === '' || gun === 'null' ? null : gun; // join, null günü iki boşluk arasına boş yazar
+}
 
 // Sunucudan hemen bir bildirim ister. Dönen: true telefona ulaştı (sw.js haber verir), false 20 saniyede ulaşmadı
 export async function dene() {

@@ -19,7 +19,7 @@ import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gecikenHaf
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.118';
+const SURUM = '1.119';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -5639,6 +5639,13 @@ const izinYardimi = () => `<div class="oneri" id="izinYardimi">${hatirlatma.sams
       <ol class="adimlar"><li>Telefonunun <b>Ayarlar</b>'ında <b>Uygulamalar</b>'dan Optik Kaydı'nı, listede yoksa kullandığın tarayıcıyı bul, <b>Bildirimler</b>'e izin ver. Sonra buraya dönüp yeniden "Açık"a dokun.</li>
       ${iosMu ? '' : `<li>Olmazsa Chrome'a geç: aşağıdan <b>Yedek al</b>, siteyi Chrome'da aç, Ayarlar'dan <b>Yedekten geri yükle</b>, Hatırlatma'yı orada aç. Denemelerini orada görmeden eskisini silme.</li>`}</ol>`}
       <p class="soluk kucuk">Bize yazarsan bunu da ekle: izin ${Notification.permission}, cevap ${hatirlatma.izinCevabi() ?? 'yok'}, ${esc(navigator.userAgent.match(/SamsungBrowser\/\d+|Edg\w*\/\d+|Firefox\/\d+|Chrome\/\d+/)?.[0] ?? 'başka tarayıcı')}, ${kuruluMu() ? 'ana ekran' : 'tarayıcı'}.</p></div>`;
+function siradakiBildirimYaz(a) {
+  const yer = document.getElementById('siradakiBildirim');
+  if (!yer || !a) return;
+  const gun = hatirlatma.siradaki(a);
+  yer.textContent = gun ? `Sıradaki bildirim: ${uzunGun(gun)}, saat ${String(a.saat).padStart(2, '0')}.00.`
+    : gun === null ? 'Şu an hatırlatılacak iş ya da soru yok, o yüzden bildirim gelmez.' : 'Sıradaki bildirim daha kaydedilemedi. İnternete bağlanıp uygulamayı yeniden aç.';
+}
 async function hatirlatmaCiz(mesaj = '', hata = false) {
   const kutu = document.getElementById('hatirlatma');
   if (!kutu) return;
@@ -5649,7 +5656,6 @@ async function hatirlatmaCiz(mesaj = '', hata = false) {
   }
   const a = await hatirlatma.durum();
   const acik = !!a && hatirlatma.izinli() && !hatirlatma.yarimIstek();
-  const siradaki = hatirlatma.siradaki(a);
   const samsungda = hatirlatma.samsungMu && kuruluMu();
   kutu.innerHTML = `${baslik}
     <p class="soluk kucuk">Programında iş kalan ya da yeniden çözmen gereken soru olan günler telefonuna bildirim gelir; o günün işlerini saatten önce bitirirsen gelmez. Üst üste üç bildirimde uygulamayı açmazsan durur, açınca yeniden başlar.</p>
@@ -5657,11 +5663,11 @@ async function hatirlatmaCiz(mesaj = '', hata = false) {
       ${[['', 'Kapalı'], ['1', 'Açık']].map(([k, ad]) => `<button type="button" role="radio" data-hatirlat="${k}" aria-checked="${acik === !!k}">${ad}</button>`).join('')}
     </div>
     ${acik ? `<label class="alan hatirlatma-saat">Saat kaçta?<select>${hatirlatma.SAATLER.map((s) => `<option value="${s}"${s === a.saat ? ' selected' : ''}>${String(s).padStart(2, '0')}.00</option>`).join('')}</select></label>
-    <p class="kucuk soluk" id="siradakiBildirim">${siradaki ? `Sıradaki bildirim: ${uzunGun(siradaki)}, saat ${String(a.saat).padStart(2, '0')}.00.`
-      : siradaki === null ? 'Şu an hatırlatılacak iş ya da soru yok, o yüzden bildirim gelmez.' : 'Sıradaki bildirim daha kaydedilemedi. İnternete bağlanıp uygulamayı yeniden aç.'}</p>
+    <p class="kucuk soluk" id="siradakiBildirim"></p>
     <button class="buton genis" type="button" id="bildirimDene">Deneme bildirimi gönder</button>` : ''}
     <p class="kucuk ${hata ? 'hata' : 'soluk'}" role="status"${mesaj ? '' : ' hidden'}>${esc(mesaj)}</p>
     ${!acik && ((samsungda && !hatirlatma.izinli()) || hatirlatma.yarimIstek()) ? izinYardimi() : ''}`;
+  siradakiBildirimYaz(a);
   adresiKopyala(kutu);
   const yap = async (is) => {
     kutu.querySelectorAll('button, select').forEach((x) => { x.disabled = true; });
@@ -6163,7 +6169,7 @@ await sahipsizYarimlariSil().catch((e) => console.error(e));
 yonlendir();
 bulut.baslat();
 hesap.baslat(bosta);
-hatirlatma.baslat(hatirlatmaGunleri);
+hatirlatma.baslat(hatirlatmaGunleri, siradakiBildirimYaz);
 if (izinYarim) {
   hatirlatma.yarimiBitir().catch((e) => console.warn(e)).then(() => cizimSirasi).then(() => hatirlatmaCiz())
     .then(() => document.getElementById('hatirlatma')?.scrollIntoView({ block: 'center' }));
@@ -6204,6 +6210,7 @@ if ('serviceWorker' in navigator) {
   });
   // Bildirime dokunuldu, uygulama zaten açıktı: yazılan bir şey ya da açık pencere yoksa Tekrar ya da Bugün açılır
   navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data === 'hatirlatma-geldi' && document.visibilityState === 'visible') hatirlatma.yenile();
     if (['tekrar', 'bugun'].includes(e.data) && !['yeni', 'duzenle', 'program', 'gunluk', 'ekstra', 'takvim', 'nedenler'].includes(acikSayfa())
       && !document.querySelector('dialog[open], .gorev-sonuc, .siralama-mini, .elle-form:not([hidden])') && !document.activeElement?.matches('input, textarea, select')) location.hash = `#/${e.data}`;
   });

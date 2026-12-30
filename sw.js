@@ -2,7 +2,7 @@
 // Dosyalar hep yüklü sürümün kayıtlı kopyasından verilir; yeni sürüm arkada bütün olarak iner, sonra hepsi birden değişir.
 // (v1.99'dan önce tek tek internetten geliyordu: zayıf internette eski ve yeni dosyalar karışıp uygulama açılmıyordu.)
 // Sürüm: js/app.js'teki SURUM ile birlikte artırılır (1.19 → v19)
-const ONBELLEK = 'yks-analiz-v118';
+const ONBELLEK = 'yks-analiz-v119';
 const DOSYALAR = [
   './',
   'index.html',
@@ -76,7 +76,14 @@ self.addEventListener('push', (e) => {
     await self.registration.showNotification('Optik Kaydı', {
       body, icon: 'icons/logo-192.png', tag: 'tekrar', renotify: true, lang: 'tr', data: n && !is.length && !denemeMi ? 'tekrar' : 'bugun',
     });
-    if (denemeMi) for (const p of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) p.postMessage('bildirim-geldi');
+    // Deneme bildirimi, aynı saatte bekleyen gerçek hatırlatmanın yerine geçmez.
+    if (!denemeMi) {
+      const liste = await caches.open('hatirlatma');
+      await liste.put('sonHatirlatma', new Response(`${bugun} ${d.getUTCHours()}`));
+    }
+    for (const p of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) {
+      if (p.url.startsWith(self.registration.scope)) p.postMessage(denemeMi ? 'bildirim-geldi' : 'hatirlatma-geldi');
+    }
   })());
 });
 
