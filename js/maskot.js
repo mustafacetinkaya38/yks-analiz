@@ -96,7 +96,7 @@ export function kutlamaAc(sayi, yer, kapaninca) {
   pencere.className = 'seri-kutla';
   pencere.setAttribute('aria-labelledby', 'kutlaBaslik');
   const k = yer.getBoundingClientRect();
-  pencere.style.setProperty('--yer', `${Math.round(k.left + k.width / 2)}px ${Math.round(k.top + k.height / 2)}px`);
+  pencere.style.setProperty('--yer', `${Math.round(k.left + k.width / 2)}px ${Math.max(0, Math.round(k.top + k.height / 2))}px`);
   const sonraki = ATESLER.find(([gun]) => gun > sayi)?.[0];
   pencere.innerHTML = `<div class="kutla-isik"></div>
     <div class="kutla-sahne"><i class="kutla-halka"></i>${sahneCiz(sayi, true)}${Array.from({ length: 12 }, (_, i) => `<i class="kutla-kivilcim" style="--a:${i * 30 + 8}deg;--u:${[150, 118, 134][i % 3]}px"></i>`).join('')}</div>
@@ -104,7 +104,8 @@ export function kutlamaAc(sayi, yer, kapaninca) {
     <p>${sayi === 1 ? 'Serin başladı.' : 'Programını üst üste bitirdin.'} ${sayi > 1 && ATESLER.some(([gun]) => gun === sayi) ? 'Ateşin yeni rengini aldı.' : sonraki ? `Ateşin ${sonraki}. günde değişecek.` : ''}</p>
     <button type="button" class="buton">Devam et</button>`;
   pencere.addEventListener('click', (e) => {
-    const suren = pencere.getAnimations?.({ subtree: true }).filter((a) => a.playState !== 'finished' && a.effect.getComputedTiming().iterations !== Infinity) ?? [];
+    // animationName: düğmenin basılma geçişi (transition) sayılmaz, yoksa "Devam et" hiç kapatmaz
+    const suren = pencere.getAnimations?.({ subtree: true }).filter((a) => a.animationName && a.playState !== 'finished' && a.effect.getComputedTiming().iterations !== Infinity) ?? [];
     if (suren.length) suren.forEach((a) => a.finish());
     else if (e.target.closest('button')) pencere.close();
   });
