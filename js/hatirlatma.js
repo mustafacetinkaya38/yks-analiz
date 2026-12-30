@@ -43,10 +43,24 @@ const gosterilecek = (mesaj, cause) => Object.assign(new Error(mesaj, { cause })
 const sinirli = (is, mesaj, sure = 10000) => Promise.race([is, new Promise((_, x) => { setTimeout(x, sure); })])
   .catch((e) => { throw gosterilecek(mesaj, e); });
 
-// Kullanıcı soruyu okurken de beklenir, o yüzden süresi uzun. İzin verildiği halde cevabı gelmeyen tarayıcıda izne bakılır
-const izinIste = async () => izinli() || await sinirli(Notification.requestPermission(),
-  'İzin sorusu çıkmadı ya da cevaplanmadı. Telefonunun ayarlarından bu uygulamanın (ya da tarayıcının) bildirimlerini aç, sonra yeniden dene.', 25000)
-  .catch((e) => { if (!izinli()) throw e; return 'granted'; }) === 'granted';
+// Dönen: 'granted', 'denied' ya da 'default'. Kullanıcı soruyu okurken de beklenir, o yüzden süresi uzun.
+// Samsung Internet 31 yalnızca eski usul geri çağırmaya cevap verebiliyor; o da gelmezse iznin kendisine bakılır
+async function izinIste() {
+  if (izinli()) return 'granted';
+  let bak;
+  const cevap = new Promise((tamam, hata) => {
+    bak = setInterval(() => { if (izinli()) tamam('granted'); }, 500);
+    Notification.requestPermission(tamam)?.then(tamam, hata);
+  });
+  try {
+    return await sinirli(cevap, 'İzin sorusu çıkmadı ya da cevaplanmadı. Telefonunun ayarlarından bu uygulamanın (ya da tarayıcının) bildirimlerini aç, sonra yeniden dene.', 25000);
+  } catch (e) {
+    if (!izinli()) throw e;
+    return 'granted';
+  } finally {
+    clearInterval(bak);
+  }
+}
 
 async function aboneOl() {
   const { pushManager } = await sinirli(navigator.serviceWorker.ready, 'Uygulama daha tam inmedi. Biraz sonra yeniden dene.');
@@ -95,18 +109,19 @@ export function baslat(gunleriVer) {
   yenile();
 }
 
-// Samsung Internet ile ana ekrana eklenen uygulamada izin sorusu açılmıyor, uygulama baştan başlıyor ya da hiç cevap gelmiyor
-// (30 Aralık 2026'da kullanıcının telefonunda; benzeri github.com/SamsungInternet/support/issues/123). İşe başlarken iz bırakılır:
-// sayfa bu arada kapandıysa iz kalır, açılışta anlaşılır.
-const ISTEK = 'hatirlatmaIstegi'; // localStorage: istenen saat
+// Samsung Internet ile ana ekrana eklenen uygulamada izin sorusu çıkmıyor: hemen reddedilmiş gibi dönüyor, uygulama baştan başlıyor ya da
+// hiç cevap gelmiyor (30 Aralık 2026'da kullanıcının telefonunda; github.com/SamsungInternet/support/issues/123). Önce tarayıcıda açılırsa çalışıyor.
+// İşe başlarken iz bırakılır, ancak açılınca silinir: sayfa bu arada kapansa da soru sorulmadan reddedilse de yol gösterilir.
+const ISTEK = 'hatirlatmaIstegi'; // localStorage: istenen saat, varsa "eski" ve iznin cevabı
 export const samsungMu = /SamsungBrowser/.test(navigator.userAgent);
 const izYaz = (saat) => { try { if (saat) localStorage.setItem(ISTEK, String(saat)); else localStorage.removeItem(ISTEK); } catch { /* depolama kapalı */ } };
 export const yarimIstek = () => { try { return parseInt(localStorage.getItem(ISTEK), 10) || 0; } catch { return 0; } };
+export const izinCevabi = () => { try { return localStorage.getItem(ISTEK)?.match(/denied|default/)?.[0]; } catch { return undefined; } };
 // Açılışta bir kez doğru döner: öğrenci kaldığı yere, Ayarlar'a götürülür; sonraki açılışlarda yalnızca Ayarlar'daki yardım durur
 export function yeniYarim() {
   const saat = yarimIstek();
   if (!saat || !destekVar() || /eski/.test(localStorage.getItem(ISTEK))) return false;
-  izYaz(`${saat} eski`);
+  izYaz(`${saat} eski ${izinCevabi() ?? ''}`);
   return true;
 }
 // İzin verilmişse açma işi kaldığı yerden bir kez daha denenir; iz eski kalır ki yine kapanırsa üst üste denemesin
@@ -116,8 +131,11 @@ export const yarimiBitir = async () => { if (yarimIstek() && izinli()) await ac(
 export async function ac(saat, iz = saat) {
   izYaz(iz);
   try {
-    if (!await izinIste()) {
-      izYaz(0);
+    const cevap = await izinIste();
+    if (cevap !== 'granted') {
+      izYaz(`${iz} ${cevap}`);
+      // Baştan başlayacaksa hemen başlıyor; sonraki açılışlar Ayarlar'a gitmesin
+      setTimeout(() => { if (izinCevabi()) izYaz(`${saat} eski ${cevap}`); }, 10000);
       return false;
     }
     await sirala(async () => {

@@ -19,7 +19,7 @@ import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gecikenHaf
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.115';
+const SURUM = '1.116';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -347,6 +347,18 @@ window.addEventListener('appinstalled', () => {
 
 const kurulumAlani = () => (kurulumGerek() ? '<section class="kutu" id="kurulum"></section>' : '');
 
+// kutu: içinde .site-adresi ve [data-kopyala] düğmesi olan kutu
+const adresiKopyala = (kutu) => kutu.querySelector('[data-kopyala]')?.addEventListener('click', async (e) => {
+  const dugme = e.currentTarget;
+  try {
+    await navigator.clipboard.writeText(kutu.querySelector('.site-adresi').textContent);
+    dugme.textContent = 'Kopyalandı';
+  } catch {
+    getSelection().selectAllChildren(kutu.querySelector('.site-adresi'));
+    dugme.textContent = 'Adrese basılı tut';
+  }
+});
+
 function kurulumCiz() {
   const kutu = document.getElementById('kurulum');
   if (!kutu) return;
@@ -365,17 +377,8 @@ function kurulumCiz() {
       <p>Köşedeki menüden tarayıcıda aç ya da adresi kopyalayıp ${iosMu ? "Safari'ye" : "Chrome'a"} yapıştır:</p>
       <p class="site-adresi">${esc(adres)}</p>
       ${tasi}
-      <button class="buton birincil genis" type="button" id="adresKopyala">Adresi kopyala</button>`;
-    document.getElementById('adresKopyala').addEventListener('click', async (e) => {
-      const dugme = e.currentTarget;
-      try {
-        await navigator.clipboard.writeText(adres);
-        dugme.textContent = 'Kopyalandı';
-      } catch {
-        getSelection().selectAllChildren(kutu.querySelector('.site-adresi'));
-        dugme.textContent = 'Adrese basılı tut';
-      }
-    });
+      <button class="buton birincil genis" type="button" data-kopyala>Adresi kopyala</button>`;
+    adresiKopyala(kutu);
   } else if (iosMu) {
     kutu.innerHTML = `<h3>Önce ana ekrana ekle</h3>
       <p>Eklemezsen iPhone girdiğin denemeleri silebilir.</p>
@@ -387,7 +390,7 @@ function kurulumCiz() {
       <p>Uygulama gibi açılır, internet yokken de çalışır.</p>
       ${kurIstegi ? '<button class="buton birincil genis" type="button" id="kur">Ana ekrana ekle</button>'
         : adimlar(['Tarayıcının menüsünü aç.', '<b>Ana ekrana ekle</b>\'yi ya da <b>Uygulamayı yükle</b>\'yi seç.'])}
-      ${hatirlatma.samsungMu ? '<p class="soluk kucuk">Samsung Internet\'ten eklenen uygulamaya bildirim gelmeyebiliyor. Hatırlatma istiyorsan bu siteyi Chrome\'da açıp oradan ekle.</p>' : ''}`;
+      ${hatirlatma.samsungMu ? '<p class="soluk kucuk">Hatırlatma istiyorsan ana ekrana eklemeden önce Ayarlar\'dan aç: eklenen uygulamada telefon izni sormayabiliyor.</p>' : ''}`;
     document.getElementById('kur')?.addEventListener('click', async () => {
       const istek = kurIstegi;
       kurIstegi = null;
@@ -5601,6 +5604,18 @@ function temaSecimi() {
 const hatirlatmaOlur = () => !icTarayici && (hatirlatma.destekVar() || (iosMu && !kuruluMu()));
 
 const CHROME_YOLU = 'Önce aşağıdan <b>Yedek al</b>. Siteyi Chrome\'da aç, menüsünden ana ekrana ekle, orada Ayarlar\'dan <b>Yedekten geri yükle</b>. Denemelerinin geldiğini görmeden eski uygulamayı silme.';
+// Samsung'da ana ekrandaki uygulama izni soramaz (hatirlatma.js), tarayıcının içinde sorulur. Son satır, bize ekran görüntüsü atan için
+const izinYardimi = (samsungda) => `<div class="oneri" id="izinYardimi">${samsungda ? `
+      <p><b>Samsung Internet'ten eklenen uygulamada telefon izin sorusunu göstermeyebiliyor.</b> Şöyle aç:</p>
+      <ol class="adimlar"><li>Ana ekrandaki uygulamadan çık, <b>Samsung Internet'i aç</b> ve şu adrese gir:
+        <p class="site-adresi">${esc(location.origin + location.pathname)}</p>
+        <button class="buton birincil" type="button" data-kopyala>Adresi kopyala</button></li>
+      <li>Orada Ayarlar'dan Hatırlatma'yı <b>Açık</b> yap, izin ver, sonra <b>Deneme bildirimi gönder</b>'e dokun.</li>
+      <li>Bildirim gelmezse uygulamayı Chrome'dan ekle. ${CHROME_YOLU}</li></ol>` : `
+      <p><b>Hatırlatma açılamadı.</b></p>
+      <ol class="adimlar"><li>Telefonunun <b>Ayarlar</b>'ında <b>Uygulamalar</b>'dan Optik Kaydı'nı, listede yoksa kullandığın tarayıcıyı bul, <b>Bildirimler</b>'e izin ver. Sonra buraya dönüp yeniden "Açık"a dokun.</li>
+      ${iosMu ? '' : `<li>Olmazsa uygulamayı Chrome'dan ekle. ${CHROME_YOLU}</li>`}</ol>`}
+      <p class="soluk kucuk">Bize yazarsan bunu da ekle: izin ${Notification.permission}, cevap ${hatirlatma.izinCevabi() ?? 'yok'}, ${esc(navigator.userAgent.match(/SamsungBrowser\/\d+|Edg\w*\/\d+|Firefox\/\d+|Chrome\/\d+/)?.[0] ?? 'başka tarayıcı')}, ${kuruluMu() ? 'ana ekran' : 'tarayıcı'}.</p></div>`;
 async function hatirlatmaCiz(mesaj = '', hata = false) {
   const kutu = document.getElementById('hatirlatma');
   if (!kutu) return;
@@ -5612,6 +5627,7 @@ async function hatirlatmaCiz(mesaj = '', hata = false) {
   const a = await hatirlatma.durum();
   const acik = !!a && hatirlatma.izinli() && !hatirlatma.yarimIstek();
   const siradaki = hatirlatma.siradaki(a);
+  const samsungda = hatirlatma.samsungMu && kuruluMu();
   kutu.innerHTML = `${baslik}
     <p class="soluk kucuk">Programında iş kalan ya da yeniden çözmen gereken soru olan günler telefonuna bildirim gelir; o günün işlerini saatten önce bitirirsen gelmez. Üst üste üç bildirimde uygulamayı açmazsan durur, açınca yeniden başlar.</p>
     <div class="segment" role="radiogroup" aria-labelledby="hatirlatmaBaslik">
@@ -5622,9 +5638,8 @@ async function hatirlatmaCiz(mesaj = '', hata = false) {
       : siradaki === null ? 'Şu an hatırlatılacak iş ya da soru yok, o yüzden bildirim gelmez.' : 'Sıradaki bildirim daha kaydedilemedi. İnternete bağlanıp uygulamayı yeniden aç.'}</p>
     <button class="buton genis" type="button" id="bildirimDene">Deneme bildirimi gönder</button>` : ''}
     <p class="kucuk ${hata ? 'hata' : 'soluk'}" role="status"${mesaj ? '' : ' hidden'}>${esc(mesaj)}</p>
-    ${!acik && hatirlatma.yarimIstek() ? `<div class="oneri" id="izinYardimi"><p><b>Telefonun bildirimleri açamadı.</b>${hatirlatma.samsungMu ? " Samsung Internet'ten ana ekrana eklenen uygulamalarda olabiliyor." : ''}</p>
-      <ol class="adimlar"><li>Telefonunun <b>Ayarlar</b>'ında <b>Uygulamalar</b>, <b>Optik Kaydı</b>, <b>Bildirimler</b>'i aç ve izin ver. Sonra buraya dönüp yeniden "Açık"a dokun.</li>
-      <li>Olmazsa uygulamayı Chrome'dan ekle. ${CHROME_YOLU}</li></ol></div>` : ''}`;
+    ${!acik && ((samsungda && !hatirlatma.izinli()) || hatirlatma.yarimIstek()) ? izinYardimi(samsungda) : ''}`;
+  adresiKopyala(kutu);
   const yap = async (is) => {
     kutu.querySelectorAll('button, select').forEach((x) => { x.disabled = true; });
     const yazi = kutu.querySelector('[role=status]');
@@ -5632,7 +5647,7 @@ async function hatirlatmaCiz(mesaj = '', hata = false) {
     yazi.textContent = hatirlatma.izinli() ? 'Kaydediliyor…' : 'Telefonun izin sorarsa "İzin ver"e dokun.';
     yazi.hidden = false;
     try {
-      if (await is() === false) return hatirlatmaCiz('Bildirim izni verilmedi. Telefonunun ayarlarından bu uygulamanın (ya da tarayıcının) bildirimlerine izin verip yeniden dene.', true);
+      if (await is() === false) return hatirlatmaCiz('Bildirim izni verilmedi. Aşağıdaki yolu dene.', true);
     } catch (e) {
       console.error(e);
       return hatirlatmaCiz(e.goster ? e.message : 'Kaydedilemedi. İnternetine bakıp yeniden dene.', true);
