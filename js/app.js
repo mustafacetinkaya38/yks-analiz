@@ -5610,7 +5610,7 @@ async function hatirlatmaCiz(mesaj = '', hata = false) {
     return;
   }
   const a = await hatirlatma.durum();
-  const acik = !!a && hatirlatma.izinli();
+  const acik = !!a && hatirlatma.izinli() && !hatirlatma.yarimIstek();
   const siradaki = hatirlatma.siradaki(a);
   kutu.innerHTML = `${baslik}
     <p class="soluk kucuk">Programında iş kalan ya da yeniden çözmen gereken soru olan günler telefonuna bildirim gelir; o günün işlerini saatten önce bitirirsen gelmez. Üst üste üç bildirimde uygulamayı açmazsan durur, açınca yeniden başlar.</p>
@@ -5622,7 +5622,7 @@ async function hatirlatmaCiz(mesaj = '', hata = false) {
       : siradaki === null ? 'Şu an hatırlatılacak iş ya da soru yok, o yüzden bildirim gelmez.' : 'Sıradaki bildirim daha kaydedilemedi. İnternete bağlanıp uygulamayı yeniden aç.'}</p>
     <button class="buton genis" type="button" id="bildirimDene">Deneme bildirimi gönder</button>` : ''}
     <p class="kucuk ${hata ? 'hata' : 'soluk'}" role="status"${mesaj ? '' : ' hidden'}>${esc(mesaj)}</p>
-    ${!acik && hatirlatma.yarimIstek() ? `<div class="oneri" id="izinYardimi"><p><b>Telefonun izin sorusunu açamadı.</b>${hatirlatma.samsungMu ? " Samsung Internet'ten ana ekrana eklenen uygulamalarda olabiliyor." : ''}</p>
+    ${!acik && hatirlatma.yarimIstek() ? `<div class="oneri" id="izinYardimi"><p><b>Telefonun bildirimleri açamadı.</b>${hatirlatma.samsungMu ? " Samsung Internet'ten ana ekrana eklenen uygulamalarda olabiliyor." : ''}</p>
       <ol class="adimlar"><li>Telefonunun <b>Ayarlar</b>'ında <b>Uygulamalar</b>, <b>Optik Kaydı</b>, <b>Bildirimler</b>'i aç ve izin ver. Sonra buraya dönüp yeniden "Açık"a dokun.</li>
       <li>Olmazsa uygulamayı Chrome'dan ekle. ${CHROME_YOLU}</li></ol></div>` : ''}`;
   const yap = async (is) => {

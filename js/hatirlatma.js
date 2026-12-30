@@ -79,8 +79,9 @@ async function guncelle() {
   await db.ayarKaydet(AYAR, { ...a, adres, giden });
 }
 
-// Gönderilemezse sessiz kalır; uygulama her açılıp kapandığında yeniden denenir
-export const yenile = () => sirala(guncelle).catch((e) => console.warn(e));
+// Gönderilemezse sessiz kalır; uygulama her açılıp kapandığında yeniden denenir.
+// Açma işi yarım kaldıysa (yarimIstek) denenmez: kayıt adımı uygulamayı kapatıyorsa her açılışta kapatmasın
+export const yenile = async () => (yarimIstek() ? undefined : sirala(guncelle).catch((e) => console.warn(e)));
 
 let zaman;
 export function baslat(gunleriVer) {
@@ -94,8 +95,8 @@ export function baslat(gunleriVer) {
   yenile();
 }
 
-// Samsung Internet ile ana ekrana eklenen uygulamada izin sorusu açılmıyor, uygulama baştan başlıyor ya da soru hiç cevaplanmıyor
-// (30 Aralık 2026'da kullanıcının telefonunda; benzeri github.com/SamsungInternet/support/issues/123). Sorudan önce iz bırakılır:
+// Samsung Internet ile ana ekrana eklenen uygulamada izin sorusu açılmıyor, uygulama baştan başlıyor ya da hiç cevap gelmiyor
+// (30 Aralık 2026'da kullanıcının telefonunda; benzeri github.com/SamsungInternet/support/issues/123). İşe başlarken iz bırakılır:
 // sayfa bu arada kapandıysa iz kalır, açılışta anlaşılır.
 const ISTEK = 'hatirlatmaIstegi'; // localStorage: istenen saat
 export const samsungMu = /SamsungBrowser/.test(navigator.userAgent);
@@ -108,33 +109,37 @@ export function yeniYarim() {
   izYaz(`${saat} eski`);
   return true;
 }
-// İzin sorusu uygulamayı kapattı ama izin verilmişse açma işi kaldığı yerden biter
-export const yarimiBitir = async () => { if (yarimIstek() && izinli()) await ac(yarimIstek()); };
+// İzin verilmişse açma işi kaldığı yerden bir kez daha denenir; iz eski kalır ki yine kapanırsa üst üste denemesin
+export const yarimiBitir = async () => { if (yarimIstek() && izinli()) await ac(yarimIstek(), `${yarimIstek()} eski`); };
 
 // Düğmeye dokunulunca çağrılır: izin penceresi yalnızca o anda açılabilir. İzin verilmezse false
-export async function ac(saat) {
-  izYaz(izinli() ? 0 : saat);
-  const izin = await izinIste().catch((e) => {
-    if (!samsungMu) izYaz(0); // Samsung'da soru hiç çıkmadıysa da aynı yol gösterilir
-    throw e;
-  });
-  izYaz(0);
-  if (!izin) return false;
-  await sirala(async () => {
-    const onceki = await durum();
-    await db.ayarKaydet(AYAR, { ...onceki, saat });
-    try {
-      await guncelle();
-    } catch (e) {
-      // Yanıtı kaybolan istek sunucuya yazılmış olabilir: eski saat yeniden gönderilsin, ilk açılışta iz kalmasın
-      if (onceki) await db.ayarKaydet(AYAR, { ...onceki, giden: '' });
-      else {
-        await db.ayarSil(AYAR);
-        await birak();
-      }
-      throw e;
+export async function ac(saat, iz = saat) {
+  izYaz(iz);
+  try {
+    if (!await izinIste()) {
+      izYaz(0);
+      return false;
     }
-  });
+    await sirala(async () => {
+      const onceki = await durum();
+      await db.ayarKaydet(AYAR, { ...onceki, saat });
+      try {
+        await guncelle();
+      } catch (e) {
+        // Yanıtı kaybolan istek sunucuya yazılmış olabilir: eski saat yeniden gönderilsin, ilk açılışta iz kalmasın
+        if (onceki) await db.ayarKaydet(AYAR, { ...onceki, giden: '' });
+        else {
+          await db.ayarSil(AYAR);
+          await birak();
+        }
+        throw e;
+      }
+    });
+  } catch (e) {
+    if (!samsungMu || await durum()) izYaz(0); // Samsung'da hata verince de aynı yol gösterilir
+    throw e;
+  }
+  izYaz(0);
   return true;
 }
 
