@@ -61,17 +61,36 @@ export function eklemeDurumu(deneme, sorular) {
   return { eklenen: sayilanSorular(sorular, g).length, beklenen: g.yapamadi };
 }
 
+// Geometri, Temel Matematik'in içindedir; eski denemelerde sosyal dersler tek bölümde durur
+function sorununBolumu(deneme, s) {
+  const ad = dersBul(deneme.tur, s.ders)?.bolum;
+  return ad && (deneme.bolumler.find((b) => b.ad === ad) ?? deneme.bolumler.find((b) => ALT_DERSLER[b.ad]?.includes(ad)));
+}
+
+// Eklenecek soru çoksa hepsi birden istenmez, en çok yanlışı olan dersten başlanır (kullanıcı kararı, 2026-12-30).
+// { ad, yanlis, bos }: soruları daha eklenmemiş bölümlerden yanlışı en çok olan (eşitse boşu); az soru kaldıysa null.
+// Bir dersten birkaç soru kalması (dikkat, süre) onu bitmemiş saymaz: eklenen yarıyı geçince sıradakine geçilir.
+export const COK_SORU = 15;
+export function ilkDers(deneme, sorular) {
+  const { eklenen, beklenen } = eklemeDurumu(deneme, sorular);
+  if (beklenen - eklenen < COK_SORU) return null;
+  const eklenenler = new Map();
+  for (const s of kacanlar(sorular)) {
+    const b = sorununBolumu(deneme, s);
+    if (b) eklenenler.set(b, (eklenenler.get(b) ?? 0) + 1);
+  }
+  const [b] = deneme.bolumler.filter((x) => !cozulmemis(x) && x.y + x.b > 0 && (eklenenler.get(x) ?? 0) < (x.y + x.b) / 2)
+    .sort((x, y) => y.y - x.y || y.b - x.b);
+  return b ? { ad: b.ad, yanlis: b.y, bos: b.b } : null;
+}
+
 // Yanlışından ya da boşundan çok soru eklenmiş bölümler: [{ ad, y, b, yanlis, bos }] (y, b: denemede yazılan; yanlis, bos: eklenen).
 // Hiçbir bölüm aşılmamış ama toplam aşılmışsa (dersi seçilmemiş sorular) tek satır, ad boş.
 export function fazlaSorular(deneme, sorular) {
   sorular = kacanlar(sorular);
   const say = (l) => ({ yanlis: l.filter((s) => s.durum !== 'bos').length, bos: l.filter((s) => s.durum === 'bos').length });
   const asan = (x) => x.yanlis > x.y || x.bos > x.b;
-  // Geometri, Temel Matematik'in içindedir; eski denemelerde sosyal dersler tek bölümde durur
-  const bolumu = (s) => {
-    const ad = dersBul(deneme.tur, s.ders)?.bolum;
-    return ad && (deneme.bolumler.find((b) => b.ad === ad) ?? deneme.bolumler.find((b) => ALT_DERSLER[b.ad]?.includes(ad)));
-  };
+  const bolumu = (s) => sorununBolumu(deneme, s);
   // Sözelde Tarih-1 ile Tarih-2 (Coğrafya da) tek derstir: sorunun hangisinden geldiği bilinmez, birlikte sayılır
   const ikincisi = (b) => b.ad.endsWith('-1') && deneme.bolumler.find((x) => x.ad === b.ad.replace(/1$/, '2'));
   const fazla = deneme.bolumler.map((b) => {

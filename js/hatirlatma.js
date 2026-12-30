@@ -1,5 +1,5 @@
-// Hatırlatma: yeniden çözülecek soru olan gün, seçilen saatte telefona bildirim gelir.
-// Sunucuya yalnızca telefonun bildirim adresi, saat ve sıradaki gün gider (sunucu/index.js hatirlat). Kaç soru olduğunu sw.js
+// Hatırlatma: programında iş kalan ya da yeniden çözülecek soru olan gün, seçilen saatte telefona bildirim gelir.
+// Sunucuya yalnızca telefonun bildirim adresi, saat ve sıradaki gün gider (sunucu/index.js hatirlat). Kaç iş ve soru olduğunu sw.js
 // bildirimi gösterirken bu cihazdaki listeden sayar. Gönderilenler değişirse app.js gizlilikSayfasi de değişmeli.
 // Bu cihaza özeldir: yedeğe, buluta ve hesaba girmez.
 import * as db from './db.js';
@@ -17,16 +17,15 @@ export const durum = () => db.ayarGetir(AYAR);
 export const destekVar = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 export const izinli = () => Notification.permission === 'granted'; // tarayıcı izni sonradan kendisi de kaldırabilir
 
-// Bildirimin gideceği ilk gün. gunler: sorulacak soruların günleri; saat geçtiyse bugün artık olmaz
-export function siradakiGun(gunler, saat, simdi = new Date()) {
-  if (!gunler.length) return null;
+// Bildirimin gideceği ilk gün. gunler: sorulacak soruların günleri; saat geçtiyse bugün artık olmaz.
+// Günü gelen soru çözülene kadar bekler, programın işi (isGunleri) yalnızca kendi gününde hatırlatılır
+export function siradakiGun(gunler, saat, simdi = new Date(), isGunleri = []) {
   const bugun = yerelGun(simdi.getTime());
   const enErken = simdi.getHours() >= saat ? gunEkle(bugun, 1) : bugun;
-  const ilk = gunler.reduce((a, b) => (b < a ? b : a));
-  return ilk > enErken ? ilk : enErken;
+  return [...gunler.map((g) => (g > enErken ? g : enErken)), ...isGunleri.filter((g) => g >= enErken)].sort()[0] ?? null;
 }
 
-let gunleriBul = async () => [];
+let gunleriBul = async () => ({ tekrar: [], program: [] });
 // Açma, kapama ve yenileme üst üste binmesin; aynı anda açık iki pencerede de (sekme ve ana ekrandaki uygulama)
 function sirala(is) {
   if (!navigator.locks) return is();
@@ -67,10 +66,12 @@ async function birak(adres) {
 async function guncelle() {
   const a = await durum();
   if (!a || !destekVar() || !izinli()) return;
-  const gunler = await gunleriBul();
-  await (await caches.open('hatirlatma')).put('gunler', new Response(JSON.stringify(gunler)));
+  const { tekrar, program } = await gunleriBul();
+  const liste = await caches.open('hatirlatma');
+  await liste.put('gunler', new Response(JSON.stringify(tekrar)));
+  await liste.put('program', new Response(JSON.stringify(program)));
   const { endpoint: adres } = await aboneOl();
-  const gun = siradakiGun(gunler, a.saat);
+  const gun = siradakiGun(tekrar, a.saat, new Date(), program.map((x) => x.gun));
   const giden = [adres, gun, a.saat].join(' ');
   if (giden === a.giden) return;
   if (a.adres && a.adres !== adres) await yolla('/hatirlat-sil', { adres: a.adres });

@@ -174,6 +174,21 @@ export async function ozetResmi(deneme, sinav, tarih, o, ustSatirlar) {
   return dosyaYap(canvas);
 }
 
+// Yıl özeti: mavi zemin, büyük sayılar. satirlar: [{ sayi, ad }]; konu ve ders yazmaz
+export async function yilKarti(satirlar) {
+  const tuval = await tuvalAc(MAVI);
+  const { yaz } = tuval;
+  const renk = '#fff';
+  yaz('Bu senem', 80, 330, `600 120px ${YAZI}`, { renk });
+  const boy = Math.min(230, 1150 / satirlar.length);
+  satirlar.forEach(({ sayi, ad }, i) => {
+    const y = 560 + i * boy;
+    yaz(sayi, 80, y, `600 110px ${YAZI}`, { renk });
+    yaz(ad, 84, y + 58, `500 42px ${YAZI}`, { renk });
+  });
+  return bitir(tuval, 1700, renk);
+}
+
 // Uygulamadaki optik kartın resmi. satir: özel denemelerde yazılan cümle; karalama: balonun SVG yolu (32×32); yon: balonun sırasından kaç derece döndüğü
 export async function optikKartResmi({ sayi, balon }, satir, karalama, yon) {
   const tuval = await tuvalAc('#f1f4fb');

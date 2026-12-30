@@ -23,6 +23,7 @@ export const BITIS = { 0: 'Hiç', 1: 'Bir kısmı', 3: 'Hepsi' }; // v1.89'da 2 
 const SON_DENEME = 5;     // her türün en yeni kaç denemesine bakılır
 const HAFTA_SAKLA = 8;    // eski haftalar: hangi derse ne kadar yer verildi
 const PAY = 0.85;         // saatin kalanı Tekrar'daki sorulara ve aksamaya
+const SORU_GUNU = 7;      // hafta kurulduktan kaç gün sonra "nasıldı?" sorulur
 const EN_AZ_DK = 20;      // bundan az yer kalan güne ders işi yazılmaz
 const DENEME_DK = { TYT: 165, YDT: 120 }; // AYT'ler 180
 const INCELE = { tur: 'calis', ad: 'Denemeni gir, yapamadığın soruları ekle', dk: 30, sabit: true };
@@ -264,6 +265,20 @@ export function programDurumu(kayitlar, biten, gun) {
     haftaSor: acik && !hafta && !donuk,
     tekrarlar: hepsi.flatMap(isleri).filter((x) => x.tur === 'tekrar' && (biten[x.id] || simdikiler.has(x.id))),
   };
+}
+
+// "Nasıldı?" sorusu bir gün cevapsız kaldıysa yeni hafta "Tamdı" denmiş gibi kendiliğinden kurulur (kullanıcı kararı, 2026-12-30).
+// Hangi günden başlayacağını döner, gerekmiyorsa null. Yalnızca dün açılmadıysa dünden başlar: dünün işleri kaçmış sayılır, seri geri getirilebilir.
+export function gecikenHafta({ haftaSor, onceki, cevap }, gun) {
+  if (!haftaSor || !onceki || gun < gunEkle(onceki.id, SORU_GUNU + 1)) return null;
+  const dun = gunEkle(gun, -1);
+  return dun === gunEkle(onceki.id, SORU_GUNU + 1) && cevap.saat[haftaGunu(dun)] ? dun : gun;
+}
+
+// Hafta dolmuş, sorunun günü de geçmiş ama uygulama açılmadığı için yenisi kurulmamış çalışma günü: seride kaçmış sayılır
+export function programsizGun(kayitlar, biten, gun) {
+  const { haftaSor, onceki, cevap } = programDurumu(kayitlar, biten, gun);
+  return haftaSor && !!onceki && gun > gunEkle(onceki.id, SORU_GUNU) && !!cevap.saat[haftaGunu(gun)];
 }
 
 // ---- Kurma ----

@@ -41,7 +41,7 @@
     <h1 id="ustBaslik">Optik Kaydı</h1>
     <span class="ust-sag" id="ustSag"></span>
   </header>
-  <main id="ana"><p class="bos">Yükleniyor…</p></main>
+  <main id="ana"><p class="bos" id="yukleniyor">Yükleniyor…</p></main>
   <nav class="alt-menu" aria-label="Ana menü">
     <a href="#/bugun" data-sekme="bugun">
       <span class="menu-simge">
@@ -63,6 +63,24 @@
       <span>Ayarlar</span>
     </a>
   </nav>
+  <script>
+    // Dosyalar inmezse, tarayıcı uygulamayı çalıştıramazsa ya da telefonun kayıt alanı cevap vermezse "Yükleniyor…"da kalınmasın.
+    // Uygulama sonradan açılırsa kendi sayfasını bunun üstüne çizer.
+    (() => {
+            const soyle = () => {
+        if (!document.getElementById('yukleniyor')) return;
+        document.getElementById('ana').innerHTML = `<section class="kutu" id="acilmadi" role="alert"><h2>Uygulama açılamadı</h2>
+          <p>İnternetine bakıp yeniden dene. Uygulama başka bir sekmede de açıksa önce onu kapat.</p>
+          <p class="soluk kucuk">Bu cihazda kayıtlı denemelerin silinmedi.</p>
+          <div class="satir"><button class="buton birincil" type="button">Yeniden dene</button>
+            <a class="buton" href="https://ig.me/m/optikkaydi" target="_blank" rel="noopener">Bize yaz</a></div></section>`;
+        document.querySelector('#acilmadi button').addEventListener('click', () => location.reload());
+      };
+      addEventListener('error', (e) => { if (e instanceof ErrorEvent || e.target?.type === 'module') soyle(); }, true);
+      addEventListener('unhandledrejection', soyle);
+      setTimeout(soyle, 12000);
+    })();
+  </script>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

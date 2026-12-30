@@ -20,6 +20,7 @@ const DOSYALAR = [
   'js/program.js',
   'js/gunluk.js',
   'js/odak.js',
+  'js/ozet.js',
   'js/seri.js', 'js/maskot.js',
   'js/rapor.js',
   'js/tekrar.js',
@@ -55,18 +56,21 @@ self.addEventListener('activate', (e) => {
   );
 });
 
-// Hatırlatma (js/hatirlatma.js): bildirimin içi boş gelir, kaç soru olduğu bu cihazdaki listeden sayılır
+// Hatırlatma (js/hatirlatma.js): bildirimin içi boş gelir, kaç iş ve soru olduğu bu cihazdaki listeden sayılır
 self.addEventListener('push', (e) => {
   e.waitUntil((async () => {
-    let n = 0;
-    try {
-      const gunler = await (await (await caches.open('hatirlatma')).match('gunler')).json();
-      const d = new Date();
-      d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-      n = gunler.filter((g) => g <= d.toISOString().slice(0, 10)).length;
-    } catch { /* liste yoksa sayı yazılmaz */ }
+    const d = new Date();
+    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+    const bugun = d.toISOString().slice(0, 10);
+    // Liste yoksa sayı yazılmaz
+    const oku = async (ad) => { try { return await (await (await caches.open('hatirlatma')).match(ad)).json(); } catch { return []; } };
+    const n = (await oku('gunler')).filter((g) => g <= bugun).length;
+    const is = (await oku('program')).filter((x) => x.gun === bugun);
+    const kalan = is.reduce((t, x) => t + x.n, 0);
+    const body = kalan ? `Bugünkü programından ${kalan} iş${n ? ` ve yeniden çözeceğin ${n} soru` : ''} kaldı.`
+      : is.length ? 'Yeni haftan için tek soru var.' : n ? `Bugün yeniden çözeceğin ${n} soru var.` : 'Bugün ne çalışacağına bir bak.';
     await self.registration.showNotification('Optik Kaydı', {
-      body: n ? `Bugün yeniden çözeceğin ${n} soru var.` : 'Bugün tekrar günün.', icon: 'icons/logo-192.png', tag: 'tekrar', renotify: true, lang: 'tr',
+      body, icon: 'icons/logo-192.png', tag: 'tekrar', renotify: true, lang: 'tr', data: n && !is.length ? 'tekrar' : 'bugun',
     });
   })());
 });
@@ -76,8 +80,9 @@ self.addEventListener('notificationclick', (e) => {
   e.waitUntil((async () => {
     // Aynı adreste başka uygulamalar da var, yalnızca bizim sayfa
     const acik = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).find((p) => p.url.startsWith(self.registration.scope));
-    if (!acik) return self.clients.openWindow('./#/tekrar');
-    acik.postMessage('tekrar');
+    const sayfa = e.notification.data ?? 'tekrar';
+    if (!acik) return self.clients.openWindow(`./#/${sayfa}`);
+    acik.postMessage(sayfa);
     return acik.focus();
   })());
 });

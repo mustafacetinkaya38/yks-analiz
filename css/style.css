@@ -1121,3 +1121,17 @@ button.gorev-ad { width: 100%; padding: 0; border: 0; background: none; font-fam
 #yazilamadi p { flex: 1; margin: 0; }
 #yazilamadi .buton { flex: none; min-height: 44px; padding: 8px 18px; background: #fff; color: #10182b; }
 .kaydir-tekrar .buton + p { margin: 10px 0 0; text-align: center; }
+
+/* ---------- Haftanın ve yılın özeti ---------- */
+.ozet-liste { list-style: none; margin: 14px 0 0; padding: 0; }
+.ozet-liste li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; }
+.ozet-liste li + li { border-top: 1px solid var(--cizgi); }
+.ozet-liste small { display: block; font-size: 14px; }
+.ozet-liste b { flex: none; font-size: 26px; letter-spacing: -.03em; }
+.yil { justify-content: center; }
+.yil p { margin-top: 14px; font-size: 19px; line-height: 1.45; color: #d3d9e6; }
+.yil .yil-sayi { margin: 0; font-size: 112px; font-weight: 600; line-height: 1; letter-spacing: -.055em; color: #fff; }
+.yil .yil-sayi.uzun { font-size: 58px; }
+.yil .buton { margin-top: 28px; }
+.yil .buton:not(.birincil) { margin-top: 12px; background: rgba(255, 255, 255, .16); color: #fff; }
+.siradaki-dugmeler.esit + p, .hafta-notu { margin-top: 14px; }
