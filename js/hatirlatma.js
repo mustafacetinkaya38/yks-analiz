@@ -53,7 +53,7 @@ async function izinIste() {
     Notification.requestPermission(tamam)?.then(tamam, hata);
   });
   try {
-    return await sinirli(cevap, 'İzin sorusu çıkmadı ya da cevaplanmadı. Telefonunun ayarlarından bu uygulamanın (ya da tarayıcının) bildirimlerini aç, sonra yeniden dene.', 25000);
+    return await sinirli(cevap, samsungMu ? 'İzin sorusu çıkmadı ya da cevaplanmadı. Aşağıdaki yolu dene.' : 'İzin sorusu çıkmadı ya da cevaplanmadı. Telefonunun ayarlarından bu uygulamanın (ya da tarayıcının) bildirimlerini aç, sonra yeniden dene.', 25000);
   } catch (e) {
     if (!izinli()) throw e;
     return 'granted';
@@ -109,8 +109,9 @@ export function baslat(gunleriVer) {
   yenile();
 }
 
-// Samsung Internet ile ana ekrana eklenen uygulamada izin sorusu çıkmıyor: hemen reddedilmiş gibi dönüyor, uygulama baştan başlıyor ya da
-// hiç cevap gelmiyor (30 Aralık 2026'da kullanıcının telefonunda; github.com/SamsungInternet/support/issues/123). Önce tarayıcıda açılırsa çalışıyor.
+// Site Samsung Internet'ten uygulama olarak yüklüyse izin sorusu çıkmıyor, normal sekmede de (30 Aralık 2026, kullanıcının telefonu;
+// github.com/SamsungInternet/support/issues/123). Android 13'ten beri Chromium, uygulaması yüklü sitenin izin isteğini tarayıcıda sormayıp
+// yüklü uygulamaya gönderiyor (notification_permission_context.cc DecidePermission); Samsung'da oradan cevap gelmiyor. Koddan aşılamaz.
 // İşe başlarken iz bırakılır, ancak açılınca silinir: sayfa bu arada kapansa da soru sorulmadan reddedilse de yol gösterilir.
 const ISTEK = 'hatirlatmaIstegi'; // localStorage: istenen saat, varsa "eski" ve iznin cevabı
 export const samsungMu = /SamsungBrowser/.test(navigator.userAgent);

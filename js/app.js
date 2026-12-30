@@ -19,7 +19,7 @@ import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gecikenHaf
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.116';
+const SURUM = '1.117';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -390,7 +390,7 @@ function kurulumCiz() {
       <p>Uygulama gibi açılır, internet yokken de çalışır.</p>
       ${kurIstegi ? '<button class="buton birincil genis" type="button" id="kur">Ana ekrana ekle</button>'
         : adimlar(['Tarayıcının menüsünü aç.', '<b>Ana ekrana ekle</b>\'yi ya da <b>Uygulamayı yükle</b>\'yi seç.'])}
-      ${hatirlatma.samsungMu ? '<p class="soluk kucuk">Hatırlatma istiyorsan ana ekrana eklemeden önce Ayarlar\'dan aç: eklenen uygulamada telefon izni sormayabiliyor.</p>' : ''}`;
+      ${hatirlatma.samsungMu ? '<p class="soluk kucuk">Hatırlatma istiyorsan ana ekrana eklemeden önce Ayarlar\'dan aç: ekledikten sonra telefon izni sormayabiliyor.</p>' : ''}`;
     document.getElementById('kur')?.addEventListener('click', async () => {
       const istek = kurIstegi;
       kurIstegi = null;
@@ -5603,15 +5603,18 @@ function temaSecimi() {
 // Hatırlatma (hatirlatma.js). iPhone bildirimi yalnızca ana ekrana eklenmiş uygulamaya verir
 const hatirlatmaOlur = () => !icTarayici && (hatirlatma.destekVar() || (iosMu && !kuruluMu()));
 
-const CHROME_YOLU = 'Önce aşağıdan <b>Yedek al</b>. Siteyi Chrome\'da aç, menüsünden ana ekrana ekle, orada Ayarlar\'dan <b>Yedekten geri yükle</b>. Denemelerinin geldiğini görmeden eski uygulamayı silme.';
-// Samsung'da ana ekrandaki uygulama izni soramaz (hatirlatma.js), tarayıcının içinde sorulur. Son satır, bize ekran görüntüsü atan için
-const izinYardimi = (samsungda) => `<div class="oneri" id="izinYardimi">${samsungda ? `
-      <p><b>Samsung Internet'ten eklenen uygulamada telefon izin sorusunu göstermeyebiliyor.</b> Şöyle aç:</p>
-      <ol class="adimlar"><li>Ana ekrandaki uygulamadan çık, <b>Samsung Internet'i aç</b> ve şu adrese gir:
+const CHROME_YOLU = 'Önce aşağıdan <b>Yedek al</b>. Siteyi Chrome\'da aç, Ayarlar\'dan <b>Yedekten geri yükle</b>, Hatırlatma\'yı aç, sonra menüden ana ekrana ekle. Denemelerini orada görmeden eskisini silme.';
+// Samsung Internet'te site uygulama olarak yüklüyse sekmedeki izin isteği de o uygulamaya gidiyor ve cevap gelmiyor (hatirlatma.js):
+// uygulama kaldırılmadan izin sorulamıyor. Son satır, bize ekran görüntüsü atan için
+const izinYardimi = () => `<div class="oneri" id="izinYardimi">${hatirlatma.samsungMu ? `
+      <p><b>Samsung Internet, Optik Kaydı telefonunda uygulama olarak yüklüyken izin sorusunu göstermeyebiliyor.</b> Şu sırayla aç:</p>
+      <ol class="adimlar"><li>Aşağıdan <b>Yedek al</b>, dosyanın indiğini gör.</li>
+      <li><b>Samsung Internet'i aç</b>, şu adrese gir. Denemelerin orada da görünmeli; görünmüyorsa burada dur, uygulamayı kaldırma.
         <p class="site-adresi">${esc(location.origin + location.pathname)}</p>
         <button class="buton birincil" type="button" data-kopyala>Adresi kopyala</button></li>
-      <li>Orada Ayarlar'dan Hatırlatma'yı <b>Açık</b> yap, izin ver, sonra <b>Deneme bildirimi gönder</b>'e dokun.</li>
-      <li>Bildirim gelmezse uygulamayı Chrome'dan ekle. ${CHROME_YOLU}</li></ol>` : `
+      <li>Telefonunun <b>Ayarlar</b>'ında <b>Uygulamalar</b>, <b>Optik Kaydı</b>, <b>Kaldır</b>. Yalnızca simgeyi ana ekrandan çıkarmak yetmez. Tarayıcının verilerini silme.</li>
+      <li>Samsung Internet'teki sayfayı kapatıp yeniden aç. Hatırlatma'yı <b>Açık</b> yap, izin ver, <b>Deneme bildirimi gönder</b>'e dokun.</li></ol>
+      <p>Olmazsa Chrome'a geç. ${CHROME_YOLU}</p>` : `
       <p><b>Hatırlatma açılamadı.</b></p>
       <ol class="adimlar"><li>Telefonunun <b>Ayarlar</b>'ında <b>Uygulamalar</b>'dan Optik Kaydı'nı, listede yoksa kullandığın tarayıcıyı bul, <b>Bildirimler</b>'e izin ver. Sonra buraya dönüp yeniden "Açık"a dokun.</li>
       ${iosMu ? '' : `<li>Olmazsa uygulamayı Chrome'dan ekle. ${CHROME_YOLU}</li>`}</ol>`}
@@ -5638,7 +5641,7 @@ async function hatirlatmaCiz(mesaj = '', hata = false) {
       : siradaki === null ? 'Şu an hatırlatılacak iş ya da soru yok, o yüzden bildirim gelmez.' : 'Sıradaki bildirim daha kaydedilemedi. İnternete bağlanıp uygulamayı yeniden aç.'}</p>
     <button class="buton genis" type="button" id="bildirimDene">Deneme bildirimi gönder</button>` : ''}
     <p class="kucuk ${hata ? 'hata' : 'soluk'}" role="status"${mesaj ? '' : ' hidden'}>${esc(mesaj)}</p>
-    ${!acik && ((samsungda && !hatirlatma.izinli()) || hatirlatma.yarimIstek()) ? izinYardimi(samsungda) : ''}`;
+    ${!acik && ((samsungda && !hatirlatma.izinli()) || hatirlatma.yarimIstek()) ? izinYardimi() : ''}`;
   adresiKopyala(kutu);
   const yap = async (is) => {
     kutu.querySelectorAll('button, select').forEach((x) => { x.disabled = true; });
