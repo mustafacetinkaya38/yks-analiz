@@ -2,7 +2,7 @@
 // Dosyalar hep yüklü sürümün kayıtlı kopyasından verilir; yeni sürüm arkada bütün olarak iner, sonra hepsi birden değişir.
 // (v1.99'dan önce tek tek internetten geliyordu: zayıf internette eski ve yeni dosyalar karışıp uygulama açılmıyordu.)
 // Sürüm: js/app.js'teki SURUM ile birlikte artırılır (1.19 → v19)
-const ONBELLEK = 'yks-analiz-v113';
+const ONBELLEK = 'yks-analiz-v114';
 const DOSYALAR = [
   './',
   'index.html',
@@ -20,7 +20,7 @@ const DOSYALAR = [
   'js/program.js',
   'js/gunluk.js',
   'js/odak.js',
-  'js/seri.js',
+  'js/seri.js', 'js/maskot.js',
   'js/rapor.js',
   'js/tekrar.js',
   'js/sayac.js',
