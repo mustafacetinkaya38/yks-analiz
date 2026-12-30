@@ -44,6 +44,7 @@ export default {
     if (yol === '/giris') return cevap(...(await giris(veri, env)));
     if (yol === '/hatirlat') return cevap(await hatirlat(veri, env));
     if (yol === '/hatirlat-sil') return cevap(await hatirlatSil(veri, env));
+    if (yol === '/hatirlat-dene') return cevap(await hatirlatDene(veri, env));
     return cevap(404);
   },
   scheduled: (olay, env) => hatirlatmalariYolla(env),
@@ -73,6 +74,7 @@ const BILDIRIM_ADRESLERI = /^(fcm\.googleapis\.com|jmt17\.google\.com|updates\.p
 const HATIRLATMA_ARASI = 3; // uygulama açılmadıysa kaç gün sonra yeniden
 const EN_COK_HATIRLATMA = 3; // üst üste bu kadar bildirimden sonra uygulama açılmadıysa kayıt silinir
 const GUNLUK_HATIRLATMA = 8000; // bir günde en çok bu kadar yazma: biri tabloyu doldurup ücretsiz yazma hakkını bitirmesin
+const GUNLUK_DENEME = 500; // Ayarlar'daki "Deneme bildirimi gönder"
 const TEK_SEFERDE = 40; // ücretsiz planda bir çalışmada en çok 50 dış istek; beş dakikada bir çalışır
 
 // Yalnızca tarayıcıların bildirim sunucularına istek atılır; başka adres yazdırılamaz
@@ -100,6 +102,31 @@ async function hatirlatSil(veri, env) {
   return 204;
 }
 
+const sayacArttir = (env, olay, adet = 1) => env.DB.prepare('INSERT INTO sayac (gun, olay, adet) VALUES (?1, ?2, ?3) ON CONFLICT DO UPDATE SET adet = adet + ?3').bind(bugun(), olay, adet);
+
+// Deneme bildirimi hemen gider; adres saklanmaz. Bildirim sunucusu almazsa 502: uygulama kullanıcıya söyler
+async function hatirlatDene(veri, env) {
+  const u = bildirimAdresi(veri?.adres, env);
+  if (!u) return 400;
+  const { meta } = await env.DB.prepare("INSERT INTO sayac (gun, olay, adet) VALUES (?, 'hatirlat-dene', 1) ON CONFLICT DO UPDATE SET adet = adet + 1 WHERE adet < ?").bind(bugun(), GUNLUK_DENEME).run();
+  if (!meta.changes) return 429;
+  const { jwk, anahtar } = await imzaAnahtari(env);
+  const yanit = await bildir(veri.adres, await bildirimImzasi(u.origin, jwk, anahtar), 60);
+  return yanit?.ok ? 204 : 502;
+}
+
+async function imzaAnahtari(env) {
+  const jwk = JSON.parse(env.HATIRLATMA_ANAHTAR);
+  return { jwk, anahtar: await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']) };
+}
+
+// Urgency high: "normal" bildirimi Android, ekranı kapalı duran telefonda saatlerce bekletebiliyor; TTL (sn) dolunca da hiç gelmiyor
+async function bildir(adres, imza, ttl) {
+  const yanit = await fetch(adres, { method: 'POST', redirect: 'manual', headers: { Authorization: imza, TTL: String(ttl), Urgency: 'high' } }).catch(() => null);
+  await yanit?.body?.cancel();
+  return yanit;
+}
+
 const b64url = (x) => btoa(typeof x === 'string' ? x : String.fromCharCode(...new Uint8Array(x))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 // Bildirim sunucusuna kim olduğumuzu gösteren imza (VAPID)
@@ -114,8 +141,7 @@ async function hatirlatmalariYolla(env) {
   const simdi = new Date(Date.now() + 3 * 3600e3); // Türkiye saati
   const { results } = await env.DB.prepare('SELECT adres, gun, kac FROM hatirlat WHERE gun <= ? AND saat <= ? ORDER BY gun LIMIT ?').bind(bugun(), simdi.getUTCHours(), TEK_SEFERDE).all();
   if (!results.length) return;
-  const jwk = JSON.parse(env.HATIRLATMA_ANAHTAR);
-  const anahtar = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const { jwk, anahtar } = await imzaAnahtari(env);
   // Önce sıradaki güne geçilir, sonra gönderilir: iş yarıda kesilirse aynı bildirim art arda gitmesin
   const gunSonra = (n) => new Date(simdi.getTime() + n * 864e5).toISOString().slice(0, 10);
   const sil = env.DB.prepare('DELETE FROM hatirlat WHERE adres = ?');
@@ -123,17 +149,20 @@ async function hatirlatmalariYolla(env) {
   await env.DB.batch(results.map((x) => ertele.bind(gunSonra(HATIRLATMA_ARASI), x.adres)));
   const imzalar = new Map();
   const yarin = env.DB.prepare('UPDATE hatirlat SET gun = ?, kac = MAX(0, kac - 1) WHERE adres = ?');
+  let giden = 0;
   const sonra = (await Promise.all(results.map(async ({ adres, kac }) => {
     const { origin } = new URL(adres);
     if (!imzalar.has(origin)) imzalar.set(origin, bildirimImzasi(origin, jwk, anahtar));
-    const yanit = await fetch(adres, { method: 'POST', redirect: 'manual', headers: { Authorization: await imzalar.get(origin), TTL: '14400', Urgency: 'normal' } }).catch(() => null);
-    await yanit?.body?.cancel();
+    const yanit = await bildir(adres, await imzalar.get(origin), 14400);
+    if (yanit?.ok) giden++;
     // 404, 410: izin kaldırılmış ya da uygulama silinmiş
     if ([404, 410].includes(yanit?.status)) return sil.bind(adres);
     if (!yanit || yanit.status === 429 || yanit.status >= 500) return yarin.bind(gunSonra(1), adres); // geçici arıza: gitmeyen bildirim sayılmaz
     return kac + 1 >= EN_COK_HATIRLATMA ? sil.bind(adres) : null;
   }))).filter(Boolean);
-  if (sonra.length) await env.DB.batch(sonra);
+  // Panelde görünsün: bildirim sunucusunun geri çevirdikleri sessizce kaybolmasın
+  const sayilar = [['bildirim-gitti', giden], ['bildirim-gitmedi', results.length - giden]].filter(([, n]) => n).map(([olay, n]) => sayacArttir(env, olay, n));
+  await env.DB.batch([...sonra, ...sayilar]);
 }
 
 // ---- Hesap: Google ile giriş, kaydın kopyası ve Tekrar'da işi bitmemiş soruların fotoğrafları ----
@@ -259,12 +288,13 @@ async function panel(istek, env) {
   if (!(await girisVar(istek, env))) return new Response('Parola gerekli', { status: 401, headers: { ...basliklar, 'WWW-Authenticate': 'Basic realm="Optik Kaydi", charset="UTF-8"' } });
 
   const adetler = OLAYLAR.map((o) => `SUM(CASE WHEN olay = '${o}' THEN adet ELSE 0 END) AS ${o}`).join(', ');
-  const [toplam, aylar, gunler, mesajlar, [hatirlatma]] = (await env.DB.batch([
+  const [toplam, aylar, gunler, mesajlar, [hatirlatma], [bildirim]] = (await env.DB.batch([
     env.DB.prepare(`SELECT 'Toplam' AS ad, ${adetler} FROM sayac`),
     env.DB.prepare(`SELECT substr(gun, 1, 7) AS ad, ${adetler} FROM sayac GROUP BY ad ORDER BY ad DESC LIMIT 24`),
     env.DB.prepare(`SELECT gun AS ad, ${adetler} FROM sayac GROUP BY gun ORDER BY gun DESC LIMIT 14`),
     env.DB.prepare('SELECT gun, surum, yazi FROM mesaj ORDER BY id DESC LIMIT 200'),
     env.DB.prepare('SELECT COUNT(*) AS n FROM hatirlat'),
+    env.DB.prepare("SELECT COALESCE(SUM(CASE WHEN olay = 'bildirim-gitti' THEN adet END), 0) AS gitti, COALESCE(SUM(CASE WHEN olay = 'bildirim-gitmedi' THEN adet END), 0) AS gitmedi FROM sayac WHERE gun >= ?").bind(bugun(-6)),
   ])).map((r) => r.results);
 
   // "Bu ay açan" yalnızca ay satırında anlamlı: toplamda aynı cihaz her ay yeniden sayılır
@@ -275,7 +305,7 @@ async function panel(istek, env) {
 th,td{padding:6px 4px;border-bottom:1px solid #8884;text-align:right}th:first-child{text-align:left}li{margin-bottom:14px;white-space:pre-wrap;overflow-wrap:anywhere}ul{padding:0;list-style:none}small{opacity:.65}</style>
 <h1>Optik Kaydı</h1>${tablo(toplam, false)}
 <p><small>Sayılan şey kişi değil, tarayıcı. Aynı kişi hem Safari'de hem ana ekrandan açarsa iki sayılır.</small></p>
-<p>Sırada bekleyen hatırlatma: ${hatirlatma.n}</p>
+<p>Sırada bekleyen hatırlatma: ${hatirlatma.n}. Son 7 günde giden: ${bildirim.gitti}, gitmeyen: ${bildirim.gitmedi}.</p>
 <h2>Aylar</h2>${tablo(aylar, true)}<h2>Son günler</h2>${tablo(gunler, false)}
 <h2>Yazılanlar</h2>${mesajlar.length ? `<ul>${mesajlar.map((m) => `<li><small>${esc(m.gun)}${m.surum ? ` · v${esc(m.surum)}` : ''}</small>\n${esc(m.yazi)}</li>`).join('')}</ul>` : '<p>Henüz yazan yok.</p>'}</html>`, { headers: basliklar });
 }

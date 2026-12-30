@@ -5593,12 +5593,16 @@ async function hatirlatmaCiz(mesaj = '', hata = false) {
   }
   const a = await hatirlatma.durum();
   const acik = !!a && hatirlatma.izinli();
+  const siradaki = hatirlatma.siradaki(a);
   kutu.innerHTML = `${baslik}
     <p class="soluk kucuk">Programında iş kalan ya da yeniden çözmen gereken soru olan günler telefonuna bildirim gelir; o günün işlerini saatten önce bitirirsen gelmez. Üst üste üç bildirimde uygulamayı açmazsan durur, açınca yeniden başlar.</p>
     <div class="segment" role="radiogroup" aria-labelledby="hatirlatmaBaslik">
       ${[['', 'Kapalı'], ['1', 'Açık']].map(([k, ad]) => `<button type="button" role="radio" data-hatirlat="${k}" aria-checked="${acik === !!k}">${ad}</button>`).join('')}
     </div>
-    ${acik ? `<label class="alan hatirlatma-saat">Saat kaçta?<select>${hatirlatma.SAATLER.map((s) => `<option value="${s}"${s === a.saat ? ' selected' : ''}>${String(s).padStart(2, '0')}.00</option>`).join('')}</select></label>` : ''}
+    ${acik ? `<label class="alan hatirlatma-saat">Saat kaçta?<select>${hatirlatma.SAATLER.map((s) => `<option value="${s}"${s === a.saat ? ' selected' : ''}>${String(s).padStart(2, '0')}.00</option>`).join('')}</select></label>
+    <p class="kucuk soluk" id="siradakiBildirim">${siradaki ? `Sıradaki bildirim: ${uzunGun(siradaki)}, saat ${String(a.saat).padStart(2, '0')}.00.`
+      : siradaki === null ? 'Şu an hatırlatılacak iş ya da soru yok, o yüzden bildirim gelmez.' : 'Sıradaki bildirim daha kaydedilemedi. İnternete bağlanıp uygulamayı yeniden aç.'}</p>
+    <button class="buton genis" type="button" id="bildirimDene">Deneme bildirimi gönder</button>` : ''}
     <p class="kucuk ${hata ? 'hata' : 'soluk'}" role="status"${mesaj ? '' : ' hidden'}>${esc(mesaj)}</p>`;
   const yap = async (is) => {
     kutu.querySelectorAll('button, select').forEach((x) => { x.disabled = true; });
@@ -5618,6 +5622,23 @@ async function hatirlatmaCiz(mesaj = '', hata = false) {
     if (!!d.dataset.hatirlat !== acik) yap(() => (acik ? hatirlatma.kapat() : hatirlatma.ac(a?.saat ?? hatirlatma.VARSAYILAN_SAAT)));
   }));
   kutu.querySelector('select')?.addEventListener('change', (e) => yap(() => hatirlatma.ac(Number(e.target.value))));
+  kutu.querySelector('#bildirimDene')?.addEventListener('click', async (e) => {
+    const yazi = kutu.querySelector('[role=status]');
+    e.target.disabled = true;
+    yazi.hidden = false;
+    yazi.className = 'kucuk soluk';
+    yazi.textContent = 'Gönderiliyor, 20 saniye bekle…';
+    try {
+      yazi.textContent = await hatirlatma.dene()
+        ? 'Bildirim bu cihaza ulaştı. Ekranında görmediysen telefonunun Ayarlar, Bildirimler bölümünde Optik Kaydı\'na, listede yoksa kullandığın tarayıcıya (örneğin Samsung Internet) izin ver.'
+        : 'Bildirim 20 saniyede ulaşmadı. Telefonunun Ayarlar, Uygulamalar bölümünde kullandığın tarayıcının pil kullanımını "Kısıtlanmamış" yap, sonra yeniden dene.';
+    } catch (err) {
+      console.error(err);
+      yazi.className = 'kucuk hata';
+      yazi.textContent = err.goster ? err.message : 'Deneme bildirimi gönderilemedi. İnternetine bak, biraz sonra yeniden dene.';
+    }
+    e.target.disabled = false;
+  });
 }
 
 // Hatırlatmanın günleri. tekrar: yeniden sorulacak sorular, her soru için bir gün; program dondurulduysa dönüş gününden önce olmaz.
@@ -5672,7 +5693,7 @@ async function gizlilikSayfasi(nereden) {
         üçüncü deneme girildi. Kim olduğun, netin ya da konuların gitmez; bizde yalnızca o günün toplamı durur.</p>
       <p>Uygulamadan bize yazarsan yazdığın metin, tarih ve uygulamanın sürümü gelir, adın gelmez. Yazına adını ya da numaranı ekleme. Yazılar biz silene kadar durur; hangisinin senin olduğunu bilemeyiz.
         Bir hata ekranında <b>Bize bildir</b>'e basarsan hatanın yazısı, hangi sayfada çıktığı, uygulamanın sürümü ve tarayıcının adıyla sürümü (telefonunun modeli de yazabilir) gelir. Instagram'dan yazarsan mesajın hesabınla gelir.</p>
-      <p>Hatırlatmayı açarsan telefonunun bildirim adresi, seçtiğin saat ve sıradaki bildirimin günü sunucumuza yazılır; kaç işin ya da sorun olduğu,
+      <p>Hatırlatmayı açarsan telefonunun bildirim adresi, seçtiğin saat ve sıradaki bildirimin günü sunucumuza yazılır (deneme bildirimi istersen yalnızca adres gider); kaç işin ya da sorun olduğu,
         konuların yazılmaz. Bildirim, tarayıcının sahibi olan şirketin (Google, Apple, Mozilla ya da Microsoft) üzerinden gelir. Kapatınca sunucudan silinir; uygulamayı hiç açmazsan üçüncü bildirimden sonra da silinir. Kapattığın an internetin yoksa sıradaki bildirim denemesinde silinir.</p>
       <p>Bunlar Cloudflare'daki küçük sunucumuza gider. Bağlanırken IP adresin Cloudflare'a ulaşır
         (<a href="https://www.cloudflare.com/privacypolicy/" target="_blank" rel="noopener">gizlilik metni</a>); biz onu yalnızca art arda gelen istekleri sınırlamak için o an kullanırız, kaydetmeyiz.</p>
@@ -6006,10 +6027,24 @@ function yedekDugmeleri() {
     a.remove();
     // Telefonda indirme yavaş başlayabilir; adresi hemen bırakma
     setTimeout(() => URL.revokeObjectURL(url), 60000);
-    await db.ayarKaydet('sonYedek', new Date().toISOString()).catch((e) => console.error(e)); // telefon doluysa tarih yazılamaz, dosya yine indi
-    mesaj(`${yedek.denemeSayisi} deneme ve ${yedek.soruSayisi} soru yedek dosyasına yazıldı. İndirilenler klasöründe olduğuna bir bak; yoksa yeniden al.${
+    // Tarayıcı dosyanın gerçekten kaydedildiğini söylemez: tarihi ancak öğrenci dosyayı görünce yazarız, yoksa 14 günlük uyarı boşuna susar
+    const zaman = new Date().toISOString();
+    mesaj(`Dosya hazırlandı: ${yedek.denemeSayisi} deneme ve ${yedek.soruSayisi} soru.${
       yedek.okunamayan ? ` ${yedek.okunamayan} sorunun fotoğrafı okunamadı, o sorular fotoğrafsız yazıldı.` : ''}`);
-    sonYedegiYaz();
+    yedekMesaj.insertAdjacentHTML('beforeend', `<span class="yedek-soru"><b>${esc(a.download)}</b> telefonunun İndirilenler klasöründe mi? Bakmadan "Evet" deme.
+      <span class="satir"><button class="buton" type="button" data-indi="1">Evet, orada</button><button class="buton" type="button" data-indi="">Hayır</button></span></span>`);
+    yedekMesaj.querySelectorAll('[data-indi]').forEach((d) => d.addEventListener('click', async () => {
+      if (!d.dataset.indi) {
+        return mesaj(`Yedek alınmadı sayıldı. Telefonunda yer olduğuna bak, sonra yeniden dene.${icTarayici ? ' Bu tarayıcı dosya indiremiyor olabilir; siteyi Chrome ya da Safari\'de aç.' : ''}`, true);
+      }
+      try {
+        await db.ayarKaydet('sonYedek', zaman);
+      } catch (err) {
+        return mesaj('Yedeğin duruyor ama tarihi yazılamadı: ' + err.message, true);
+      }
+      mesaj('Yedeğin alındı. Dosyayı bilgisayarına ya da Drive\'a da koyarsan telefonun kaybolsa bile durur.');
+      sonYedegiYaz();
+    }));
   });
 
   document.getElementById('yedekDosya').addEventListener('change', async (e) => {

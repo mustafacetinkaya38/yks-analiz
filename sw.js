@@ -67,11 +67,16 @@ self.addEventListener('push', (e) => {
     const n = (await oku('gunler')).filter((g) => g <= bugun).length;
     const is = (await oku('program')).filter((x) => x.gun === bugun);
     const kalan = is.reduce((t, x) => t + x.n, 0);
-    const body = kalan ? `Bugünkü programından ${kalan} iş${n ? ` ve yeniden çözeceğin ${n} soru` : ''} kaldı.`
+    // Ayarlar'daki "Deneme bildirimi gönder" (hatirlatma.js dene); iki dakikadan eskisi yarım kalmış denemedir
+    const deneme = await oku('deneme');
+    const denemeMi = deneme.zaman > Date.now() - 120000;
+    if (deneme.zaman) await (await caches.open('hatirlatma')).delete('deneme');
+    const body = denemeMi ? 'Hatırlatmaların böyle gelecek.' : kalan ? `Bugünkü programından ${kalan} iş${n ? ` ve yeniden çözeceğin ${n} soru` : ''} kaldı.`
       : is.length ? 'Yeni haftan için tek soru var.' : n ? `Bugün yeniden çözeceğin ${n} soru var.` : 'Bugün ne çalışacağına bir bak.';
     await self.registration.showNotification('Optik Kaydı', {
-      body, icon: 'icons/logo-192.png', tag: 'tekrar', renotify: true, lang: 'tr', data: n && !is.length ? 'tekrar' : 'bugun',
+      body, icon: 'icons/logo-192.png', tag: 'tekrar', renotify: true, lang: 'tr', data: n && !is.length && !denemeMi ? 'tekrar' : 'bugun',
     });
+    if (denemeMi) for (const p of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) p.postMessage('bildirim-geldi');
   })());
 });
 

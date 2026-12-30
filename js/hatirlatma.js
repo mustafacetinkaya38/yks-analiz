@@ -115,6 +115,25 @@ export async function ac(saat) {
   return true;
 }
 
+// Sıradaki bildirimin günü: "YYYY-AA-GG", hatırlatılacak bir şey yoksa null, sunucuya hiç yazılamadıysa undefined
+export const siradaki = (a) => { const gun = a?.giden?.split(' ')[1]; return gun === 'null' ? null : gun || undefined; };
+
+// Sunucudan hemen bir bildirim ister. Dönen: true telefona ulaştı (sw.js haber verir), false 20 saniyede ulaşmadı
+export async function dene() {
+  const { endpoint: adres } = await aboneOl();
+  const depo = await caches.open('hatirlatma');
+  await depo.put('deneme', new Response(JSON.stringify({ zaman: Date.now() })));
+  let bitir;
+  const geldi = new Promise((x) => { bitir = (e) => { if (e.data === 'bildirim-geldi') x(true); }; });
+  navigator.serviceWorker.addEventListener('message', bitir);
+  try {
+    await yolla('/hatirlat-dene', { adres });
+    return await Promise.race([geldi, new Promise((x) => { setTimeout(x, 20000, false); })]);
+  } finally {
+    navigator.serviceWorker.removeEventListener('message', bitir);
+  }
+}
+
 export const kapat = () => sirala(async () => {
   const a = await durum();
   if (!a) return;
