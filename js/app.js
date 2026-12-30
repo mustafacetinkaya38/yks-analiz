@@ -386,7 +386,8 @@ function kurulumCiz() {
     kutu.innerHTML = `<h3>Ana ekrana ekle</h3>
       <p>Uygulama gibi açılır, internet yokken de çalışır.</p>
       ${kurIstegi ? '<button class="buton birincil genis" type="button" id="kur">Ana ekrana ekle</button>'
-        : adimlar(['Tarayıcının menüsünü aç.', '<b>Ana ekrana ekle</b>\'yi ya da <b>Uygulamayı yükle</b>\'yi seç.'])}`;
+        : adimlar(['Tarayıcının menüsünü aç.', '<b>Ana ekrana ekle</b>\'yi ya da <b>Uygulamayı yükle</b>\'yi seç.'])}
+      ${hatirlatma.samsungMu ? '<p class="soluk kucuk">Samsung Internet\'ten eklenen uygulamaya bildirim gelmeyebiliyor. Hatırlatma istiyorsan bu siteyi Chrome\'da açıp oradan ekle.</p>' : ''}`;
     document.getElementById('kur')?.addEventListener('click', async () => {
       const istek = kurIstegi;
       kurIstegi = null;
@@ -5583,6 +5584,7 @@ function temaSecimi() {
 // Hatırlatma (hatirlatma.js). iPhone bildirimi yalnızca ana ekrana eklenmiş uygulamaya verir
 const hatirlatmaOlur = () => !icTarayici && (hatirlatma.destekVar() || (iosMu && !kuruluMu()));
 
+const CHROME_YOLU = 'Önce aşağıdan <b>Yedek al</b>. Siteyi Chrome\'da aç, menüsünden ana ekrana ekle, orada Ayarlar\'dan <b>Yedekten geri yükle</b>. Denemelerinin geldiğini görmeden eski uygulamayı silme.';
 async function hatirlatmaCiz(mesaj = '', hata = false) {
   const kutu = document.getElementById('hatirlatma');
   if (!kutu) return;
@@ -5603,7 +5605,10 @@ async function hatirlatmaCiz(mesaj = '', hata = false) {
     <p class="kucuk soluk" id="siradakiBildirim">${siradaki ? `Sıradaki bildirim: ${uzunGun(siradaki)}, saat ${String(a.saat).padStart(2, '0')}.00.`
       : siradaki === null ? 'Şu an hatırlatılacak iş ya da soru yok, o yüzden bildirim gelmez.' : 'Sıradaki bildirim daha kaydedilemedi. İnternete bağlanıp uygulamayı yeniden aç.'}</p>
     <button class="buton genis" type="button" id="bildirimDene">Deneme bildirimi gönder</button>` : ''}
-    <p class="kucuk ${hata ? 'hata' : 'soluk'}" role="status"${mesaj ? '' : ' hidden'}>${esc(mesaj)}</p>`;
+    <p class="kucuk ${hata ? 'hata' : 'soluk'}" role="status"${mesaj ? '' : ' hidden'}>${esc(mesaj)}</p>
+    ${!acik && hatirlatma.yarimIstek() ? `<div class="oneri" id="izinYardimi"><p><b>Telefonun izin sorusunu açamadı.</b>${hatirlatma.samsungMu ? " Samsung Internet'ten ana ekrana eklenen uygulamalarda olabiliyor." : ''}</p>
+      <ol class="adimlar"><li>Telefonunun <b>Ayarlar</b>'ında <b>Uygulamalar</b>, <b>Optik Kaydı</b>, <b>Bildirimler</b>'i aç ve izin ver. Sonra buraya dönüp yeniden "Açık"a dokun.</li>
+      <li>Olmazsa uygulamayı Chrome'dan ekle. ${CHROME_YOLU}</li></ol></div>` : ''}`;
   const yap = async (is) => {
     kutu.querySelectorAll('button, select').forEach((x) => { x.disabled = true; });
     const yazi = kutu.querySelector('[role=status]');
@@ -5631,6 +5636,7 @@ async function hatirlatmaCiz(mesaj = '', hata = false) {
     try {
       yazi.textContent = await hatirlatma.dene()
         ? 'Bildirim bu cihaza ulaştı. Ekranında görmediysen telefonunun Ayarlar, Bildirimler bölümünde Optik Kaydı\'na, listede yoksa kullandığın tarayıcıya (örneğin Samsung Internet) izin ver.'
+          + (hatirlatma.samsungMu && kuruluMu() ? ' Yine görünmezse uygulamayı Samsung Internet yerine Chrome\'dan eklemen gerekebilir; önce yedek al.' : '')
         : 'Bildirim 20 saniyede ulaşmadı. Telefonunun Ayarlar, Uygulamalar bölümünde kullandığın tarayıcının pil kullanımını "Kısıtlanmamış" yap, sonra yeniden dene.';
     } catch (err) {
       console.error(err);
@@ -6094,12 +6100,19 @@ const acilis = !location.hash && await planOku().catch(() => null);
 if (acilis && (acilis.yapilacak.length || acilis.program.haftaSor)) history.replaceState(null, '', '#/bugun');
 // Adres uygulamanın içinden kopyalanmış olabilir (#/bugun gibi); verisi olmayan cihazda yine tanıtım açılır
 else if (!giris && !location.hash.startsWith('#/gizlilik') && await ilkAcilisMi().catch(() => false)) history.replaceState(null, '', '#/hosgeldin');
+// İzin sorusu uygulamayı baştan başlattıysa öğrenci kaldığı yere, Ayarlar'a döner
+const izinYarim = hatirlatma.yeniYarim();
+if (izinYarim) history.replaceState(null, '', '#/ayarlar');
 await db.eskiHatalariCevir().catch(() => {});
 await sahipsizYarimlariSil().catch((e) => console.error(e));
 yonlendir();
 bulut.baslat();
 hesap.baslat(bosta);
 hatirlatma.baslat(hatirlatmaGunleri);
+if (izinYarim) {
+  hatirlatma.yarimiBitir().catch((e) => console.warn(e)).then(() => cizimSirasi).then(() => hatirlatmaCiz())
+    .then(() => document.getElementById('hatirlatma')?.scrollIntoView({ block: 'center' }));
+}
 if (giris) hesap.girisBitir(giris);
 else hesap.esitle();
 kullanimiSay();

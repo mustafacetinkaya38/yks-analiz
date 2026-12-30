@@ -94,9 +94,32 @@ export function baslat(gunleriVer) {
   yenile();
 }
 
+// Samsung Internet ile ana ekrana eklenen uygulamada izin sorusu açılmıyor, uygulama baştan başlıyor ya da soru hiç cevaplanmıyor
+// (30 Aralık 2026'da kullanıcının telefonunda; benzeri github.com/SamsungInternet/support/issues/123). Sorudan önce iz bırakılır:
+// sayfa bu arada kapandıysa iz kalır, açılışta anlaşılır.
+const ISTEK = 'hatirlatmaIstegi'; // localStorage: istenen saat
+export const samsungMu = /SamsungBrowser/.test(navigator.userAgent);
+const izYaz = (saat) => { try { if (saat) localStorage.setItem(ISTEK, String(saat)); else localStorage.removeItem(ISTEK); } catch { /* depolama kapalı */ } };
+export const yarimIstek = () => { try { return parseInt(localStorage.getItem(ISTEK), 10) || 0; } catch { return 0; } };
+// Açılışta bir kez doğru döner: öğrenci kaldığı yere, Ayarlar'a götürülür; sonraki açılışlarda yalnızca Ayarlar'daki yardım durur
+export function yeniYarim() {
+  const saat = yarimIstek();
+  if (!saat || !destekVar() || /eski/.test(localStorage.getItem(ISTEK))) return false;
+  izYaz(`${saat} eski`);
+  return true;
+}
+// İzin sorusu uygulamayı kapattı ama izin verilmişse açma işi kaldığı yerden biter
+export const yarimiBitir = async () => { if (yarimIstek() && izinli()) await ac(yarimIstek()); };
+
 // Düğmeye dokunulunca çağrılır: izin penceresi yalnızca o anda açılabilir. İzin verilmezse false
 export async function ac(saat) {
-  if (!await izinIste()) return false;
+  izYaz(izinli() ? 0 : saat);
+  const izin = await izinIste().catch((e) => {
+    if (!samsungMu) izYaz(0); // Samsung'da soru hiç çıkmadıysa da aynı yol gösterilir
+    throw e;
+  });
+  izYaz(0);
+  if (!izin) return false;
   await sirala(async () => {
     const onceki = await durum();
     await db.ayarKaydet(AYAR, { ...onceki, saat });
