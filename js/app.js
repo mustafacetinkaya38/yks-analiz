@@ -19,7 +19,7 @@ import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gecikenHaf
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.117';
+const SURUM = '1.118';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -618,8 +618,10 @@ async function girisDugmesi() {
 // Plan, haftalık program, kullanıcının yazdığı konu tekrarları ve biten görevler. Önceki günlerden kalan işler önce gelir:
 // videolar sırayla izleniyor. Kullanıcının yazdıkları (kendi: true) plandakilerden sonra gelir.
 const kocPlani = async () => ((await db.ayarGetir('bulut')) && (await db.ayarGetir('plan'))) || null;
+// Yedek koç planı olan cihazda alınmış, plan bu cihaza daha gelmemiş (db.js yedektenYukle)
+const planBekliyor = async () => !(await kocPlani()) && !!(await db.ayarGetir('planBekliyor'));
 // Koç planı olan cihazda haftalık program hiç yokmuş gibi davranır (kullanıcı kararı); kaydı silinmez, plan kalkınca geri gelir
-const programKayitlari = async () => ((await kocPlani()) ? [] : (await db.program()).map((k) => (k.id === CEVAP ? sinifiGuncelle(k, bugun()) : k)));
+const programKayitlari = async () => ((await kocPlani()) || (await planBekliyor()) ? [] : (await db.program()).map((k) => (k.id === CEVAP ? sinifiGuncelle(k, bugun()) : k)));
 
 // "Geçen haftanın programı nasıldı?" bir gün cevapsız kaldıysa yeni hafta aynı yoğunlukla kurulur. Yazılamazsa false: soru durur
 let haftaKuruluyor = null; // rozet ve sayfa aynı anda isterse iki kez kurulmasın
@@ -641,6 +643,7 @@ let haftaNotu = null; // yeni hafta kurulunca o gün Bugün'de yazan tek satır:
 
 async function planOku() {
   const plan = await kocPlani();
+  const planYolda = await planBekliyor();
   const biten = (await db.ayarGetir('gorevler')) ?? {};
   const gun = bugun();
   const gunler = [...(plan?.gunler ?? [])].sort((a, b) => a.tarih.localeCompare(b.tarih));
@@ -665,7 +668,8 @@ async function planOku() {
     .flatMap((g) => g.gorevler.map((x) => ({ ...x, kalan: g.tarih < gun ? g.tarih : null }))), ...program.bugunku, ...kendi.filter((g) => !bekler(g)), ...gunluk];
   return {
     biten,
-    planVar: !!plan,
+    planVar: !!plan || planYolda,
+    planYolda,
     program,
     seriGirdisi: { plan, kayitlar, biten, bekle: haftaBekliyor },
     bekleyenIs: kendi.filter(bekler).length,
@@ -1011,7 +1015,7 @@ const isBoyu = (deger) => {
 async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, toparlandi = null, konuBitti = '' } = {}) {
   const yer = document.getElementById('bugunIcerik');
   if (!yer) return;
-  const { biten, planVar, program, bekleyenIs, not, isler, yapilacak, bitenler, sonraki, seriGirdisi } = await planOku();
+  const { biten, planVar, planYolda, program, bekleyenIs, not, isler, yapilacak, bitenler, sonraki, seriGirdisi } = await planOku();
   const konuSor = konuSorusu?.gun === bugun() && program.cevap && konuDurumu(program.cevap, konuSorusu.anahtar, konuSorusu.konu) !== 2 ? konuSorusu : null;
   const sorular = await db.hepsi('sorular');
   const eksikler = { ...await eksikleriOku(sorular), oneAlinacak: program.hafta ? oneAlinacaklar(await programGirdisi(), bugun()).slice(0, 1) : [] };
@@ -1139,7 +1143,13 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
       <div class="siradaki-dugmeler esit"><button class="buton" type="button" data-konu-durum="1">Daha var</button>
         <button class="buton birincil" type="button" data-konu-durum="2">Bitirdim</button></div>
     </section>` : ''}
-    ${siradaki}
+    ${planYolda ? `<section class="kutu siradaki" aria-labelledby="planYolda">
+      <h2 id="planYolda" class="orta">Koç planın bu cihazda yok</h2>
+      <p class="soluk">Plan yedeğe girmez, GitHub'dan gelir. Yaptığın işlerin işaretleri duruyor, plan gelince görünür.</p>
+      <div class="siradaki-dugmeler"><a class="buton birincil" href="#/ayarlar/gelismis">GitHub'ı bağla</a>
+        <button class="buton" type="button" data-plansiz>Plansız devam et</button></div>
+    </section>` : ''}
+    ${planYolda && !ilk && !tekrarVar ? '' : siradaki}
     ${konuBitti ? `<p class="kucuk soluk" role="status">${esc(konuBitti)} bitti diye işaretlendi. Yanlışsa <a href="#/program">Haftalık program</a>'dan düzelt.</p>` : ''}
     ${haftaNotu?.gun === bugun() && program.hafta ? `<p class="kucuk soluk hafta-notu" role="status">${haftaNotu.yazi}</p>` : ''}
     ${ilerleme}
@@ -1243,6 +1253,10 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
     await bugunCiz();
     bugunRozeti();
   }));
+  yer.querySelector('[data-plansiz]')?.addEventListener('click', async () => {
+    await db.ayarSil('planBekliyor');
+    bugunuTazele();
+  });
   yer.querySelector('[data-don-bitir]')?.addEventListener('click', async (e) => {
     const dugme = e.currentTarget;
     dugme.disabled = true;
@@ -1794,7 +1808,7 @@ const sinifNotu = (sinif) => ({
 }[sinif] ?? 'Okulda daha işlenmemiş konuları yazmamak için soruyoruz.');
 
 async function programSayfasi() {
-  if (await kocPlani()) return location.replace('#/bugun');
+  if ((await kocPlani()) || (await planBekliyor())) return location.replace('#/bugun');
   const eski = (await db.program()).find((k) => k.id === CEVAP);
   const denemeler = await db.hepsi('denemeler');
   if (!location.hash.startsWith('#/program')) return; // bu arada başka sayfaya geçildi
@@ -6103,7 +6117,7 @@ function yedekDugmeleri() {
         : `Bu cihazdaki denemelerin yerine yedekteki ${n} deneme gelecek. Devam edilsin mi?`)) return mesaj('Vazgeçtin, bir şey değişmedi.');
       await hesap.kayitDegisirken(() => db.yedektenYukle(veri));
       hesap.esitle();
-      mesaj('Yedek geri yüklendi.');
+      mesaj(await planBekliyor() ? 'Yedek geri yüklendi. Koç planın yedeğe girmez, GitHub\'ı bağlayınca gelir.' : 'Yedek geri yüklendi.');
       sahipsizYarimlariSil().catch((err) => console.error(err)).then(bugunRozeti);
       kayitliYazisi().then((yazi) => { const yer = document.getElementById('kayitli'); if (yer) yer.textContent = yazi; });
     } catch (err) {

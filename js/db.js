@@ -365,8 +365,10 @@ export async function yedekDosyasi() {
   const denemeler = await hepsi('denemeler');
   const sorular = await hepsi('sorular');
   let okunamayan = 0;
+  // Koç planı yedeğe girmez (GitHub'dan gelir) ama olduğu yazılır: planın gizlediği eski haftalık program yeni cihazda ortaya çıkmasın
+  const kocPlani = ((await ayarGetir('bulut')) && (await ayarGetir('plan'))) || (await ayarGetir('planBekliyor'));
   const parcalar = [
-    `{"uygulama":"yks-analiz","yedekSurumu":${YEDEK_SURUMU},"tarih":${JSON.stringify(new Date().toISOString())},`,
+    `{"uygulama":"yks-analiz","yedekSurumu":${YEDEK_SURUMU},"tarih":${JSON.stringify(new Date().toISOString())},${kocPlani ? '"kocPlani":true,' : ''}`,
     `"denemeler":${JSON.stringify(denemeler)},"gorevler":${JSON.stringify((await ayarGetir('gorevler')) ?? {})},`,
     `"konuTekrarlari":${JSON.stringify(await kendiTekrarlari())},"denemeTakvimi":${JSON.stringify(await denemeTakvimi())},"program":${JSON.stringify(await program())},"hedefNetler":${JSON.stringify(await hedefNetler())},"gunlukSoru":${JSON.stringify(await gunlukSoru())},"odak":${JSON.stringify(await odakKayitlari())},"seri":${JSON.stringify(await seri())},"sorular":[`,
   ];
@@ -507,6 +509,8 @@ export async function yedektenYukle(veri) {
     if (veri.gunlukSoru) tx.objectStore('ayarlar').put(veri.gunlukSoru, 'gunlukSoru');
     if (veri.odak) tx.objectStore('ayarlar').put(veri.odak, 'odak');
     if (veri.seri || kalanSeri.length) tx.objectStore('ayarlar').put(veri.seri ?? kalanSeri, 'seri');
+    if (veri.kocPlani === true) tx.objectStore('ayarlar').put(true, 'planBekliyor');
+    else tx.objectStore('ayarlar').delete('planBekliyor');
   } catch (e) {
     // Bir kayıt yazılamazsa işlem geri alınır: silme (clear) de iptal olur, eski veriler kalır.
     tx.abort();

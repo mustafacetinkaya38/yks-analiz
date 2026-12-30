@@ -250,6 +250,8 @@ export async function baglan(token) {
   });
   haberVer();
   esitle();
+  planZamani = 0; // uygulamanın yeniden açılmasını beklemeden
+  planiYenile();
 }
 
 export async function baglantiyiKes() {
@@ -308,6 +310,7 @@ export async function planiYenile() {
     const y = await istek(b.token, dosyaYolu(b.login, 'plan.json'), { tur: 'application/vnd.github.raw+json', izinli: [404] });
     const plan = y.status === 404 ? null : JSON.parse(await y.text());
     if (plan && !Array.isArray(plan.gunler)) return;
+    if (plan) await db.ayarSil('planBekliyor'); // yedekten sonra beklenen plan geldi
     if (JSON.stringify(plan) === JSON.stringify((await db.ayarGetir('plan')) ?? null)) return;
     await db.ayarKaydet('plan', plan);
     window.dispatchEvent(new Event('plan'));
