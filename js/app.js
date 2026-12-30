@@ -617,11 +617,19 @@ async function girisDugmesi() {
 
 // Plan, haftalık program, kullanıcının yazdığı konu tekrarları ve biten görevler. Önceki günlerden kalan işler önce gelir:
 // videolar sırayla izleniyor. Kullanıcının yazdıkları (kendi: true) plandakilerden sonra gelir.
-const kocPlani = async () => ((await db.ayarGetir('bulut')) && (await db.ayarGetir('plan'))) || null;
+// Okumalar aynı anda: iPhone'da her biri 15 ms sürüyor, Bugün bunları çok kez okuyor
+const kocPlani = async () => {
+  const [bagli, plan] = await Promise.all([db.ayarGetir('bulut'), db.ayarGetir('plan')]);
+  return (bagli && plan) || null;
+};
 // Yedek koç planı olan cihazda alınmış, plan bu cihaza daha gelmemiş (db.js yedektenYukle)
-const planBekliyor = async () => !(await kocPlani()) && !!(await db.ayarGetir('planBekliyor'));
+// Önce işarete bakılır: plan yazılınca silinir (bulut.js planiYenile), tersi sırada ikisi de görülmeyebilir
+const planBekliyor = async () => !!(await db.ayarGetir('planBekliyor')) && !(await kocPlani());
 // Koç planı olan cihazda haftalık program hiç yokmuş gibi davranır (kullanıcı kararı); kaydı silinmez, plan kalkınca geri gelir
-const programKayitlari = async () => ((await kocPlani()) || (await planBekliyor()) ? [] : (await db.program()).map((k) => (k.id === CEVAP ? sinifiGuncelle(k, bugun()) : k)));
+const programKayitlari = async () => {
+  const [bekliyor, plan, kayitlar] = await Promise.all([db.ayarGetir('planBekliyor'), kocPlani(), db.program()]);
+  return bekliyor || plan ? [] : kayitlar.map((k) => (k.id === CEVAP ? sinifiGuncelle(k, bugun()) : k));
+};
 
 // "Geçen haftanın programı nasıldı?" bir gün cevapsız kaldıysa yeni hafta aynı yoğunlukla kurulur. Yazılamazsa false: soru durur
 let haftaKuruluyor = null; // rozet ve sayfa aynı anda isterse iki kez kurulmasın
@@ -642,13 +650,11 @@ window.addEventListener('hesap', () => {
 let haftaNotu = null; // yeni hafta kurulunca o gün Bugün'de yazan tek satır: { gun, yazi }
 
 async function planOku() {
-  const plan = await kocPlani();
-  const planYolda = await planBekliyor();
-  const biten = (await db.ayarGetir('gorevler')) ?? {};
   const gun = bugun();
+  const [planYolda, plan, bitenler, kayitlar] = await Promise.all([planBekliyor(), kocPlani(), db.ayarGetir('gorevler'), programKayitlari()]);
+  const biten = bitenler ?? {};
   const gunler = [...(plan?.gunler ?? [])].sort((a, b) => a.tarih.localeCompare(b.tarih));
   const bugunBitti = (g) => biten[g.id] && yerelGun(new Date(biten[g.id].bitti).getTime()) === gun;
-  const kayitlar = await programKayitlari();
   const program = programDurumu(kayitlar, biten, gun);
   // Hesabı olan cihaz önce öteki cihazda yapılanı alır: orada kurulan haftanın üstüne yazmasın, günleri kaçmış saymasın
   haftaBekliyor = !!gecikenHafta(program, gun) && !!(await hesap.durum())?.oturum && !hesap.esitlendi(gun);
@@ -671,7 +677,7 @@ async function planOku() {
     planVar: !!plan || planYolda,
     planYolda,
     program,
-    seriGirdisi: { plan, kayitlar, biten, bekle: haftaBekliyor },
+    seriGirdisi: { plan, kayitlar, biten, bekle: haftaBekliyor || planYolda }, // plan gelmeden bugün boş sayılıp seri bozulmasın
     bekleyenIs: kendi.filter(bekler).length,
     not: gunler.find((g) => g.tarih === gun)?.not ?? '',
     isler: buguneKadar.filter((g) => !g.kalan || !biten[g.id] || bugunBitti(g)),
@@ -1079,6 +1085,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
     ? seriSatirlari(seri.kurtar, (x) => satir(tumu.get(x.id)), new Set([ilk, ...sonra].map((g) => g?.id))) : [];
   const bekleyenler = [tekrar.bugun.length && `${tekrar.bugun.length} tekrar sorusu`, bekleyenIs && `eklediğin ${bekleyenIs} konu işi`].filter(Boolean).join(' ve ');
   const gecKuruldu = program.hafta?.id === bugun() && !program.dinlenme;
+  const planBagli = planYolda && !!(await bulut.durum());
   const siradaki = program.haftaSor ? haftaSorusu(program.onceki, biten) : program.donuk ? `
     <section class="kutu siradaki" aria-labelledby="siradakiAd">
       <h2 id="siradakiAd" class="orta">Programın donduruldu</h2>
@@ -1145,8 +1152,8 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
     </section>` : ''}
     ${planYolda ? `<section class="kutu siradaki" aria-labelledby="planYolda">
       <h2 id="planYolda" class="orta">Koç planın bu cihazda yok</h2>
-      <p class="soluk">Plan yedeğe girmez, GitHub'dan gelir. Yaptığın işlerin işaretleri duruyor, plan gelince görünür.</p>
-      <div class="siradaki-dugmeler"><a class="buton birincil" href="#/ayarlar/gelismis">GitHub'ı bağla</a>
+      <p class="soluk">${planBagli ? "GitHub bağlı ama planın daha inmedi. İnternetin varsa uygulamayı kapatıp aç." : "Plan yedeğe girmez, GitHub'dan gelir."} Yaptığın işlerin işaretleri duruyor, plan gelince görünür.</p>
+      <div class="siradaki-dugmeler">${planBagli ? '' : '<a class="buton birincil" href="#/ayarlar/gelismis">GitHub\'ı bağla</a>'}
         <button class="buton" type="button" data-plansiz>Plansız devam et</button></div>
     </section>` : ''}
     ${planYolda && !ilk && !tekrarVar ? '' : siradaki}
@@ -5906,7 +5913,7 @@ async function gelismisSayfasi() {
   const isaretModeli = (await db.ayarGetir('isaretModeli')) ?? ISARET_VARSAYILAN;
   const ayirma = await db.ayarGetir('soruAyirma');
   const acildi = localStorage.getItem(AI_AYARI) === '1';
-  if (!anahtar && !acildi && !(await db.ayarGetir('bulut'))) return location.replace('#/ayarlar');
+  if (!anahtar && !acildi && !(await db.ayarGetir('bulut')) && !(await planBekliyor())) return location.replace('#/ayarlar');
 
   ustCubuk('Geliştirici ayarları', '#/ayarlar');
   ana.innerHTML = `

@@ -286,7 +286,7 @@ export async function buluttanGetir(ilerleme = () => {}) {
       const tur = { png: 'image/png', webp: 'image/webp' }[s.foto.split('.').pop()] ?? 'image/jpeg';
       sorular.push({ ...s, foto: new Blob([await y.arrayBuffer()], { type: tur }) });
     }
-    await db.yedektenYukle({ ...u.veri, sorular, gorevler: u.veri.gorevler ?? {}, konuTekrarlari: u.veri.konuTekrarlari ?? [],
+    await db.yedektenYukle({ ...u.veri, kocPlani: !!(await db.ayarGetir('planBekliyor')), sorular, gorevler: u.veri.gorevler ?? {}, konuTekrarlari: u.veri.konuTekrarlari ?? [],
       denemeTakvimi: u.veri.denemeTakvimi ?? [], program: u.veri.program ?? [], hedefNetler: u.veri.hedefNetler ?? [], gunlukSoru: u.veri.gunlukSoru ?? [], odak: u.veri.odak ?? [], seri: u.veri.seri ?? [] });
     const { metin, fotolar } = await yereldekiler();
     await durumYaz({
@@ -310,9 +310,10 @@ export async function planiYenile() {
     const y = await istek(b.token, dosyaYolu(b.login, 'plan.json'), { tur: 'application/vnd.github.raw+json', izinli: [404] });
     const plan = y.status === 404 ? null : JSON.parse(await y.text());
     if (plan && !Array.isArray(plan.gunler)) return;
-    if (plan) await db.ayarSil('planBekliyor'); // yedekten sonra beklenen plan geldi
-    if (JSON.stringify(plan) === JSON.stringify((await db.ayarGetir('plan')) ?? null)) return;
-    await db.ayarKaydet('plan', plan);
+    const ayni = JSON.stringify(plan) === JSON.stringify((await db.ayarGetir('plan')) ?? null);
+    if (!ayni) await db.ayarKaydet('plan', plan);
+    if (plan) await db.ayarSil('planBekliyor'); // plan yazıldıktan sonra: arada eski haftalık program görünmesin
+    if (ayni) return;
     window.dispatchEvent(new Event('plan'));
   } catch (e) {
     console.warn('Plan alınamadı, kayıtlı olan gösteriliyor:', e.message);
