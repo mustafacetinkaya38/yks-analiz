@@ -111,7 +111,8 @@ export function baslat(gunleriVer) {
 
 // Site Samsung Internet'ten uygulama olarak yüklüyse izin sorusu çıkmıyor, normal sekmede de (30 Aralık 2026, kullanıcının telefonu;
 // github.com/SamsungInternet/support/issues/123). Android 13'ten beri Chromium, uygulaması yüklü sitenin izin isteğini tarayıcıda sormayıp
-// yüklü uygulamaya gönderiyor (notification_permission_context.cc DecidePermission); Samsung'da oradan cevap gelmiyor. Koddan aşılamaz.
+// yüklü uygulamaya gönderiyor (notification_permission_context.cc DecidePermission); Samsung'da oradan cevap gelmiyor. Koddan aşılamaz,
+// pushManager.subscribe de takılıyor (github.com/leotalero2018/moneyKids/pull/63). Karar kökene göre: aynı github.io'daki öteki uygulamalar da sayılır.
 // İşe başlarken iz bırakılır, ancak açılınca silinir: sayfa bu arada kapansa da soru sorulmadan reddedilse de yol gösterilir.
 const ISTEK = 'hatirlatmaIstegi'; // localStorage: istenen saat, varsa "eski" ve iznin cevabı
 export const samsungMu = /SamsungBrowser/.test(navigator.userAgent);

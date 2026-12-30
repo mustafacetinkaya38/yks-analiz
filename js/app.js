@@ -390,7 +390,7 @@ function kurulumCiz() {
       <p>Uygulama gibi açılır, internet yokken de çalışır.</p>
       ${kurIstegi ? '<button class="buton birincil genis" type="button" id="kur">Ana ekrana ekle</button>'
         : adimlar(['Tarayıcının menüsünü aç.', '<b>Ana ekrana ekle</b>\'yi ya da <b>Uygulamayı yükle</b>\'yi seç.'])}
-      ${hatirlatma.samsungMu ? '<p class="soluk kucuk">Hatırlatma istiyorsan ana ekrana eklemeden önce Ayarlar\'dan aç: ekledikten sonra telefon izni sormayabiliyor.</p>' : ''}`;
+      ${hatirlatma.samsungMu ? '<p class="soluk kucuk">Hatırlatma istiyorsan bu siteyi Chrome\'da açıp oradan ekle: Samsung Internet\'ten eklenince telefon bildirim izni sormayabiliyor.</p>' : ''}`;
     document.getElementById('kur')?.addEventListener('click', async () => {
       const istek = kurIstegi;
       kurIstegi = null;
@@ -5603,21 +5603,20 @@ function temaSecimi() {
 // Hatırlatma (hatirlatma.js). iPhone bildirimi yalnızca ana ekrana eklenmiş uygulamaya verir
 const hatirlatmaOlur = () => !icTarayici && (hatirlatma.destekVar() || (iosMu && !kuruluMu()));
 
-const CHROME_YOLU = 'Önce aşağıdan <b>Yedek al</b>. Siteyi Chrome\'da aç, Ayarlar\'dan <b>Yedekten geri yükle</b>, Hatırlatma\'yı aç, sonra menüden ana ekrana ekle. Denemelerini orada görmeden eskisini silme.';
-// Samsung Internet'te site uygulama olarak yüklüyse sekmedeki izin isteği de o uygulamaya gidiyor ve cevap gelmiyor (hatirlatma.js):
-// uygulama kaldırılmadan izin sorulamıyor. Son satır, bize ekran görüntüsü atan için
+// Samsung Internet'ten yüklenen uygulamada ve yüklü durdukça sekmede de izin sorusu çıkmıyor (hatirlatma.js), kodla aşılamıyor; Chrome'da çalışıyor.
+// Eskisi en son kaldırılır, veri kaybolmasın. Son satır, bize ekran görüntüsü atan için
 const izinYardimi = () => `<div class="oneri" id="izinYardimi">${hatirlatma.samsungMu ? `
-      <p><b>Samsung Internet, Optik Kaydı telefonunda uygulama olarak yüklüyken izin sorusunu göstermeyebiliyor.</b> Şu sırayla aç:</p>
+      <p><b>Samsung Internet'ten eklenen uygulamada telefon izin sorusunu göstermeyebiliyor.</b> Chrome'da çalışıyor, şöyle geç:</p>
       <ol class="adimlar"><li>Aşağıdan <b>Yedek al</b>, dosyanın indiğini gör.</li>
-      <li><b>Samsung Internet'i aç</b>, şu adrese gir. Denemelerin orada da görünmeli; görünmüyorsa burada dur, uygulamayı kaldırma.
+      <li><b>Chrome'u aç</b>, şu adrese gir:
         <p class="site-adresi">${esc(location.origin + location.pathname)}</p>
         <button class="buton birincil" type="button" data-kopyala>Adresi kopyala</button></li>
-      <li>Telefonunun <b>Ayarlar</b>'ında <b>Uygulamalar</b>, <b>Optik Kaydı</b>, <b>Kaldır</b>. Yalnızca simgeyi ana ekrandan çıkarmak yetmez. Tarayıcının verilerini silme.</li>
-      <li>Samsung Internet'teki sayfayı kapatıp yeniden aç. Hatırlatma'yı <b>Açık</b> yap, izin ver, <b>Deneme bildirimi gönder</b>'e dokun.</li></ol>
-      <p>Olmazsa Chrome'a geç. ${CHROME_YOLU}</p>` : `
+      <li>Orada Ayarlar'dan <b>Yedekten geri yükle</b>. Denemelerinin geldiğini gör.</li>
+      <li>Hatırlatma'yı <b>Açık</b> yap, izin ver, <b>Deneme bildirimi gönder</b>'e dokun.</li>
+      <li>Chrome'un menüsünden ana ekrana ekle. Eski uygulamayı en son kaldır.</li></ol>` : `
       <p><b>Hatırlatma açılamadı.</b></p>
       <ol class="adimlar"><li>Telefonunun <b>Ayarlar</b>'ında <b>Uygulamalar</b>'dan Optik Kaydı'nı, listede yoksa kullandığın tarayıcıyı bul, <b>Bildirimler</b>'e izin ver. Sonra buraya dönüp yeniden "Açık"a dokun.</li>
-      ${iosMu ? '' : `<li>Olmazsa uygulamayı Chrome'dan ekle. ${CHROME_YOLU}</li>`}</ol>`}
+      ${iosMu ? '' : `<li>Olmazsa Chrome'a geç: aşağıdan <b>Yedek al</b>, siteyi Chrome'da aç, Ayarlar'dan <b>Yedekten geri yükle</b>, Hatırlatma'yı orada aç. Denemelerini orada görmeden eskisini silme.</li>`}</ol>`}
       <p class="soluk kucuk">Bize yazarsan bunu da ekle: izin ${Notification.permission}, cevap ${hatirlatma.izinCevabi() ?? 'yok'}, ${esc(navigator.userAgent.match(/SamsungBrowser\/\d+|Edg\w*\/\d+|Firefox\/\d+|Chrome\/\d+/)?.[0] ?? 'başka tarayıcı')}, ${kuruluMu() ? 'ana ekran' : 'tarayıcı'}.</p></div>`;
 async function hatirlatmaCiz(mesaj = '', hata = false) {
   const kutu = document.getElementById('hatirlatma');
