@@ -9,12 +9,12 @@ const IC = 'M12 11.400c.6 0 1 .3 1.300.8.9 1.300 2.500 2.600 2.500 4.700a3.800 3
 
 const atesSirasi = (sayi) => Math.max(0, ATESLER.filter(([gun]) => sayi >= gun).length - 1);
 
-function atesCiz(sayi, gulen = false) {
+function atesCiz(sayi) {
   const sira = atesSirasi(sayi);
   const [, ust, alt, ic, kivilcim] = ATESLER[sira];
   return `<g transform="translate(62 56) scale(6.25)"><g class="a-sonuk"><path d="${DIS}"/><path d="${IC}"/></g>
     <g class="a-yanik"><linearGradient id="ates${sira}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${ust}"/><stop offset="1" stop-color="${alt}"/></linearGradient>
-      <g class="a-govde"><path fill="url(#ates${sira})" d="${DIS}"/><path fill="${ic}" d="${IC}"/>${gulen ? '<path class="a-yuz" d="M9.700 16.300q.75-1.100 1.500 0M12.800 16.300q.75-1.100 1.500 0M11.200 17.900q.8.8 1.600 0"/>' : ''}</g>
+      <g class="a-govde"><path fill="url(#ates${sira})" d="${DIS}"/><path fill="${ic}" d="${IC}"/></g>
       ${KIVILCIM.slice(0, kivilcim).map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${ust}"/>`).join('')}</g></g>`;
 }
 
@@ -45,7 +45,7 @@ export function sahneCiz(sayi, tutusur = false) {
             <g class="m-yuz-korku" stroke-width="4"><circle cx="101" cy="92" r="11" fill="#fff"/><circle cx="135" cy="92" r="11" fill="#fff"/><g class="m-bebek" fill="#10182b" stroke="none"><circle cx="101" cy="92" r="4"/><circle cx="135" cy="92" r="4"/></g>
               <path stroke-width="5" d="M90 74l12-5M146 74l-12-5"/><ellipse cx="118" cy="117" rx="6" ry="8" fill="#10182b"/></g>` : ''}</g>
           ${tutusur ? `<g class="m-kol-yan" stroke-linecap="round"><path pathLength="1" stroke="url(#ates${sira})" stroke-width="17" d="M205 127q-11 23-31 19"/><path pathLength="1" stroke="${ATESLER[sira][3]}" d="M205 127q-11 23-31 19"/></g>` : ''}</g></g></g>
-    <g class="m-boy"><g class="m-govde"><g class="m-kol-sag"><g class="m-gecik"><g class="m-ates">${atesCiz(sayi, tutusur)}</g></g></g></g></g></g></svg>`;
+    <g class="m-boy"><g class="m-govde"><g class="m-kol-sag"><g class="m-gecik"><g class="m-ates">${atesCiz(sayi)}</g></g></g></g></g></g></svg>`;
 }
 
 // Bir yolun çevresinde eşit aralıklı noktalar, alttaki noktadan başlayarak
@@ -74,12 +74,12 @@ function donustur(pencere) {
     if (p > 0) {
       const t = olcu.currentTime / 1000;
       const d = kagit.map(([x, y], i) => {
-        const h = Math.min(1, Math.max(0, p * 1.38 - gecikme[i] * .38));
+        const h = Math.min(1, Math.max(0, p * 1.35 - gecikme[i] * .35));
         const k = h * h * (3 - 2 * h);
         const [gx, gy] = [x + (ates[i][0] - x) * k, y + (ates[i][1] - y) * k];
         // Alev dilleri: yukarı doğru uzar, tepede en uzun, dipte yok
-        const dil = Math.sin(Math.PI * h) * Math.max(0, (212 - gy) / 170) ** 1.4 * (.5 + .5 * Math.sin(gx * .21 + t * 9)) * (.75 + .25 * Math.sin(gx * .09 - t * 13));
-        return `${(gx + dil * 5 * Math.sin(t * 9 + gy * .05)).toFixed(1)} ${(gy - dil * 34).toFixed(1)}`;
+        const dil = Math.sin(Math.PI * h) * Math.max(0, (212 - gy) / 170) ** 1.45 * (.5 + .5 * Math.sin(gx * .21 + t * 7)) * (.75 + .25 * Math.sin(gx * .09 - t * 11));
+        return `${(gx + dil * 5 * Math.sin(t * 8 + gy * .05)).toFixed(1)} ${(gy - dil * 34).toFixed(1)}`;
       });
       bicimler.forEach((b) => b.setAttribute('d', `M${d.join('L')}Z`));
       pencere.querySelector('.m-cizgi').setAttribute('stroke-width', Math.max(0, 7 * (1 - p * 2)));
@@ -103,21 +103,16 @@ export function kutlamaAc(sayi, yer, kapaninca) {
     <h2 id="kutlaBaslik">${sayi}<span> gün</span></h2>
     <p>${sayi === 1 ? 'Serin başladı.' : 'Programını üst üste bitirdin.'} ${sayi > 1 && ATESLER.some(([gun]) => gun === sayi) ? 'Ateşin yeni rengini aldı.' : sonraki ? `Ateşin ${sonraki}. günde değişecek.` : ''}</p>
     <button type="button" class="buton">Devam et</button>`;
-  const titres = (desen) => {
-    if (navigator.userActivation?.hasBeenActive && !matchMedia('(prefers-reduced-motion: reduce)').matches) navigator.vibrate?.(desen);
-  };
   pencere.addEventListener('click', (e) => {
     const suren = pencere.getAnimations?.({ subtree: true }).filter((a) => a.playState !== 'finished' && a.effect.getComputedTiming().iterations !== Infinity) ?? [];
-    if (suren.length) { titres(0); suren.forEach((a) => a.finish()); }
+    if (suren.length) suren.forEach((a) => a.finish());
     else if (e.target.closest('button')) pencere.close();
   });
   pencere.addEventListener('close', () => {
-    titres(0);
     pencere.remove();
     kapaninca();
   });
   document.body.append(pencere);
   pencere.showModal();
   donustur(pencere);
-  titres([0, 880, 14, 1390, 12, 1844, 26]);
 }
