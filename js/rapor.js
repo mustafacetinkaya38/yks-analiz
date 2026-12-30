@@ -70,6 +70,7 @@ function sorununBolumu(deneme, s) {
 // Eklenecek soru çoksa hepsi birden istenmez, en çok yanlışı olan dersten başlanır (kullanıcı kararı, 2026-12-30).
 // { ad, yanlis, bos }: soruları daha eklenmemiş bölümlerden yanlışı en çok olan (eşitse boşu); az soru kaldıysa null.
 // Bir dersten birkaç soru kalması (dikkat, süre) onu bitmemiş saymaz: eklenen yarıyı geçince sıradakine geçilir.
+// Dersi daha seçilmemiş sorular (fotoğraftan eklenenler) sırayla en çok yanlışı olan derslere sayılır.
 export const COK_SORU = 15;
 export function ilkDers(deneme, sorular) {
   const { eklenen, beklenen } = eklemeDurumu(deneme, sorular);
@@ -77,11 +78,29 @@ export function ilkDers(deneme, sorular) {
   const eklenenler = new Map();
   for (const s of kacanlar(sorular)) {
     const b = sorununBolumu(deneme, s);
-    if (b) eklenenler.set(b, (eklenenler.get(b) ?? 0) + 1);
+    eklenenler.set(b, (eklenenler.get(b) ?? 0) + 1);
   }
-  const [b] = deneme.bolumler.filter((x) => !cozulmemis(x) && x.y + x.b > 0 && (eklenenler.get(x) ?? 0) < (x.y + x.b) / 2)
-    .sort((x, y) => y.y - x.y || y.b - x.b);
-  return b ? { ad: b.ad, yanlis: b.y, bos: b.b } : null;
+  let derssiz = eklenenler.get(undefined) ?? 0;
+  const siradaki = birlesikler(deneme.bolumler, (b) => !cozulmemis(b)).filter((x) => x.y + x.b > 0).sort((x, y) => y.y - x.y || y.b - x.b);
+  for (const x of siradaki) {
+    const eksik = Math.ceil((x.y + x.b) / 2) - x.bolumler.reduce((t, b) => t + (eklenenler.get(b) ?? 0), 0);
+    if (eksik > derssiz) return { ad: x.ad, yanlis: x.y, bos: x.b };
+    derssiz -= Math.max(0, eksik);
+  }
+  return null;
+}
+
+// Sözelde Tarih-1 ile Tarih-2 (Coğrafya da) tek derstir: sorunun hangisinden geldiği bilinmez, birlikte sayılır
+// sayilir: yanlışı ve boşu sayılacak bölümler
+function birlesikler(bolumler, sayilir = () => true) {
+  const m = new Map();
+  for (const b of bolumler) {
+    const ad = b.ad.replace(/-[12]$/, '');
+    const x = m.get(ad) ?? { y: 0, b: 0, bolumler: [] };
+    const n = sayilir(b) ? b : { y: 0, b: 0 };
+    m.set(ad, { ad: x.bolumler.length ? ad : b.ad, y: x.y + n.y, b: x.b + n.b, bolumler: [...x.bolumler, b] });
+  }
+  return [...m.values()];
 }
 
 // Yanlışından ya da boşundan çok soru eklenmiş bölümler: [{ ad, y, b, yanlis, bos }] (y, b: denemede yazılan; yanlis, bos: eklenen).
@@ -91,12 +110,8 @@ export function fazlaSorular(deneme, sorular) {
   const say = (l) => ({ yanlis: l.filter((s) => s.durum !== 'bos').length, bos: l.filter((s) => s.durum === 'bos').length });
   const asan = (x) => x.yanlis > x.y || x.bos > x.b;
   const bolumu = (s) => sorununBolumu(deneme, s);
-  // Sözelde Tarih-1 ile Tarih-2 (Coğrafya da) tek derstir: sorunun hangisinden geldiği bilinmez, birlikte sayılır
-  const ikincisi = (b) => b.ad.endsWith('-1') && deneme.bolumler.find((x) => x.ad === b.ad.replace(/1$/, '2'));
-  const fazla = deneme.bolumler.map((b) => {
-    const iki = ikincisi(b);
-    return { ad: iki ? b.ad.slice(0, -2) : b.ad, y: b.y + (iki?.y ?? 0), b: b.b + (iki?.b ?? 0), ...say(sorular.filter((s) => bolumu(s) === b)) };
-  }).filter(asan);
+  const fazla = birlesikler(deneme.bolumler)
+    .map(({ bolumler, ...x }) => ({ ...x, ...say(sorular.filter((s) => bolumler.includes(bolumu(s)))) })).filter(asan);
   if (fazla.length) return fazla;
   const { y, b } = toplamlar(deneme);
   return [{ ad: '', y, b, ...say(sorular) }].filter(asan);

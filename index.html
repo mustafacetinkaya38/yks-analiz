@@ -67,7 +67,7 @@
     // Dosyalar inmezse, tarayıcı uygulamayı çalıştıramazsa ya da telefonun kayıt alanı cevap vermezse "Yükleniyor…"da kalınmasın.
     // Uygulama sonradan açılırsa kendi sayfasını bunun üstüne çizer.
     (() => {
-            const soyle = () => {
+      const soyle = () => {
         if (!document.getElementById('yukleniyor')) return;
         document.getElementById('ana').innerHTML = `<section class="kutu" id="acilmadi" role="alert"><h2>Uygulama açılamadı</h2>
           <p>İnternetine bakıp yeniden dene. Uygulama başka bir sekmede de açıksa önce onu kapat.</p>
@@ -76,7 +76,7 @@
             <a class="buton" href="https://ig.me/m/optikkaydi" target="_blank" rel="noopener">Bize yaz</a></div></section>`;
         document.querySelector('#acilmadi button').addEventListener('click', () => location.reload());
       };
-      addEventListener('error', (e) => { if (e instanceof ErrorEvent || e.target?.type === 'module') soyle(); }, true);
+      addEventListener('error', (e) => { if (e instanceof ErrorEvent || (e.target && e.target.type === 'module')) soyle(); }, true);
       addEventListener('unhandledrejection', soyle);
       setTimeout(soyle, 12000);
     })();

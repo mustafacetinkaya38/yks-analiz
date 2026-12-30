@@ -7,19 +7,22 @@ import { gunEkle, okulYili, yerelGun } from './program.js';
 
 const YIL_OZETI_GUN = 7; // sınavdan kaç gün önce açılır
 
+// Yedekten bozuk zaman gelirse özet açılmaz olmasın
+const gunu = (z) => { const t = new Date(z ?? NaN).getTime(); return Number.isNaN(t) ? '' : yerelGun(t); };
+
 // ilk ve son gün arasında yapılanlar. veri: { denemeler, sorular, biten: 'gorevler' ayarı, odak }
 // cozulen: Tekrar'da en son o günlerde çözülen soru (eski cevaplar saklanmadığı için geçmiş dönemde az çıkabilir)
 export function donemOzeti({ denemeler, sorular, biten, odak }, ilk, son) {
   const icinde = (gun) => gun >= ilk && gun <= son;
-  const isler = Object.entries(biten).filter(([, x]) => icinde(yerelGun(new Date(x.bitti).getTime())));
+  const isler = Object.entries(biten).filter(([, x]) => icinde(gunu(x.bitti)));
   return {
     deneme: denemeler.filter((d) => icinde(d.tarih)).length,
     is: isler.filter(([id]) => !id.startsWith('g-')).length,
-    gunluk: isler.filter(([id]) => id.startsWith('g-')).reduce((t, [, x]) => t + (x.adet || 0), 0),
-    eklenen: sorular.filter((s) => icinde(yerelGun(s.olusturma ?? 0))).length,
-    cozulen: sorular.filter((s) => s.tekrar?.sonuc === 'cozdum' && icinde(yerelGun(s.tekrar.son))).length,
+    gunluk: isler.filter(([id]) => id.startsWith('g-')).reduce((t, [, x]) => t + (Number.isInteger(x.adet) ? x.adet : 0), 0),
+    eklenen: sorular.filter((s) => icinde(gunu(s.olusturma))).length,
+    cozulen: sorular.filter((s) => s.tekrar?.sonuc === 'cozdum' && icinde(gunu(s.tekrar.son))).length,
     odakDk: Math.round(odakToplami(odak, ilk, son).reduce((t, x) => t + x.sn, 0) / 60),
-    gun: new Set(isler.map(([, x]) => yerelGun(new Date(x.bitti).getTime()))).size,
+    gun: new Set(isler.map(([, x]) => gunu(x.bitti))).size,
   };
 }
 
