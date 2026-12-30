@@ -201,7 +201,7 @@ details[open] > summary:not(:has(.simge))::after { margin-bottom: -2px; transfor
 /* Günün programı bitince: maskot sönük ateşi sallar, ateş bir anda yanar (--y), irkilip zıplar (--g), elini sallayıp
    söndürmeye çalışır (--e), ateş kısılır ama parlayıp koluna sıçrar (--p), kâğıt tutuşup
    ateşin biçimine döner (--d, --m kadar sürer), --s anında yerini asıl ateş alır ve kısa bir an gülümser. --f: sayı ve kıvılcımlar. Süreler buradan */
-.seri-kutla { --y: .88s; --g: .86s; --t: .72s; --e: 1.6s; --p: 2.28s; --d: 2.52s; --m: 1.08s; --s: 3.6s; --f: 3.6s; position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: env(safe-area-inset-top) 24px calc(env(safe-area-inset-bottom) + 24px); border: 0; overflow: hidden; background: #000; color: #f3f5fb; text-align: center; animation: k-ac .42s cubic-bezier(.3, 0, .2, 1); }
+.seri-kutla { --y: .88s; --g: .86s; --t: .72s; --e: 1.6s; --p: 2.28s; --d: 2.52s; --m: 1.62s; --s: 4.14s; --f: 4.14s; position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: env(safe-area-inset-top) 24px calc(env(safe-area-inset-bottom) + 24px); border: 0; overflow: hidden; background: #000; color: #f3f5fb; text-align: center; animation: k-ac .42s cubic-bezier(.3, 0, .2, 1); }
 .seri-kutla[open] { display: flex; flex-direction: column; align-items: center; }
 .seri-kutla::backdrop { background: none; }
 @keyframes k-ac { from { clip-path: circle(0 at var(--yer)); } to { clip-path: circle(150% at var(--yer)); } }
@@ -213,18 +213,18 @@ details[open] > summary:not(:has(.simge))::after { margin-bottom: -2px; transfor
 .kutla-sahne .sahne { --b: 1.35; --elde-alt: translate(73px, -77.5px) scale(.5); width: 210px; height: 214px; }
 .seri-kutla .m-yuz { opacity: 0; animation: k-bakis .52s .32s, k-sonuk .01s var(--y) backwards; }
 .seri-kutla .a-yanik { animation: k-yan .06s var(--y) backwards; }
-.m-yuz-korku { animation: k-yan .06s var(--y) backwards, k-eri .34s calc(var(--d) + .5s) ease-in forwards; }
+.m-yuz-korku { animation: k-yan .06s var(--y) backwards, k-eri .5s calc(var(--d) + .76s) ease-in forwards; }
 .seri-kutla .a-yanik { opacity: 1; }
 .seri-kutla .a-sonuk { animation: k-sonuk .06s var(--y) backwards; }
 @keyframes k-yan { from { opacity: 0; } }
 @keyframes k-sonuk { from { opacity: 1; } }
 @keyframes k-bakis { 0%, 100% { opacity: 1; } 20%, 80% { opacity: 1; transform: translate(7px, -2px); } }
 /* Korku: önce elindeki ateşe, sonra tutuşan kâğıdına bakar; titrer, kollarını çırpar */
-.m-bebek { animation: k-goz 2.25s calc(var(--y) + .08s) backwards; }
-@keyframes k-goz { 0%, 58% { transform: translate(5px, -2px); } 62%, 76% { transform: translate(5px, 4px); } 82%, 92% { transform: translate(-3px, 5px); } 96%, 100% { transform: none; } }
-.seri-kutla .m-govde { animation: z-govde var(--t) var(--g), k-titre .085s var(--e) 14 alternate; }
+.m-bebek { animation: k-goz 2.6s calc(var(--y) + .08s) backwards; }
+@keyframes k-goz { 0%, 53% { transform: translate(5px, -2px); } 57%, 68% { transform: translate(5px, 4px); } 75%, 90% { transform: translate(-3px, 5px); } 96%, 100% { transform: none; } }
+.seri-kutla .m-govde { animation: z-govde var(--t) var(--g), k-titre .085s var(--e) 18 alternate; }
 @keyframes k-titre { from { transform: translateX(-3.5px) rotate(-1.5deg); } to { transform: translateX(3.5px) rotate(1.5deg); } }
-.seri-kutla .m-kol-sol { animation: z-kol-sol var(--t) var(--g), k-cirp .14s var(--p) 4 alternate, k-boya .25s calc(var(--p) + .52s) forwards, k-kol-cek .4s calc(var(--p) + .56s) ease-in forwards; }
+.seri-kutla .m-kol-sol { animation: z-kol-sol var(--t) var(--g), k-cirp .14s var(--p) 6 alternate, k-boya .35s calc(var(--p) + .66s) forwards, k-kol-cek .6s calc(var(--p) + .84s) ease-in forwards; }
 @keyframes k-cirp { from { transform: rotate(60deg); } to { transform: rotate(125deg); } }
 :is(.seri-kutla .m-kol-sag, .m-kol-yan) { animation: k-salla .52s .32s, z-kol-sag var(--t) var(--g), k-sondur .11s var(--e) 6 alternate ease-in-out, k-uzak calc(var(--s) - var(--p)) var(--p); }
 @keyframes k-uzak { 9%, 44% { transform: rotate(14deg); animation-timing-function: ease-in-out; } 78%, 100% { transform: rotate(-4deg) scale(0); } }
@@ -237,22 +237,22 @@ details[open] > summary:not(:has(.simge))::after { margin-bottom: -2px; transfor
 .m-kol-yan { transform-origin: 174px 146px; }
 .m-kol-yan path { stroke-dasharray: 1 1.2; animation: k-kol-yan .26s calc(var(--p) + .06s) ease-in backwards; }
 @keyframes k-kol-yan { 0% { stroke-dashoffset: 1.1; opacity: 0; } 1% { opacity: 1; } }
-.m-cephe { transform: scale(2); animation: k-yayil .68s var(--d) cubic-bezier(.35, .1, .6, 1) backwards; }
+.m-cephe { transform: scale(2); animation: k-yayil 1.02s var(--d) cubic-bezier(.35, .1, .6, 1) backwards; }
 .m-ardi { animation-delay: calc(var(--d) + .05s); }
 @keyframes k-yayil { from { transform: scale(0) rotate(-40deg); } }
-.m-ton { animation: k-yan .38s calc(var(--d) + .36s) backwards; }
-.seri-kutla .m-cizgi { animation: k-sil .1s calc(var(--d) + .74s) forwards; }
-.m-kat { animation: k-sil .22s calc(var(--d) + .06s) forwards; }
-.m-oz { transform-origin: 12px 20.5px; animation: k-oz .68s calc(var(--d) + .38s) cubic-bezier(.28, 0, .2, 1) backwards; }
+.m-ton { animation: k-yan .55s calc(var(--d) + .55s) backwards; }
+.seri-kutla .m-cizgi { animation: k-sil .1s calc(var(--d) + 1.12s) forwards; }
+.m-kat { animation: k-sil .3s calc(var(--d) + .1s) forwards; }
+.m-oz { transform-origin: 12px 20.5px; animation: k-oz 1s calc(var(--d) + .58s) cubic-bezier(.28, 0, .2, 1) backwards; }
 @keyframes k-oz { from { opacity: 0; transform: scale(.25, .1); } 40% { opacity: 1; } }
 .m-yuz-korku { transform-origin: 118px 104px; }
 @keyframes k-eri { to { opacity: 0; transform: translate(12px, 28px) scale(.55, .45); } }
 @keyframes k-sil { to { opacity: 0; } }
 @keyframes k-boya { to { stroke: #5b9bff; } }
 @keyframes k-cek { to { transform: scaleY(0); } }
-.seri-kutla .m-sol { animation: z-sol var(--t) var(--g), k-boya .25s calc(var(--p) + .52s) forwards, k-cek .38s calc(var(--d) + .4s) ease-in forwards; }
-.seri-kutla .m-sag { animation: z-sag var(--t) var(--g), k-boya .25s calc(var(--p) + .52s) forwards, k-cek .38s calc(var(--d) + .4s) ease-in forwards; }
-.seri-kutla .m-golge { animation: z-golge var(--t) var(--g), k-sil .38s calc(var(--d) + .4s) forwards; }
+.seri-kutla .m-sol { animation: z-sol var(--t) var(--g), k-boya .35s calc(var(--p) + .66s) forwards, k-cek .55s calc(var(--d) + .62s) ease-in forwards; }
+.seri-kutla .m-sag { animation: z-sag var(--t) var(--g), k-boya .35s calc(var(--p) + .66s) forwards, k-cek .55s calc(var(--d) + .62s) ease-in forwards; }
+.seri-kutla .m-golge { animation: z-golge var(--t) var(--g), k-sil .55s calc(var(--d) + .62s) forwards; }
 /* --s anında erimiş kâğıtla asıl ateş aynı yerde ve aynı biçimdedir, değişim görünmez; ardından kısa bir yaylanma ve gülümseme */
 .seri-kutla .m-saklan { animation: k-dur var(--s), k-olcu var(--m) var(--d) linear both; }
 @keyframes k-dur { from, to { opacity: 1; } }

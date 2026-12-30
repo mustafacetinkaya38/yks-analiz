@@ -119,5 +119,5 @@ export function kutlamaAc(sayi, yer, kapaninca) {
   document.body.append(pencere);
   pencere.showModal();
   donustur(pencere);
-  titres([0, 880, 14, 1390, 12, 1310, 26]);
+  titres([0, 880, 14, 1390, 12, 1844, 26]);
 }
