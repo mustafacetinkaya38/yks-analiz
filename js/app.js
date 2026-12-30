@@ -1066,6 +1066,12 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
       <h2 id="siradakiAd" class="orta">Programın donduruldu</h2>
       <p class="soluk">${uzunGun(program.donuk)} günü devam ediyor.${bekleyenler && ` O zamana kadar ${bekleyenler} bekliyor.`}</p>
       <div class="siradaki-dugmeler"><button class="buton" type="button" data-don-bitir>Şimdi devam et</button></div>
+    </section>` : program.sinav && !ilk ? `
+    <section class="kutu siradaki">
+      ${program.sinav === 'gun' ? `<h2 class="orta">Başarılar!</h2>
+      <p class="soluk">Bugün sınav günün, iş yok. Bu güne kadar çalıştın, kendine güven.</p>` : `<h2 class="orta">Sınavın bitti</h2>
+      <p class="soluk">Geçmiş olsun. Programın durdu; yeni seneye çalışacaksan yeniden kurabilirsin.</p>
+      <div class="siradaki-dugmeler"><a class="buton" href="#/program">Programımı yeniden kur</a></div>`}
     </section>` : ilk ? `
     <section class="kutu siradaki" data-gorev="${esc(ilk.id)}" aria-labelledby="siradakiAd">
       <p class="gizli-yazi">Sıradaki iş</p>
@@ -1558,6 +1564,8 @@ async function programGirdisi(cevap) {
 // Bugünden (dondurulmuşsa dönüş gününden) başlayan yedi günü kurar, cevaplarla birlikte tek işlemde yazar
 async function haftayiKur(cevap, ek = {}, gun = bugun()) {
   const girdi = { ...await programGirdisi(cevap), ...ek };
+  const simdi = new Date();
+  if (gun === bugun()) girdi.kalanDk = 24 * 60 - simdi.getHours() * 60 - simdi.getMinutes();
   await db.programYaz(...(cevap.don > bugun() ? programiDondur(girdi, bugun(), cevap.don) : [cevap, ...haftaKur(girdi, gun)]));
 }
 

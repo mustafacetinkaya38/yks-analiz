@@ -1135,3 +1135,4 @@ button.gorev-ad { width: 100%; padding: 0; border: 0; background: none; font-fam
 .yil .buton { margin-top: 28px; }
 .yil .buton:not(.birincil) { margin-top: 12px; background: rgba(255, 255, 255, .16); color: #fff; }
 .siradaki-dugmeler.esit + p, .hafta-notu { margin-top: 14px; }
+.hafta-notu { padding-inline: 8px; }
