@@ -15,7 +15,7 @@ import * as db from './db.js';
 import { fotoKucult } from './foto.js';
 import { SUNUCU } from './sayac.js';
 import { fotoGerekli } from './tekrar.js';
-import { CEVAP, calismaGunu, konulariBirlestir } from './program.js';
+import { CEVAP, calismaGunu, gunEkle, konulariBirlestir } from './program.js';
 
 // Google Cloud'daki "Optik Kaydi" projesinin kimliği (gizli değil; gizli olanı sunucuda). Boşken hesap hiçbir yerde görünmez.
 export const GOOGLE_KIMLIK = '826752457540-0ol65dob3akt360pbaog2infjrgrjecb.apps.googleusercontent.com';
@@ -214,7 +214,7 @@ export function birlestir(taban, yerel, uzak, hesaptaki = false) {
     if (ad === 'program' && u.size && y.size) { // cevaplar bir yerden, hafta öbüründen gelmesin: konular dışında bütünüyle tek taraftan
       const [ct, cy, cu] = [t, y, u].map((m) => m.get(CEVAP));
       const konular = cy && cu && ct && cy.alan === cu.alan && cy.alan === ct.alan;
-      const konusuz = ({ bitis, durum, one, gec, ...kalan }) => kalan;
+      const konusuz = ({ bitis, durum, one, gec, bittiGun, ...kalan }) => kalan;
       const [ht, hy] = [t, y].map((m) => [...m.values()].map((k) => kiyas(konular && k.id === CEVAP ? konusuz(k) : k)).sort().join());
       sonuc[ad] = new Map(!taban || hy === ht ? u : y);
       if (konular) {
@@ -279,6 +279,11 @@ async function al(h, { surum, veri }) {
     }
     return sonuc;
   });
+
+  // Öteki cihaz koç planıyla çalışıyorsa (serinin son gününde haftalık programın olmayan işi var) plan buraya GitHub bağlanınca gelir;
+  // o zamana kadar planın gizlediği eski haftalık program ortaya çıkıp "nasıldı?" diye sormasın
+  const son = (veri?.seri ?? []).filter((k) => k.isler?.length).sort((a, b) => a.id.localeCompare(b.id)).at(-1);
+  if (son?.id >= gunEkle(calismaGunu(), -7) && son.isler.some((x) => !x.id.startsWith('p-'))) await db.planBekle();
 
   const uzakta = new Set(fotoluIdler(veri));
   const tabanda = fotoluIdler(taban);

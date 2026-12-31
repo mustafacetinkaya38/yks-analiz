@@ -19,7 +19,7 @@ import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gecikenHaf
 const ana = document.getElementById('ana');
 
 // Ayarlar'ın en altında görünür; her güncellemede sw.js'teki ONBELLEK ile birlikte artırılır.
-const SURUM = '1.119';
+const SURUM = '1.120';
 
 // AI yalnızca Gemini anahtarı girilmiş cihazda görünür (Gemini şartları 18 yaş altının kullanacağı uygulamayı
 // yasaklıyor). Anahtarı olmayan kullanıcı AI ve API ile ilgili hiçbir şey görmez. Her sayfa açılışında okunur.
@@ -1127,9 +1127,9 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
         <span class="soluk kucuk">Yeniden çözeceğin sorular</span></div>
       <a class="buton" href="#/tekrar" aria-label="Çöz: tekrar soruları">Çöz</a></li>` : '';
   // Pazartesi geçen hafta öne çıkar, kaydı varsa
-  const gecenOzet = new Date().getDay() === 1 && Object.values(donemOzeti({ denemeler: await db.hepsi('denemeler'), sorular, biten, odak }, ...takvimHaftasi(bugun(), -1))).some(Boolean);
+  const gecenOzet = new Date(`${bugun()}T12:00:00`).getDay() === 1 && Object.values(donemOzeti({ denemeler: await db.hepsi('denemeler'), sorular, biten, odak }, ...takvimHaftasi(bugun(), -1))).some(Boolean);
   const odakBugun = dakika(odakToplami(odak, bugun()).reduce((t, x) => t + x.sn, 0));
-  const siradakiTekrar = tekrar.bugun.length ? `${tekrar.bugun.length} soru dönüşünü bekliyor` : tekrar.bekleyen.length ? `sıradaki ${kisaTarih(yerelGun(tekrar.bekleyen[0].sonraki))}`
+  const siradakiTekrar = tekrar.bugun.length ? `${tekrar.bugun.length} soru dönüşünü bekliyor` : tekrar.bekleyen.length ? `sıradaki ${kisaTarih(calismaGunu(tekrar.bekleyen[0].sonraki))}`
     : tekrar.konuBekleyen.length ? 'önce konu tekrarı' : 'bekleyen soru yok';
 
   yer.innerHTML = `
@@ -1196,7 +1196,8 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
     const anahtar = g.kendi ? `${g.sinav}|${g.ders}` : g.anahtar;
     const konu = !g.kendi ? g.calisilan : g.tur === 'tekrar' && [0, 1].includes(konuDurumu(program.cevap, anahtar, g.konu)) ? g.konu : '';
     const sor = konu && (g.kendi || !yapilacak.some((x) => x.id !== g.id && !x.tekrar && x.anahtar === anahtar));
-    await gorevIsle(g.id, { bitti: new Date().toISOString(), ...(g.calisilan !== undefined && { konu: g.calisilan }) }, sor ? { anahtar, konu } : null);
+    await gorevIsle(g.id, { bitti: new Date().toISOString(), ...(g.calisilan !== undefined && { konu: g.calisilan }),
+      ...(g.tekrar && { tekrar: `${g.anahtar}|${g.tekrar}`, asama: g.asama ?? 0 }) }, sor ? { anahtar, konu } : null);
   }));
   yer.querySelectorAll('.one-alinir').forEach((li) => li.addEventListener('click', async (e) => {
     // Sonucu yazılan iş varken sıra değişmez: yazdıkları silinirdi
@@ -1259,6 +1260,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
     bugunRozeti();
   }));
   yer.querySelector('[data-plansiz]')?.addEventListener('click', async () => {
+    await db.ayarKaydet('plansiz', true);
     await db.ayarSil('planBekliyor');
     bugunuTazele();
   });
@@ -1855,7 +1857,7 @@ async function programSayfasi() {
       <section class="kutu"><h3>5. Nasıl çalışmayı seversin?</h3>
         <div class="cipler">${cip('Her gün karışık', 'tarz', 'karisik', c.tarz !== 'tek')}${cip('Dersleri tek tek bitirerek', 'tarz', 'tek', c.tarz === 'tek')}</div></section>
       <section class="kutu"><h3>6. Hangi günler deneme çözüyorsun?</h3>
-        <p class="soluk kucuk">Kendi başına çözdüklerin; çözmüyorsan boş bırak. Dershanedekileri Bugün'deki Deneme takvimi'ne yaz, o günler kendiliğinden hafifler.</p>
+        <p class="soluk kucuk">Kendi başına çözdüklerin; çözmüyorsan boş bırak. Deneme incelemesiyle 3,5 saat sürer, saati yetmeyen güne yazılmaz. Dershanedekileri Bugün'deki Deneme takvimi'ne yaz, o günler kendiliğinden hafifler.</p>
         <div class="cipler gun-cipleri">${GUNLER.map((g, i) => cip(g, 'gun', i, c.denemeGunleri.includes(i), GUN_ADLARI[i])).join('')}</div></section>
       <section class="kutu"><h3>7. Hedef sıralaman kaç? <span class="soluk kucuk">(isteğe bağlı)</span></h3>
         <p class="soluk kucuk">Yazarsan net hedefin bulunur; program, son denemelerinde hedefine en uzak kaldığın derslere daha çok yer verir.</p>
@@ -1983,7 +1985,14 @@ async function programSayfasi() {
   });
   // Hedef sıralama: yazdıkça bulunan netler görünür; kaydedilince hedef netlere de yazılır (haftayiKur onlara bakar)
   const hedefYeri = document.getElementById('hedefSonuc');
-  const siraOku = () => { const m = form.elements.hedefSira.value.replace(/[.\s]/g, ''); return /^\d{1,7}$/.test(m) && Number(m) > 0 ? Number(m) : null; };
+  const siraOku = () => basariSirasi(form.elements.hedefSira.value);
+  // Net hedefleri yalnızca sıralama ya da alan değişince yazılır: Geçmiş'te elle değiştirilen hedef ezilmesin
+  const hedefleriYaz = async () => {
+    const n = siralamadanNet(c.alan, siraOku());
+    if (!n || (c.alan === eski?.alan && siraOku() === eski.hedefSira)) return;
+    await db.hedefYaz('TYT', n.tyt);
+    if (n.ayt !== undefined && c.alan !== 'TYT') await db.hedefYaz(c.alan, n.ayt);
+  };
   const hedefGoster = () => {
     const sira = siraOku();
     const n = sira && c.alan && siralamadanNet(c.alan, sira);
@@ -2002,8 +2011,13 @@ async function programSayfasi() {
     localStorage.removeItem(PROGRAM_TASLAK);
     yerindeCiz(programSayfasi);
   });
-  const sakla = () => {
+  const cevaplariOku = () => {
     c.saat = GUNLER.map((_, i) => Number(form.elements[`saat${i}`].value));
+    if (siraOku()) c.hedefSira = siraOku();
+    else delete c.hedefSira;
+  };
+  const sakla = () => {
+    cevaplariOku();
     try {
       if (JSON.stringify(c) === ilkHali) localStorage.removeItem(PROGRAM_TASLAK);
       else yerelYaz(PROGRAM_TASLAK, JSON.stringify({ temel, c }));
@@ -2012,11 +2026,11 @@ async function programSayfasi() {
   form.addEventListener('click', sakla); // yukarıdakilerden sonra çalışır
   form.addEventListener('change', sakla);
   const eksikBul = () => {
-    c.saat = GUNLER.map((_, i) => Number(form.elements[`saat${i}`].value));
+    cevaplariOku();
     return !c.alan ? 'Önce alanını seç.' : !c.sinif ? 'Kaçıncı sınıfta ya da mezun mu olduğunu seç.' : !c.saat.some(Boolean) && !c.denemeGunleri.length ? 'En az bir güne çalışma saati yaz.' : '';
   };
   // Aşağıda değiştirilip kaydedilmemiş cevaplar da birlikte yazılır, kaybolmasın
-  if (acik) dondurmaBagla(eksikBul, (don) => haftayiKur({ ...c, don }), () => programaDevam(c));
+  if (acik) dondurmaBagla(eksikBul, async (don) => { await hedefleriYaz(); return haftayiKur({ ...c, don }); }, async () => { await hedefleriYaz(); return programaDevam(c); });
   // İlk kuruluşta hiçbir dersin konuları seçilmediyse bir kez sorulur; boş geçmek serbest
   let soruldu = acik;
   const dersSor = (goster) => {
@@ -2038,14 +2052,8 @@ async function programSayfasi() {
     }
     dugme.disabled = true; // çift dokunuşta iki kez kurulmasın
     try {
-      const { kapali, hedefSira: _, ...cevap } = c;
-      const sira = siraOku();
-      const n = sira && siralamadanNet(cevap.alan, sira);
-      if (n) {
-        cevap.hedefSira = sira;
-        await db.hedefYaz('TYT', n.tyt);
-        if (n.ayt !== undefined && cevap.alan !== 'TYT') await db.hedefYaz(cevap.alan, n.ayt);
-      }
+      const { kapali, ...cevap } = c;
+      await hedefleriYaz();
       await haftayiKur(cevap);
       location.hash = '#/bugun';
     } catch (err) {
@@ -3088,7 +3096,7 @@ async function konuTekrariCiz(sorular, kaynak) {
     const kendi = kendisi(g);
     const koc = kocu(g);
     const bilgi = [g.ders, `${g.soru} soru`, g.bilgi && (g.bilgi === g.soru ? 'konu eksiği' : `${g.bilgi} tanesi konu eksiği`),
-      !kendi?.acik && kendi?.bitti && `${kisaTarih(yerelGun(kendi.bitti))} günü tekrar ettin`].filter(Boolean).map(esc).join(', ');
+      !kendi?.acik && kendi?.bitti && `${kisaTarih(calismaGunu(kendi.bitti))} günü tekrar ettin`].filter(Boolean).map(esc).join(', ');
     const dugme = elleEkli(g) ? `<button class="buton" type="button" data-tekrar-sil="${esc(anahtar)}" aria-label="Geri al: ${esc(g.konu)}">Geri al</button>`
       : koc?.acik || kendi?.acik || !g.is ? ''
       : `<button class="buton ${eklenmisti(g) ? '' : 'birincil'}" type="button" data-tekrar-yaz="${esc(anahtar)}" aria-label="${KONU_ISLERI[g.is].dugme}: ${esc(g.konu)}">${KONU_ISLERI[g.is].dugme}</button>`;
@@ -4404,7 +4412,7 @@ async function soruSayfasi(id) {
         ? 'Bu soru Tekrar listesinde; konu tekrarını bitirince konusu gizli olarak sorulacak.'
       : d.asama === 'bugun'
         ? 'Bu soru Tekrar listesinde; bugün konusu gizli olarak yeniden çözebilirsin.'
-        : `Bu soru Tekrar listesine girdi; ${kisaTarih(yerelGun(d.sonraki))} günü konusu gizli olarak karşına çıkacak.`;
+        : `Bu soru Tekrar listesine girdi; ${kisaTarih(calismaGunu(d.sonraki))} günü konusu gizli olarak karşına çıkacak.`;
   }
   tekrarNotuYaz();
 
@@ -5136,6 +5144,12 @@ function hedefHtml(g) {
     <button type="button" class="baglanti-dugme">Değiştir</button>`;
 }
 
+// "20.000" → 20000; sıralama değilse null (üst sınır program.js programGecerliMi ile aynı)
+function basariSirasi(yazi) {
+  const n = Number(yazi.replace(/[.\s]/g, '') || 0);
+  return Number.isInteger(n) && n > 0 && n <= 3000000 ? n : null;
+}
+
 // "2026'da bu sıraya yerleşenler yaklaşık TYT 95, AYT 69 net yapmıştı" (programda ve hedef net formunda)
 function siralamaNetYazisi(alan, n) {
   const aralik = (net, s) => `<b>${sayiYaz(net)}</b> (${sayiYaz(Math.max(0, net - s))}-${sayiYaz(net + s)})`;
@@ -5183,8 +5197,8 @@ async function hedefFormuAc(g, tur) {
   // Sıralama yazılınca bu türün neti kutuya gelir; öbür türün (TYT ↔ AYT) hedefi de istenirse birlikte kaydedilir
   let ikinci = null;
   form.elements.sira?.addEventListener('input', () => {
-    const m = form.elements.sira.value.replace(/[.\s]/g, '');
-    const n = /^\d{1,7}$/.test(m) && Number(m) > 0 ? siralamadanNet(alan, Number(m)) : null;
+    const m = form.elements.sira.value.trim();
+    const n = siralamadanNet(alan, basariSirasi(m));
     const sonuc = form.querySelector('[data-sira-sonuc]');
     const kutu = form.querySelector('[data-ikinci]');
     sonuc.innerHTML = !m ? '' : n ? siralamaNetYazisi(alan, n) : 'Sıralamayı rakamla yaz, ör. 20000.';
@@ -5350,7 +5364,7 @@ async function tekrarSayfasi(mod) {
   const rakamlar = `<div class="rakamlar">
     <div class="rakam"><span class="rakam-ad">Bugün</span><strong>${l.bugun.length}</strong><span class="rakam-alt">soru</span></div>
     <div class="rakam"><span class="rakam-ad">Sırada</span><strong>${l.bekleyen.length + l.konuBekleyen.length}</strong><span class="rakam-alt">${
-      l.bekleyen.length ? `ilki ${kisaTarih(yerelGun(l.bekleyen[0].sonraki))}` : 'soru'}</span></div>
+      l.bekleyen.length ? `ilki ${kisaTarih(calismaGunu(l.bekleyen[0].sonraki))}` : 'soru'}</span></div>
     <div class="rakam"><span class="rakam-ad">Öğrenildi</span><strong>${l.ogrenildi.length}</strong><span class="rakam-alt">soru</span></div>
   </div>`;
   const konuAdlari = [...new Set(l.konuBekleyen.map((s) => s.konu))];
@@ -5362,7 +5376,7 @@ async function tekrarSayfasi(mod) {
     ana.innerHTML = `${mesajHtml}${rakamlar}
       <div class="kutu tekrar-bitti">
         <p><b>Bugünlük tekrar yok.</b></p>
-        ${l.bekleyen.length ? `<p class="soluk kucuk">Sıradaki soru ${gunYaz(yerelGun(l.bekleyen[0].sonraki))} günü gelecek.
+        ${l.bekleyen.length ? `<p class="soluk kucuk">Sıradaki soru ${gunYaz(calismaGunu(l.bekleyen[0].sonraki))} günü gelecek.
           Sınav yaklaştıysa beklemeden de çözebilirsin.</p>` : ''}
         ${konuHtml}
         ${erkenler.length ? `<a class="buton" href="#/tekrar/erken">Erken tekrar et (${erkenler.length} soru)</a>` : ''}
@@ -5786,7 +5800,7 @@ async function hatirlatmaGunleri() {
   const soru = program.hafta ? gunEkle(program.hafta.id, 7) : bugun(); // "nasıldı?" günü; sınav haftasında sorulmaz
   if (!planVar && programDurumu(seriGirdisi.kayitlar, biten, soru).haftaSor) isleri.push({ gun: soru, n: 0 });
   return {
-    tekrar: [...simdi.map(() => enErken), ...bekleyen.map((x) => yerelGun(x.sonraki)).map((g) => (g < enErken ? enErken : g))],
+    tekrar: [...simdi.map(() => enErken), ...bekleyen.map((x) => calismaGunu(x.sonraki)).map((g) => (g < enErken ? enErken : g))],
     program: isleri,
   };
 }

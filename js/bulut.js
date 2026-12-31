@@ -248,6 +248,7 @@ export async function baglan(token) {
       cakisma: baskasinin ? cakismaOzeti(u) : null,
     });
   });
+  await db.ayarSil('plansiz');
   haberVer();
   esitle();
   planZamani = 0; // uygulamanın yeniden açılmasını beklemeden
@@ -258,6 +259,7 @@ export async function baglantiyiKes() {
   birak = true;
   clearTimeout(zamanlayici);
   await kilitle(() => durumYaz(undefined));
+  await db.ayarKaydet('plansiz', true);
   haberVer();
 }
 

@@ -164,6 +164,12 @@ export async function ayarKaydet(anahtar, deger) {
   await bitince(tx);
 }
 
+// Koç planı başka cihazda, buraya daha gelmedi. "Plansız devam et" diyene ya da GitHub'ı kendi kesene (plansiz) yeniden söylenmez
+export async function planBekle() {
+  const [plansiz, bagli, plan] = await Promise.all(['plansiz', 'bulut', 'plan'].map(ayarGetir));
+  if (!plansiz && !(bagli && plan)) await ayarKaydet('planBekliyor', true);
+}
+
 export async function ayarSil(anahtar) {
   const tx = await islem('ayarlar', 'readwrite');
   tx.objectStore('ayarlar').delete(anahtar);
