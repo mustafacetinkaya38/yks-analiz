@@ -38,7 +38,15 @@ export const TEKRAR_ARALIGI = [1, 7, 21];
 const TYT_PAYI = { 1: 0.35, 2: 0.35, 3: 0.35, 4: 0.5, 5: 0.5, 6: 0.5, 7: 0.6, 8: 0.6, 9: 0.6, 10: 0.45, 11: 0.45, 12: 0.45 };
 const TYT_PAYI_11 = 0.7;
 
-// Zaman damgasından yerel "YYYY-AA-GG" (UTC'ye çevirince gece yarısı bir gün kaymasın)
+// Çalışma günü gece yarısı değil bu saatte biter: 00:30'da bitirilen iş, seri ve Bugün ekranı bir önceki güne sayılır.
+// YKS öğrencisi çoğu zaman gece yarısından sonra da çalışır (kullanıcı kararı, 2026-12-31). Bütün "bugün" hesapları calismaGunu'nden geçer.
+export const GUN_SONU_SAAT = 4;
+// Zaman damgasının ait olduğu çalışma günü
+export const calismaGunu = (ms = Date.now()) => yerelGun(new Date(ms).getTime() - GUN_SONU_SAAT * 3600000); // ms: sayı ya da ISO yazısı
+// Çalışma gününün başladığı an (o günün saat GUN_SONU_SAAT'i)
+export const gunBaslangici = (gun) => new Date(`${gun}T${String(GUN_SONU_SAAT).padStart(2, '0')}:00:00`).getTime();
+
+// Zaman damgasından yerel takvim günü "YYYY-AA-GG" (UTC'ye çevirince gece yarısı bir gün kaymasın)
 export function yerelGun(ms) {
   const d = new Date(ms);
   d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
@@ -288,7 +296,7 @@ function turPayi(cevap, gun) {
 
 const haftalar = (kayitlar) => kayitlar.filter((k) => k.id !== CEVAP).sort((a, b) => a.id.localeCompare(b.id));
 const isleri = (hafta) => hafta.gunler.flatMap((g) => g.gorevler.map((x) => ({ ...x, tarih: g.tarih })));
-const bugunBittiMi = (x, biten, gun) => !!biten[x.id] && yerelGun(biten[x.id].bitti) === gun;
+const bugunBittiMi = (x, biten, gun) => !!biten[x.id] && calismaGunu(new Date(biten[x.id].bitti).getTime()) === gun;
 
 // Bugün gösterilecekler. donuk: dondurulduysa dönüş günü; dinlenme: bugüne 0 saat seçilmiş; kacan: önceki günlerin yapılmayanları (birikmez, "Haftayı toparla" ile dağıtılır);
 // sinav: sınavdan önceki gün, sınav günü ya da sonrası (sinavDurumu), o zaman hafta da soru da yoktur; haftaSor: 7 gün doldu, yenisi kurulmadan önce nasıl geçtiği sorulur; tekrarlar: konu tekrarı işleri (tekrar.js konuTekrarlari için)
@@ -393,10 +401,10 @@ export function gelenTekrarlar(cevap, isler, biten, gun) {
     const [tur, ders, konu] = k.split('|');
     const anahtar = `${tur}|${ders}`;
     if ([0, 1].includes(konuDurumu(cevap, anahtar, konu)) || !dersKonulari(anahtar).includes(konu)) return [];
-    const yapilan = isler.filter((x) => x.tekrar === konu && x.anahtar === anahtar && biten[x.id] && yerelGun(biten[x.id].bitti) >= bitti);
+    const yapilan = isler.filter((x) => x.tekrar === konu && x.anahtar === anahtar && biten[x.id] && calismaGunu(new Date(biten[x.id].bitti).getTime()) >= bitti);
     const asama = yapilan.reduce((m, x) => Math.max(m, (x.asama ?? 0) + 1), 0);
     if (asama >= TEKRAR_ARALIGI.length) return [];
-    const son = asama ? yapilan.filter((x) => (x.asama ?? 0) === asama - 1).map((x) => yerelGun(biten[x.id].bitti)).sort().at(-1) : bitti;
+    const son = asama ? yapilan.filter((x) => (x.asama ?? 0) === asama - 1).map((x) => calismaGunu(new Date(biten[x.id].bitti).getTime())).sort().at(-1) : bitti;
     return [{ anahtar, konu, asama, gun: gunEkle(son, TEKRAR_ARALIGI[asama]) }];
   }).filter((t) => t.gun <= gunEkle(gun, 6)).sort((a, b) => a.gun.localeCompare(b.gun) || a.konu.localeCompare(b.konu));
 }
@@ -570,7 +578,7 @@ export const derssizGun = (cevap, gunlukDk) => cevap.saat.filter((s) => s && s *
 export const programGunu = (cevap, gun) => (cevap?.don > gun ? cevap.don : gun);
 
 // Gelecekte başlayan tek hafta dondurulan programın dönüş haftasıdır; erken dönülünce ya da gün değişince eskisi silinir
-export const bekleyenleriSil = (liste, gun = yerelGun(Date.now())) => {
+export const bekleyenleriSil = (liste, gun = calismaGunu()) => {
   const don = liste.find((k) => k.id === CEVAP)?.don;
   return liste.filter((k) => k.id === CEVAP || k.id <= gun || k.id === don);
 };

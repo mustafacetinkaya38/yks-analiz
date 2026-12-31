@@ -9,7 +9,8 @@
 // Bugünün kaydı programla birlikte yenilenir, gün dönünce donar.
 // Kayıttan önceki günler de sayılır: ilk kayıttan geriye doğru, işleri zamanında bitmiş günler; işi olmayan ya da eksik kalan güne gelince durur.
 
-import { gunEkle, programDurumu, programsizGun, yerelGun } from './program.js';
+import { calismaGunu as yerelGun, gunBaslangici as gunBasi, gunEkle, programDurumu, programsizGun } from './program.js';
+// Gün, takvim gününün gece yarısında değil GUN_SONU_SAAT'te (04:00) biter; aşağıdaki yerelGun ve gunBasi buna göredir
 
 // Kolay değişsin diye burada: seri bozulduktan sonra kaç saat içinde geri getirilebilir, bir ayda kaç kez
 export const SERI_AYARI = { kurtarmaSaat: 24, aylikHak: 3 };
@@ -23,7 +24,6 @@ export function gununIsleri({ plan, kayitlar, biten }, gun) {
   return gunler.filter((g) => g.tarih === gun).flatMap((g) => g.gorevler).map(({ id, ad }) => ({ id: String(id), ad: String(ad ?? '') }));
 }
 
-const gunBasi = (gun) => new Date(`${gun}T00:00:00`).getTime();
 
 // sayi: şu anki seri; bugun: 'tam' | 'acik' | null (bugün iş yok); donen: dün kaçtı ama geri getirildi
 // kurtar: geri getirilebilecek seri { gun, sayi, sonAn, eksik: bitmemiş işler, hak } ya da null

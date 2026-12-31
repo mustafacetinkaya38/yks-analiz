@@ -15,7 +15,7 @@ import * as db from './db.js';
 import { fotoKucult } from './foto.js';
 import { SUNUCU } from './sayac.js';
 import { fotoGerekli } from './tekrar.js';
-import { CEVAP, konulariBirlestir, yerelGun } from './program.js';
+import { CEVAP, calismaGunu, konulariBirlestir } from './program.js';
 
 // Google Cloud'daki "Optik Kaydi" projesinin kimliği (gizli değil; gizli olanı sunucuda). Boşken hesap hiçbir yerde görünmez.
 export const GOOGLE_KIMLIK = '826752457540-0ol65dob3akt360pbaog2infjrgrjecb.apps.googleusercontent.com';
@@ -404,7 +404,7 @@ async function esitleIs() {
         Object.assign(h, { surum: (await yanit.json()).surum, gonderilen: metin, giden: '' });
       }
       bekliyor = false;
-      esitlenen = yerelGun(Date.now());
+      esitlenen = calismaGunu(); // app.js bugun() ile aynı gün
       Object.assign(h, { secim: '', yabanci: false, son: new Date().toISOString(), hata: null });
       await durumYaz(h);
 

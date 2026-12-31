@@ -3,7 +3,7 @@
 import { SINAVLAR, YKS, toplamlar } from './sinavlar.js';
 import { duzeltilenler, gidisat, sonOrtalama } from './rapor.js';
 import { odakToplami } from './odak.js';
-import { gunEkle, okulYili, yerelGun } from './program.js';
+import { calismaGunu as yerelGun, gunEkle, okulYili } from './program.js'; // gün 04:00'te değişir
 
 const YIL_OZETI_GUN = 7; // sınavdan kaç gün önce açılır
 

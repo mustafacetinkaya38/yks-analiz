@@ -1,7 +1,7 @@
 // Odak sayacı: derse göre çalışma süresi. Süre başlama anından hesaplanır, uygulama kapansa da sayaç sürer.
 // 'odak' ayarı: [{ id, ders, basla: ms, sn }]. Süren sayaç ('odakSuren': { ders, basla }) yalnızca bu cihazdadır, yedeğe ve hesaba girmez.
 
-import { yerelGun } from './program.js';
+import { calismaGunu as yerelGun } from './program.js'; // gece 00:30'daki çalışma önceki güne sayılır
 
 export const EN_KISA_SN = 60;  // bundan kısası yanlışlıkla başlatılmıştır, kaydedilmez
 export const UZUN_SN = 4 * 3600; // bundan uzunu unutulmuş olabilir: durdurunca kaç dakika çalıştığı sorulur

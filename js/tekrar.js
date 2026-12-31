@@ -9,7 +9,7 @@
 // Cevapsız süre sorusu ilk denemede çözülürse sorun süreymiş: listeden çıkar. Çözülemezse diğerleri
 // gibi iki kez üst üste çözülene kadar gelir.
 
-import { BRANS, yerelGun } from './program.js';
+import { BRANS, calismaGunu as yerelGun } from './program.js'; // gün 04:00'te değişir
 import { bakilacakMi } from './sinavlar.js';
 
 const GUN = 86400000;

@@ -14,7 +14,7 @@ import { EN_COK as GUNLUK_EN_COK, GUNLUK, gunlukGidisat, gunlukIsler, gunlukSure
 import { EN_KISA_SN, UZUN_SN, odakToplami, sayacYazisi, bransMi, gecenSn } from './odak.js';
 import { gununIsleri, seriDurumu, seriKaydi } from './seri.js';
 import { ATESLER, kutlamaAc, sahneCiz } from './maskot.js';
-import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gecikenHafta, gunEkle, haftaKur, haftayiToparla, konuDurumu, konuIsaretle, okulYili, oneAl, oneAlinacaklar, programDersleri, programDurumu, programGunu, programTurleri, sinifiGuncelle, siradakiKonu, takvimiYansit, tekrarlariEkle, yerelGun, yukAyarla, zorDersler } from './program.js';
+import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gecikenHafta, gunEkle, haftaKur, haftayiToparla, konuDurumu, konuIsaretle, okulYili, oneAl, oneAlinacaklar, programDersleri, programDurumu, programGunu, programTurleri, sinifiGuncelle, siradakiKonu, takvimiYansit, tekrarlariEkle, yerelGun, calismaGunu, GUN_SONU_SAAT, yukAyarla, zorDersler } from './program.js';
 
 const ana = document.getElementById('ana');
 
@@ -83,11 +83,8 @@ function optikCiz(b) {
     role="img" aria-label="${b.d} doğru, ${b.y} yanlış, ${b.b} boş">${balonlar}</svg>`;
 }
 
-function bugun() {
-  const d = new Date();
-  d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-  return d.toISOString().slice(0, 10);
-}
+// Çalışma günü: gece GUN_SONU_SAAT'e (04:00) kadar önceki gün sayılır (program.js calismaGunu)
+const bugun = () => calismaGunu();
 
 function tarihYaz(iso) {
   return new Date(iso + 'T00:00:00').toLocaleDateString('tr-TR', {
@@ -654,13 +651,13 @@ async function planOku() {
   const [planYolda, plan, bitenler, kayitlar] = await Promise.all([planBekliyor(), kocPlani(), db.ayarGetir('gorevler'), programKayitlari()]);
   const biten = bitenler ?? {};
   const gunler = [...(plan?.gunler ?? [])].sort((a, b) => a.tarih.localeCompare(b.tarih));
-  const bugunBitti = (g) => biten[g.id] && yerelGun(new Date(biten[g.id].bitti).getTime()) === gun;
+  const bugunBitti = (g) => biten[g.id] && calismaGunu(new Date(biten[g.id].bitti).getTime()) === gun;
   const program = programDurumu(kayitlar, biten, gun);
   // Hesabı olan cihaz önce öteki cihazda yapılanı alır: orada kurulan haftanın üstüne yazmasın, günleri kaçmış saymasın
   haftaBekliyor = !!gecikenHafta(program, gun) && !!(await hesap.durum())?.oturum && !hesap.esitlendi(gun);
   if (!haftaBekliyor && gecikenHafta(program, gun) && await gecikenHaftayiKur(program, gun)) return planOku();
   const kendi = (await db.kendiTekrarlari()).map((g) => {
-    const tarih = yerelGun(new Date(g.eklendi).getTime());
+    const tarih = calismaGunu(new Date(g.eklendi).getTime());
     return { ...g, kendi: true, kalan: tarih < gun ? tarih : null };
   });
   // Program dondurulmuşken yeni iş gösterilmez, öğrencinin ekledikleri dönüşü bekler
@@ -1031,7 +1028,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
   const tekrar = tekrarListesi(sorular, await tekrarKonulari());
   const tekrarVar = tekrar.bugun.length > 0 && !program.donuk;
   // Bugün tekrar çözüldü ve sırada soru kalmadıysa o da biten bir iş
-  const tekrarBitti = !tekrar.bugun.length && sorular.some((x) => x.tekrar?.son && yerelGun(x.tekrar.son) === bugun());
+  const tekrarBitti = !tekrar.bugun.length && sorular.some((x) => x.tekrar?.son && calismaGunu(x.tekrar.son) === bugun());
   const [seri, suren, odak, sureler = {}] = await Promise.all([seriOku(seriGirdisi), db.ayarGetir('odakSuren'), db.odakKayitlari(), db.ayarGetir('isSureleri')]);
   const acik = [...yer.querySelectorAll('details[open]')].map((d) => d.id);
   const on11 = program.cevap?.sinif === '11'; // sınavı gelecek yıl, bu yılın YKS'sine gün saymaz
@@ -1137,7 +1134,8 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
 
   yer.innerHTML = `
     <section class="bugun-alan">
-      <p class="bugun-tarih">${new Date().toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' })}
+      <p class="bugun-tarih">${new Date(`${bugun()}T12:00:00`).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' })}${
+        new Date().getHours() < GUN_SONU_SAAT ? ` <small class="soluk">(gün ${String(GUN_SONU_SAAT).padStart(2, '0')}.00'te biter)</small>` : ''}
         ${on11 ? '' : `<span>${sinavaKalan(bugun())}</span>`}</p>
     </section>
     ${yilOzetiZamani(bugun(), program.cevap?.sinif) ? `<section class="kutu yil-ozeti"><h2>Bu senenin özeti hazır</h2>
@@ -1513,7 +1511,7 @@ async function odakSayfasi() {
   const son = kayitlar.at(-1)?.ders;
   if (son && !adlar.includes(son)) adlar.unshift(son);
   const gun = bugun();
-  const sonlar = kayitlar.filter((k) => yerelGun(k.basla) >= gunEkle(gun, -6)).reverse();
+  const sonlar = kayitlar.filter((k) => calismaGunu(k.basla) >= gunEkle(gun, -6)).reverse();
   const toplamlari = (baslik, l) => (l.length ? `<h3 class="baslik">${baslik}</h3>
     <div class="kutu">${cubuklar(l.map((x) => ({ etiket: esc(x.ders), deger: x.sn, degerYazi: sureYaz(dakika(x.sn)) })))}
       ${l.length > 1 ? `<p class="soluk kucuk">Toplam ${sureYaz(dakika(l.reduce((t, x) => t + x.sn, 0)))}</p>` : ''}</div>` : '');
@@ -1536,7 +1534,7 @@ async function odakSayfasi() {
     ${toplamlari('Son 7 gün', odakToplami(kayitlar, gunEkle(gun, -6), gun))}
     ${sonlar.length ? `<details class="katlanan"><summary>Son 7 günün kayıtları (${sonlar.length})${simge('asagi')}</summary>
       <ul class="gorevler">${sonlar.map((k) => `<li class="gorev"><div class="gorev-yazi"><span class="gorev-ad">${esc(k.ders)}</span>
-        <span class="soluk kucuk">${kisaTarih(yerelGun(k.basla))}, ${new Date(k.basla).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}, ${sureYaz(dakika(k.sn))}</span></div>
+        <span class="soluk kucuk">${kisaTarih(calismaGunu(k.basla))}, ${new Date(k.basla).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}, ${sureYaz(dakika(k.sn))}</span></div>
         <button class="buton" type="button" data-odak-sil="${esc(k.id)}" aria-label="Sil: ${esc(k.ders)}">Sil</button></li>`).join('')}</ul></details>` : ''}`;
   const yenile = () => yerindeCiz(odakSayfasi);
 
@@ -1599,7 +1597,8 @@ async function programGirdisi(cevap) {
   const [denemeler, sorular, takvim, kayitlar, biten, gunluk] = await Promise.all([db.hepsi('denemeler'), db.hepsi('sorular'),
     db.denemeTakvimi(), programKayitlari(), db.ayarGetir('gorevler'), db.gunlukSoru()]);
   return { cevap: cevap ?? kayitlar.find((k) => k.id === CEVAP), denemeler, sorular, takvim, kayitlar, biten: biten ?? {}, gunlukDk: gunlukSuresi(gunluk),
-    bugun: bugun(), kalanDk: 24 * 60 - simdi.getHours() * 60 - simdi.getMinutes() };
+    // Gün sonuna (04:00) kalan dakika: akşam kurulan program bugüne tam gün yazmasın
+    bugun: bugun(), kalanDk: (GUN_SONU_SAAT * 60 - simdi.getHours() * 60 - simdi.getMinutes() + 1440) % 1440 || 1440 };
 }
 
 // Bugünden (dondurulmuşsa dönüş gününden) başlayan yedi günü kurar, cevaplarla birlikte tek işlemde yazar
@@ -2090,6 +2089,13 @@ function bugunuTazele() {
 }
 window.addEventListener('plan', bugunuTazele);
 document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && bugunuTazele());
+// Ekran açıkken gün (04:00) değişirse Bugün kendiliğinden yenilensin; dünün işleri ekranda kalmasın
+let gorulenGun = bugun();
+setInterval(() => {
+  if (bugun() === gorulenGun) return;
+  gorulenGun = bugun();
+  if (document.visibilityState === 'visible' && location.hash.startsWith('#/bugun')) bugunuTazele();
+}, 60000);
 
 // Ana sayfanın üstü: her sınav türü için bir kutu (son net, değişim, rekor, sıralama).
 // Gidişat grafiği Geçmiş sekmesinde.
@@ -5259,7 +5265,7 @@ async function tekrarSayfasi(mod) {
   const l = tekrarListesi(tumSorular.filter((s) => kaynakBul(s, denemeMap)), konular);
   const erken = mod === 'erken';
   // Erken tekrarda bugün cevaplanan soru yeniden sorulmaz: arka arkaya iki "Çözdüm" öğrenildi sayılmasın
-  const erkenler = [...l.bekleyen.map((x) => x.soru), ...l.konuBekleyen].filter((s) => !s.tekrar?.son || yerelGun(s.tekrar.son) !== bugun());
+  const erkenler = [...l.bekleyen.map((x) => x.soru), ...l.konuBekleyen].filter((s) => !s.tekrar?.son || calismaGunu(s.tekrar.son) !== bugun());
   const sira = erken ? [...l.bugun, ...erkenler] : l.bugun;
   const mesaj = tekrarMesaji;
   const teklif = tekrarTeklifi;
