@@ -1139,3 +1139,6 @@ button.gorev-ad { width: 100%; padding: 0; border: 0; background: none; font-fam
 
 .yedek-soru { display: block; margin-top: 8px; color: var(--yazi); overflow-wrap: anywhere; }
 #bildirimDene { margin-top: 12px; }
+.siralamadan { margin: 2px 0 10px; }
+.siralamadan summary { cursor: pointer; font-size: 15px; margin-bottom: 8px; }
+.siralamadan [data-ikinci]:not([hidden]) { display: flex; gap: 8px; align-items: center; font-weight: 400; }

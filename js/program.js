@@ -5,6 +5,7 @@
 //  { id: 'cevap', alan, saat: [7 gün, Pazartesi önce], bitis: { 'TYT|Fizik': 0-3 }, zor: ['TYT|Fizik'], tarz: 'tek' | 'karisik',
 //    denemeGunleri: [0-6], carpan, kapali?, sinif?: '11' | '12' | 'mezun', durum?: { 'AYT|Fizik|Atışlar': 1 (biraz) | 2 (bitti) },
 //    one?: [öne alınan konular], gec?: ["öne alalım mı"ya istemem denenler], don?: '2026-12-28' (donduruldu, bu gün devam eder),
+//    hedefSira?: 20000 (programda yazılan hedef sıralama; net hedefi ondan bulunup hedefNetler'e yazılır),
 //    bittiGun?: { 'AYT|Fizik|Atışlar': '2026-12-28' } ("bitti mi?" sorusuna bitti denen gün; aralıklı tekrar buradan sayılır) }
 //  Dondurulunca dönüş gününden başlayan hafta hemen kurulup saklanır (dondur): o gün gelince kendiliğinden başlar.
 //  { id: '2026-12-23' (ilk günü), gunler: [{ tarih, deneme? (takvimde deneme var), gorevler: [is], yedek? }], yarim? (dondurulup bırakıldı) }, son 8 hafta durur
@@ -88,6 +89,65 @@ export function zorDersler(denemeler, alan) {
   };
   return programDersleri(alan).map((d) => ({ anahtar: d.anahtar, kayip: kayip(d) })).filter((x) => x.kayip > 0)
     .sort((a, b) => b.kayip - a.kayip).slice(0, 3).map((x) => x.anahtar);
+}
+
+// ---- Hedef ----
+
+// Hedef sıralamadan hedef net. [başarı sırası, TYT neti, AYT neti (dilde YDT)]: 2026 YKS yerleştirmesinde o sıraya yakın programlara son yerleşen
+// adayların netleri (YÖK Atlas, RehberPanda'nın "Kaç Net Gerekir" aktarımı; ~730 devlet/ücretsiz program), sıralamaya göre yumuşatıldı.
+// TYT puan türü: ÖSYM 2026 puan dağılımı, diploma notu 80 varsayımıyla. Her yıl yerleştirme sonuçlarıyla yenilenmeli (SIRALAMA_YILI).
+// TYT ile AYT ayrı yumuşatıldı: ikisi birlikte "tipik çift"tir. Diploma notundaki her 10 puan yaklaşık 2 TYT netine denk.
+export const SIRALAMA_YILI = 2026;
+const SIRALAMA_NET = {
+  AYT: [[100, 116, 78], [1000, 112, 76], [5000, 104, 74.5], [10000, 100.5, 72.5], [25000, 94, 68], [50000, 86.5, 61], [100000, 76.5, 49], [200000, 62.5, 32.5], [400000, 45.5, 17]],
+  'AYT-EA': [[1000, 92.5, 65.5], [5000, 80.5, 58], [10000, 76.5, 54], [25000, 69, 50.5], [50000, 65.5, 46], [100000, 60, 40], [200000, 51.5, 32], [400000, 41, 24.5]],
+  'AYT-SOZ': [[1000, 60, 69.5], [5000, 53, 65], [10000, 52, 59.5], [25000, 50, 53], [50000, 45, 48.5], [100000, 40, 43.5], [200000, 35.5, 36.5], [400000, 30, 27.5]],
+  YDT: [[5000, 72.5, 74], [10000, 59, 72], [25000, 46, 63], [50000, 39, 46.5]],
+  TYT: [[1000, 115], [10000, 105], [50000, 91], [100000, 81], [250000, 62.5], [500000, 47], [1000000, 30]],
+};
+// Yaklaşık sapma: üst sıralarda dar, aşağıda geniş; sözel ve dilde TYT neti çok dağınık
+const sapma = (alan, sira) => ({ tyt: ['AYT-SOZ', 'YDT'].includes(alan) ? 10 : sira <= 50000 ? 4 : 8, ayt: sira <= 50000 ? 3 : 6 });
+
+// { tyt, ayt?, sapma: { tyt, ayt }, disinda: 'ust' | 'alt' | null (tablonun dışında, en yakın uçtaki değer verildi) } ya da null (sıralama geçersiz)
+export function siralamadanNet(alan, sira) {
+  const tablo = SIRALAMA_NET[alan] ?? SIRALAMA_NET.TYT;
+  if (!(Number.isFinite(sira) && sira >= 1)) return null;
+  const [ilk, son] = [tablo[0], tablo.at(-1)];
+  const disinda = sira < ilk[0] ? 'ust' : sira > son[0] ? 'alt' : null;
+  const s = Math.min(son[0], Math.max(ilk[0], sira));
+  const i = Math.max(1, tablo.findIndex((x) => x[0] >= s));
+  const [a, b] = [tablo[i - 1], tablo[i]];
+  const t = a[0] === b[0] ? 0 : (Math.log(s) - Math.log(a[0])) / (Math.log(b[0]) - Math.log(a[0])); // sıralama logaritmik ölçekte
+  const ara = (k) => Math.round((a[k] + (b[k] - a[k]) * t) * 2) / 2;
+  return { tyt: ara(1), ...(a.length > 2 && { ayt: ara(2) }), sapma: sapma(alan, s), disinda };
+}
+
+const SON_HEDEF = 3; // hedefle kıyaslanan son deneme sayısı
+const bolumKaybi = (d, deneme) => {
+  const bolumler = deneme.bolumler.filter((b) => d.bolumuMu(b) && !cozulmemis(b));
+  if (!bolumler.length) return null;
+  const t = toplamlar({ bolumler });
+  return d.pay * (t.d + t.y + t.b - t.net);
+};
+// Hedef netle son denemeler arasındaki açık. { turler: { TYT: 0-1 (açığın hedefe oranı) }, dersler: Map(anahtar → çarpan) }.
+// Açık olan türde her dersin payı, son denemelerde kaçırdığı netin o dersin sorusuna oranıyla değişir (0,5 ile 2 kat):
+// hedefe en ucuz yol en çok net kaybedilen dersten geçer. Hedefi ya da denemesi olmayan türe dokunulmaz (zorlanılan dersler geçerli).
+export function hedefAcigi({ cevap, denemeler = [], hedefNetler = [] }) {
+  const turler = {};
+  const dersler = new Map();
+  for (const tur of programTurleri(cevap.alan)) {
+    const hedef = hedefNetler.find((x) => x.id === tur)?.net;
+    const son = sonDenemeler(denemeler, tur).slice(0, SON_HEDEF);
+    if (!hedef || !son.length) continue;
+    const ort = son.reduce((t, d) => t + toplamlar({ bolumler: d.bolumler.filter((b) => !cozulmemis(b)) }).net, 0) / son.length;
+    turler[tur] = Math.max(0, hedef - ort) / hedef;
+    if (!turler[tur]) continue;
+    for (const d of programDersleri(cevap.alan).filter((x) => x.tur === tur)) {
+      const l = son.map((x) => bolumKaybi(d, x)).filter((x) => x !== null);
+      if (l.length && d.soru) dersler.set(d.anahtar, 0.5 + 1.5 * Math.min(1, l.reduce((t, x) => t + x, 0) / l.length / d.soru));
+    }
+  }
+  return { turler, dersler };
 }
 
 // ---- Konu takibi ----
@@ -286,6 +346,12 @@ const sinavBosu = (cevap, tarih, basi) => sinavaGirer(cevap) && basi <= sonSinav
 const sinavDurumu = (cevap, son, gun) => (!sinavaGirer(cevap) || gun < SINAV_ONCESI || (son && son.id > sonSinav(cevap)) ? null
   : gun < YKS[0] ? 'yarin' : gun <= sonSinav(cevap) ? 'gun' : son ? 'bitti' : null);
 
+function hedefeGore(p, turler, alan) {
+  if (p === null || turler.TYT === undefined || turler[alan] === undefined) return p;
+  const [t, a] = [p * (1 + 2 * turler.TYT), (1 - p) * (1 + 2 * turler[alan])];
+  return Math.min(p + 0.15, Math.max(p - 0.15, t / (t + a)));
+}
+
 // Ders işlerinde TYT'nin payı; TYT öğrencisinde, sınava girmeyen 12'lide ya da sınavdan sonra null (soru sayısına göre kalır)
 function turPayi(cevap, gun) {
   if (cevap.alan === 'TYT') return null;
@@ -468,15 +534,18 @@ const AYNI = 'aynı konudan soru çöz'; // o gün aynı dersin ikinci işi (gun
 // Az sorulu derse haftada bir iş düşer, üç işlik konu bir aya yayılırdı: başlayan konu birkaç iş art arda sürer (KUME),
 // sonra sıra ötekilere geçer. Payını KUME işten çok aşan ders öne geçmez, haftanın en çok yarısı böyle dolar: yarım kalan konu
 // ne kadar çok olursa olsun Matematik ve Türkçe yerini korur. konuIsi: sıradaki konuya yapılan ve şimdi yazılan işler. haftalik: haftada kaç ders işi olduğu
-function dersDoldurucu({ cevap, denemeler, biten }, gecmis, gun, haftalik) {
+function dersDoldurucu({ cevap, denemeler, biten, hedefNetler }, gecmis, gun, haftalik) {
   const zor = zorDersler(denemeler, cevap.alan) ?? cevap.zor;
+  const acik = hedefAcigi({ cevap, denemeler, hedefNetler });
   let havuz = programDersleri(cevap.alan).map((d) => {
     const konu = siradakiKonu(cevap, d.anahtar, gun);
     const bitti = konu === '';
-    return { ...d, bitti, sayi: 0, konuIsi: konu ? gecmis.filter((g) => g.anahtar === d.anahtar && biten[g.id]?.konu === konu).length : 0, agirlik: d.soru * (zor.includes(d.anahtar) ? 2 : 1) * (bitti ? 0.6 : 1) };
+    const carpan = acik.dersler.get(d.anahtar) ?? (zor.includes(d.anahtar) ? 2 : 1); // hedefi olan türde açığa göre, yoksa zorlanılan ders
+    return { ...d, bitti, sayi: 0, konuIsi: konu ? gecmis.filter((g) => g.anahtar === d.anahtar && biten[g.id]?.konu === konu).length : 0, agirlik: d.soru * carpan * (bitti ? 0.6 : 1) };
   });
-  // TYT ile AYT arasındaki pay soru sayısından değil döneme göre (TYT_PAYI): soru sayısına bakılsa sayısalcının haftasının %60'ı TYT olurdu
-  const tytPayi = turPayi(cevap, gun);
+  // TYT ile AYT arasındaki pay soru sayısından değil döneme göre (TYT_PAYI): soru sayısına bakılsa sayısalcının haftasının %60'ı TYT olurdu.
+  // İki türde de hedef varsa, hedefine daha uzak olan tür en çok 15 puan daha fazla pay alır
+  const tytPayi = hedefeGore(turPayi(cevap, gun), acik.turler, cevap.alan);
   if (tytPayi !== null) {
     const top = (tyt) => havuz.filter((d) => (d.tur === 'TYT') === tyt).reduce((t, d) => t + d.agirlik, 0);
     const [t, a] = [top(true), top(false)];
@@ -684,6 +753,7 @@ export function programGecerliMi(l) {
     && k.carpan >= 0.4 && k.carpan <= 1.4 && [undefined, '11', '12', 'mezun'].includes(k.sinif) && (k.okulYili === undefined || sayi(k.okulYili, 2100)) && (k.don === undefined || gunMu(k.don))
     && (k.durum === undefined || (k.durum && typeof k.durum === 'object' && Object.values(k.durum).every((x) => x === 1 || x === 2)))
     && [k.one ?? [], k.gec ?? []].every((l) => Array.isArray(l) && yazi(...l))
+    && (k.hedefSira === undefined || (sayi(k.hedefSira, 3000000) && k.hedefSira > 0))
     && (k.bittiGun === undefined || (k.bittiGun && typeof k.bittiGun === 'object' && Object.values(k.bittiGun).every(gunMu)));
   const isMi = (x) => x && yazi(x.id, x.tur, x.ad) && sayi(x.dk, 1000) && belki(x.ders, x.konu, x.anahtar, x.tekrar) && (x.asama === undefined || sayi(x.asama, 9))
     && (x.denemeTur === undefined || Object.hasOwn(SINAVLAR, x.denemeTur));

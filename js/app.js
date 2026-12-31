@@ -14,7 +14,7 @@ import { EN_COK as GUNLUK_EN_COK, GUNLUK, gunlukGidisat, gunlukIsler, gunlukSure
 import { EN_KISA_SN, UZUN_SN, odakToplami, sayacYazisi, bransMi, gecenSn } from './odak.js';
 import { gununIsleri, seriDurumu, seriKaydi } from './seri.js';
 import { ATESLER, kutlamaAc, sahneCiz } from './maskot.js';
-import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gecikenHafta, gunEkle, haftaKur, haftayiToparla, konuDurumu, konuIsaretle, okulYili, oneAl, oneAlinacaklar, programDersleri, programDurumu, programGunu, programTurleri, sinifiGuncelle, siradakiKonu, takvimiYansit, tekrarlariEkle, yerelGun, calismaGunu, GUN_SONU_SAAT, yukAyarla, zorDersler } from './program.js';
+import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gecikenHafta, gunEkle, haftaKur, haftayiToparla, konuDurumu, konuIsaretle, okulYili, oneAl, oneAlinacaklar, programDersleri, programDurumu, programGunu, programTurleri, sinifiGuncelle, siradakiKonu, takvimiYansit, tekrarlariEkle, siralamadanNet, SIRALAMA_YILI, yerelGun, calismaGunu, GUN_SONU_SAAT, yukAyarla, zorDersler } from './program.js';
 
 const ana = document.getElementById('ana');
 
@@ -1594,9 +1594,9 @@ async function odakSayfasi() {
 
 async function programGirdisi(cevap) {
   const simdi = new Date();
-  const [denemeler, sorular, takvim, kayitlar, biten, gunluk] = await Promise.all([db.hepsi('denemeler'), db.hepsi('sorular'),
-    db.denemeTakvimi(), programKayitlari(), db.ayarGetir('gorevler'), db.gunlukSoru()]);
-  return { cevap: cevap ?? kayitlar.find((k) => k.id === CEVAP), denemeler, sorular, takvim, kayitlar, biten: biten ?? {}, gunlukDk: gunlukSuresi(gunluk),
+  const [denemeler, sorular, takvim, kayitlar, biten, gunluk, hedefNetler] = await Promise.all([db.hepsi('denemeler'), db.hepsi('sorular'),
+    db.denemeTakvimi(), programKayitlari(), db.ayarGetir('gorevler'), db.gunlukSoru(), db.hedefNetler()]);
+  return { cevap: cevap ?? kayitlar.find((k) => k.id === CEVAP), denemeler, sorular, takvim, kayitlar, biten: biten ?? {}, gunlukDk: gunlukSuresi(gunluk), hedefNetler,
     // Gün sonuna (04:00) kalan dakika: akşam kurulan program bugüne tam gün yazmasın
     bugun: bugun(), kalanDk: (GUN_SONU_SAAT * 60 - simdi.getHours() * 60 - simdi.getMinutes() + 1440) % 1440 || 1440 };
 }
@@ -1839,7 +1839,7 @@ async function programSayfasi() {
     ${acik ? dondurmaHtml(donuk ? c.don : null) : ''}
     <p class="soluk">${donuk ? 'Cevaplarını değiştirip kaydedersen program döneceğin günden başlayarak yeniden kurulur.'
       : acik ? 'Cevaplarını değiştirip kaydedersen program bugünden başlayarak yeniden kurulur. Bitirdiğin işler durur.'
-      : 'Altı soru, yaklaşık bir dakika. Her gün ne çalışacağın Bugün\'de yazar.'}</p>
+      : 'Altı soru, yaklaşık bir dakika; hedef sıralaman da varsa yedi. Her gün ne çalışacağın Bugün\'de yazar.'}</p>
     ${taslak ? '<p class="oneri" id="taslakNot">Kaydetmediğin cevapların duruyor. <button class="baglanti-dugme" type="button">Baştan al</button></p>' : ''}
     <form id="programForm" novalidate>
       <section class="kutu"><h3>1. Alanın ne?</h3>
@@ -1857,6 +1857,10 @@ async function programSayfasi() {
       <section class="kutu"><h3>6. Hangi günler deneme çözüyorsun?</h3>
         <p class="soluk kucuk">Kendi başına çözdüklerin; çözmüyorsan boş bırak. Dershanedekileri Bugün'deki Deneme takvimi'ne yaz, o günler kendiliğinden hafifler.</p>
         <div class="cipler gun-cipleri">${GUNLER.map((g, i) => cip(g, 'gun', i, c.denemeGunleri.includes(i), GUN_ADLARI[i])).join('')}</div></section>
+      <section class="kutu"><h3>7. Hedef sıralaman kaç? <span class="soluk kucuk">(isteğe bağlı)</span></h3>
+        <p class="soluk kucuk">Yazarsan net hedefin bulunur; program, son denemelerinde hedefine en uzak kaldığın derslere daha çok yer verir.</p>
+        <label class="kucuk">Başarı sırası<input type="text" inputmode="numeric" name="hedefSira" maxlength="9" placeholder="ör. 20000" value="${c.hedefSira ?? ''}"></label>
+        <p class="kucuk" id="hedefSonuc" aria-live="polite"></p></section>
       <p class="hata" id="programHata" role="alert" hidden></p>
       <section class="kutu" id="dersSor" hidden><h3 tabindex="-1">Derslerini seçmedin</h3>
         <p>Böyle kurarsan işlerde konu adı çıkmaz, "kaldığın konudan devam et" yazar. Sonra Haftalık program'dan da seçebilirsin.</p>
@@ -1977,6 +1981,17 @@ async function programSayfasi() {
       location.hash = '#/bugun';
     }
   });
+  // Hedef sıralama: yazdıkça bulunan netler görünür; kaydedilince hedef netlere de yazılır (haftayiKur onlara bakar)
+  const hedefYeri = document.getElementById('hedefSonuc');
+  const siraOku = () => { const m = form.elements.hedefSira.value.replace(/[.\s]/g, ''); return /^\d{1,7}$/.test(m) && Number(m) > 0 ? Number(m) : null; };
+  const hedefGoster = () => {
+    const sira = siraOku();
+    const n = sira && c.alan && siralamadanNet(c.alan, sira);
+    hedefYeri.innerHTML = !form.elements.hedefSira.value.trim() ? '' : !c.alan ? 'Önce alanını seç.' : !n ? 'Sıralamayı rakamla yaz, ör. 20000.' : siralamaNetYazisi(c.alan, n);
+  };
+  form.elements.hedefSira.addEventListener('input', hedefGoster);
+  form.addEventListener('click', (e) => { if (e.target.closest('[data-alan]')) hedefGoster(); });
+  hedefGoster();
   form.addEventListener('change', (e) => {
     const { one: ders } = e.target.dataset;
     if (!ders) return;
@@ -2023,7 +2038,14 @@ async function programSayfasi() {
     }
     dugme.disabled = true; // çift dokunuşta iki kez kurulmasın
     try {
-      const { kapali, ...cevap } = c;
+      const { kapali, hedefSira: _, ...cevap } = c;
+      const sira = siraOku();
+      const n = sira && siralamadanNet(cevap.alan, sira);
+      if (n) {
+        cevap.hedefSira = sira;
+        await db.hedefYaz('TYT', n.tyt);
+        if (n.ayt !== undefined && cevap.alan !== 'TYT') await db.hedefYaz(cevap.alan, n.ayt);
+      }
       await haftayiKur(cevap);
       location.hash = '#/bugun';
     } catch (err) {
@@ -5114,8 +5136,27 @@ function hedefHtml(g) {
     <button type="button" class="baglanti-dugme">Değiştir</button>`;
 }
 
-function hedefFormuAc(g, tur) {
+// "2026'da bu sıraya yerleşenler yaklaşık TYT 95, AYT 69 net yapmıştı" (programda ve hedef net formunda)
+function siralamaNetYazisi(alan, n) {
+  const aralik = (net, s) => `<b>${sayiYaz(net)}</b> (${sayiYaz(Math.max(0, net - s))}-${sayiYaz(net + s)})`;
+  const ikinci = n.ayt === undefined || alan === 'TYT' ? '' : `, ${alan === 'YDT' ? 'YDT' : 'AYT'} ${aralik(n.ayt, n.sapma.ayt)}`;
+  return `${SIRALAMA_YILI}'da bu sıraya yerleşenler yaklaşık TYT ${aralik(n.tyt, n.sapma.tyt)}${ikinci} net yapmıştı.${
+    n.disinda === 'ust' ? ' Bu kadar yüksek sıralama için az veri var, en üst değer yazıldı.' : n.disinda === 'alt' ? ' Bu sıralama için veri az, en yakın değer yazıldı.' : ''
+  } Diploma notun 80'den düşükse birkaç net fazlasını hedefle.`;
+}
+
+// Hedef net formunda sıralamanın hangi tabloyla çevrileceği: AYT türlerinde kendisi, TYT'de programdaki ya da son denemedeki alan
+async function hedefAlani(tur) {
+  if (tur !== 'TYT') return tur;
+  const alan = (await db.program()).find((k) => k.id === CEVAP)?.alan;
+  if (alan) return alan;
+  return (await db.hepsi('denemeler')).sort((a, b) => b.tarih.localeCompare(a.tarih)).find((d) => ALANLAR[d.tur] && d.tur !== 'TYT')?.tur ?? 'TYT';
+}
+
+async function hedefFormuAc(g, tur) {
   const yer = document.getElementById('hedefNet');
+  const alan = ALANLAR[tur] || tur === 'TYT' ? await hedefAlani(tur) : null; // MSÜ gibi türlerde sıralama tablosu yok
+  if (!yer?.isConnected) return; // bu arada başka sayfaya geçildi
   const enCok = enCokNet(tur);
   const kapat = () => {
     yer.innerHTML = hedefHtml(g);
@@ -5126,6 +5167,10 @@ function hedefFormuAc(g, tur) {
     <form class="siralama-mini" novalidate>
       <label>${esc(sinavAdi(tur))} hedefin, toplam net<input type="text" inputmode="decimal" name="net" maxlength="6" placeholder="En çok ${enCok}" value="${g.hedef ? sayiYaz(g.hedef) : ''}"></label>
       ${g.hedef ? '<p class="soluk kucuk">Silmek için kutuyu boşaltıp kaydet.</p>' : ''}
+      ${alan ? `<details class="siralamadan"><summary>Sıralamadan bul</summary>
+        <label>Hedef sıralaman<input type="text" inputmode="numeric" name="sira" maxlength="9" placeholder="ör. 20000"></label>
+        <p class="kucuk" data-sira-sonuc aria-live="polite"></p>
+        <label class="kucuk" data-ikinci hidden><input type="checkbox" name="ikinci" checked> <span></span></label></details>` : ''}
       <p class="hata kucuk" role="alert" hidden></p>
       <div class="satir">
         <button class="buton birincil" type="submit">Kaydet</button>
@@ -5135,6 +5180,20 @@ function hedefFormuAc(g, tur) {
   const form = yer.querySelector('form');
   form.elements.net.focus();
   form.querySelector('[data-vazgec]').addEventListener('click', kapat);
+  // Sıralama yazılınca bu türün neti kutuya gelir; öbür türün (TYT ↔ AYT) hedefi de istenirse birlikte kaydedilir
+  let ikinci = null;
+  form.elements.sira?.addEventListener('input', () => {
+    const m = form.elements.sira.value.replace(/[.\s]/g, '');
+    const n = /^\d{1,7}$/.test(m) && Number(m) > 0 ? siralamadanNet(alan, Number(m)) : null;
+    const sonuc = form.querySelector('[data-sira-sonuc]');
+    const kutu = form.querySelector('[data-ikinci]');
+    sonuc.innerHTML = !m ? '' : n ? siralamaNetYazisi(alan, n) : 'Sıralamayı rakamla yaz, ör. 20000.';
+    const buNet = n && (tur === 'TYT' ? n.tyt : n.ayt);
+    if (buNet !== undefined && buNet !== null && buNet !== false) form.elements.net.value = sayiYaz(buNet);
+    ikinci = !n ? null : tur === 'TYT' ? (alan !== 'TYT' && n.ayt !== undefined ? { tur: alan, net: n.ayt } : null) : { tur: 'TYT', net: n.tyt };
+    kutu.hidden = !ikinci;
+    if (ikinci) kutu.querySelector('span').textContent = `${sinavAdi(ikinci.tur)} hedefimi de ${sayiYaz(ikinci.net)} net yap`;
+  });
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     const hataYeri = form.querySelector('.hata');
@@ -5145,6 +5204,7 @@ function hedefFormuAc(g, tur) {
     if (!siliniyor && !(net > 0 && net <= enCok)) return hataYaz(`Hedefin 0'dan büyük, en çok ${enCok} olabilir.`);
     try {
       await db.hedefYaz(tur, siliniyor ? null : net);
+      if (!siliniyor && ikinci && form.elements.ikinci?.checked) await db.hedefYaz(ikinci.tur, ikinci.net);
     } catch (err) {
       return hataYaz('Kaydedilemedi: ' + err.message);
     }
