@@ -14,7 +14,7 @@ import { EN_COK as GUNLUK_EN_COK, GUNLUK, gunlukGidisat, gunlukIsler, gunlukSure
 import { EN_KISA_SN, UZUN_SN, odakToplami, sayacYazisi, bransMi, gecenSn } from './odak.js';
 import { gununIsleri, seriDurumu, seriKaydi } from './seri.js';
 import { ATESLER, kutlamaAc, sahneCiz } from './maskot.js';
-import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gecikenHafta, gunEkle, haftaKur, haftayiToparla, konuDurumu, konuIsaretle, okulYili, oneAl, oneAlinacaklar, programDersleri, programDurumu, programGunu, programTurleri, sinifiGuncelle, siradakiKonu, takvimiYansit, yerelGun, yukAyarla, zorDersler } from './program.js';
+import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gecikenHafta, gunEkle, haftaKur, haftayiToparla, konuDurumu, konuIsaretle, okulYili, oneAl, oneAlinacaklar, programDersleri, programDurumu, programGunu, programTurleri, sinifiGuncelle, siradakiKonu, takvimiYansit, tekrarlariEkle, yerelGun, yukAyarla, zorDersler } from './program.js';
 
 const ana = document.getElementById('ana');
 
@@ -1157,7 +1157,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
         <button class="buton" type="button" data-plansiz>Plansız devam et</button></div>
     </section>` : ''}
     ${planYolda && !ilk && !tekrarVar ? '' : siradaki}
-    ${konuBitti ? `<p class="kucuk soluk" role="status">${esc(konuBitti)} bitti diye işaretlendi. Yanlışsa <a href="#/program">Haftalık program</a>'dan düzelt.</p>` : ''}
+    ${konuBitti ? `<p class="kucuk soluk" role="status">${esc(konuBitti)} bitti diye işaretlendi. Unutmaman için ertesi gün, bir hafta ve üç hafta sonra kısa tekrarı gelecek. Yanlışsa <a href="#/program">Haftalık program</a>'dan düzelt.</p>` : ''}
     ${haftaNotu?.gun === bugun() && program.hafta ? `<p class="kucuk soluk hafta-notu" role="status">${haftaNotu.yazi}</p>` : ''}
     ${ilerleme}
     ${sonra.length || tekrarSatiri ? `<h2 class="gizli-yazi">Sonra</h2>
@@ -1197,7 +1197,7 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
     // Konunun durumu biliniyorsa ve bugün o dersten başka iş kalmadıysa bitip bitmediği sorulur
     const anahtar = g.kendi ? `${g.sinav}|${g.ders}` : g.anahtar;
     const konu = !g.kendi ? g.calisilan : g.tur === 'tekrar' && [0, 1].includes(konuDurumu(program.cevap, anahtar, g.konu)) ? g.konu : '';
-    const sor = konu && (g.kendi || !yapilacak.some((x) => x.id !== g.id && x.anahtar === anahtar));
+    const sor = konu && (g.kendi || !yapilacak.some((x) => x.id !== g.id && !x.tekrar && x.anahtar === anahtar));
     await gorevIsle(g.id, { bitti: new Date().toISOString(), ...(g.calisilan !== undefined && { konu: g.calisilan }) }, sor ? { anahtar, konu } : null);
   }));
   yer.querySelectorAll('.one-alinir').forEach((li) => li.addEventListener('click', async (e) => {
@@ -1226,24 +1226,24 @@ async function bugunCiz({ yeniBiten = null, kapatilan = null, cozulen = null, to
     const saat = setInterval(() => (isSayac.isConnected ? isSayac.textContent = sayacYazisi(gecenSn(sureler[ilk.id])) : clearInterval(saat)), 1000);
   }
   // Programın cevaplarını değiştiren düğmeler: yazılamazsa düğmeler açılır, nedeni söylenir
-  const cevapDugmesi = (secici, degistir, sonra = () => ({})) => yer.querySelectorAll(secici).forEach((dugme) => dugme.addEventListener('click', async () => {
+  const cevapDugmesi = (secici, degistir, sonra = () => ({}), listeye) => yer.querySelectorAll(secici).forEach((dugme) => dugme.addEventListener('click', async () => {
     if (dugme.disabled) return;
     const kap = dugme.closest('li, section');
     const dugmeler = [...kap.querySelectorAll('button')];
     dugmeler.forEach((d) => { d.disabled = true; });
     try {
-      await db.programCevabi((c) => degistir(c, dugme.dataset));
+      await db.programCevabi((c) => degistir(c, dugme.dataset), listeye);
     } catch (err) {
       return yazilamadi(dugmeler, kap.lastElementChild, err);
     }
     await bugunCiz(sonra(dugme.dataset));
   }));
-  cevapDugmesi('[data-konu-durum]', (c, v) => konuIsaretle(c, konuSor.anahtar, konuSor.konu, Number(v.konuDurum)),
+  cevapDugmesi('[data-konu-durum]', (c, v) => konuIsaretle(c, konuSor.anahtar, konuSor.konu, Number(v.konuDurum), bugun()),
     (v) => {
       konuSorusu = null;
       // Konuları işaretlenmemiş derste yalnızca öne alma düşer (konuIsaretle), "işaretlendi" denmez
       return { konuBitti: v.konuDurum === '2' && konuDurumu(program.cevap, konuSor.anahtar, konuSor.konu) !== null ? konuSor.konu : '' };
-    });
+    }, (l) => tekrarlariEkle(l, biten, bugun()));
   cevapDugmesi('[data-one-al]', (c, v) => oneAl(c, v.oneAl));
   cevapDugmesi('[data-one-alma]', (c, v) => ({ ...c, gec: [...(c.gec ?? []), v.oneAlma] }));
   yer.querySelectorAll('[data-hafta]').forEach((dugme) => dugme.addEventListener('click', async () => {
@@ -1672,7 +1672,7 @@ function kacanKutusu({ kacan }, satir, toparlandi, acik) {
   if (!kacan.length) return bilgi && `<section class="kutu eksikler">${bilgi}</section>`;
   return `<section class="kutu eksikler" aria-labelledby="kacanBaslik">
       <h2 id="kacanBaslik">Önceki günlerden ${kacan.length} iş kaldı</h2>
-      <p class="soluk kucuk">Yaptıysan işaretle. Yapamadıysan haftanı toparla: önemli olanlar önündeki günlere dağıtılır, sığmayanlar çıkar.</p>
+      <p class="soluk kucuk">Yaptıysan işaretle. Yapamadıysan haftanı toparla: işler önündeki günlere dağıtılır, sığmazsa en çok iş biriken dersten kısılır.</p>
       <button class="buton birincil genis" type="button" data-toparla>Haftayı toparla</button>
       <details class="kacan-isler" id="kacanIsler"${acik ? ' open' : ''}><summary>Kalan işleri göster</summary><ul class="gorevler">${kacan.map(satir).join('')}</ul></details>
       ${bilgi}
@@ -1966,6 +1966,8 @@ async function programSayfasi() {
       dersSor(false);
       document.getElementById('bitisKutu').scrollIntoView({ block: 'start' });
     } else if ('programKapat' in v) {
+      // Yanlışlıkla basılmasın: geri açmak yeni bir hafta kurar, bu haftanın yapılmayan işleri gider
+      if (!confirm('Programın kapansın mı? Bugün\'de iş çıkmaz, seri de sayılmaz. İstediğin zaman buradan yeniden kurabilirsin.')) return;
       b.disabled = true;
       try {
         const { don, ...cevap } = c;

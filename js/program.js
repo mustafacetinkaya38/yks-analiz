@@ -4,11 +4,12 @@
 // 'program' ayarı bir listedir:
 //  { id: 'cevap', alan, saat: [7 gün, Pazartesi önce], bitis: { 'TYT|Fizik': 0-3 }, zor: ['TYT|Fizik'], tarz: 'tek' | 'karisik',
 //    denemeGunleri: [0-6], carpan, kapali?, sinif?: '11' | '12' | 'mezun', durum?: { 'AYT|Fizik|Atışlar': 1 (biraz) | 2 (bitti) },
-//    one?: [öne alınan konular], gec?: ["öne alalım mı"ya istemem denenler], don?: '2026-12-28' (donduruldu, bu gün devam eder) }
+//    one?: [öne alınan konular], gec?: ["öne alalım mı"ya istemem denenler], don?: '2026-12-28' (donduruldu, bu gün devam eder),
+//    bittiGun?: { 'AYT|Fizik|Atışlar': '2026-12-28' } ("bitti mi?" sorusuna bitti denen gün; aralıklı tekrar buradan sayılır) }
 //  Dondurulunca dönüş gününden başlayan hafta hemen kurulup saklanır (dondur): o gün gelince kendiliğinden başlar.
 //  { id: '2026-12-23' (ilk günü), gunler: [{ tarih, deneme? (takvimde deneme var), gorevler: [is], yedek? }], yarim? (dondurulup bırakıldı) }, son 8 hafta durur
 //  yedek: takvime deneme girilince o günden çıkan işler; deneme silinince geri gelir
-//  is: { id, tur: 'calis' | 'deneme', ad, dk, anahtar? (ders işi), denemeTur?, sabit? }; v1.89'un haftalarında ders ve konusu olan 'tekrar' işleri de var
+//  is: { id, tur: 'calis' | 'deneme', ad, dk, anahtar? (ders işi), denemeTur?, sabit?, tekrar?: konu, asama?: 0-2 (aralıklı tekrar işi) }; v1.89'un haftalarında ders ve konusu olan 'tekrar' işleri de var
 // Ders işinin konusu kayda yazılmaz, gösterilirken bulunur (adla): konu bitince haftanın kalanı kendiliğinden sıradakine geçer.
 // Denemedeki yanlıştan kendiliğinden iş yazılmaz; konuyu öğrenci ekler (kullanıcı kararı, 2026-12-23).
 // Biten işler öbürleri gibi 'gorevler' ayarında durur.
@@ -28,6 +29,14 @@ const KUME = 3;           // az sorulu derste bir konunun işleri kaç tane art 
 const EN_AZ_DK = 20;      // bundan az yer kalan güne ders işi yazılmaz
 const DENEME_DK = { TYT: 165, YDT: 120 }; // AYT'ler 180
 const INCELE = { tur: 'calis', ad: 'Denemeni gir, yapamadığın soruları ekle', dk: 30, sabit: true };
+// Aralıklı tekrar: bitti denen konu 1, 7 ve 21 gün sonra kısa bir soru çözümüyle yeniden gelir (Cepeda vd. 2008, Dunlosky vd. 2013).
+// Her aşama bir öncekinin bittiği günden sayılır; yapılmayan tekrar sıradaki haftaya da geçer. Günde en çok bir tekrar, iki işten az olan güne hiç.
+export const TEKRAR_ARALIGI = [1, 7, 21];
+// Sınava giren sayısal, EA, sözel ve dil öğrencisinde ders işlerinin TYT'ye düşen payı, aya göre (ay: 1-12). Koçların ortak önerisinden
+// yumuşatıldı: yaz TYT ağırlıklı, sonbaharda AYT öne geçer, ocak-mart AYT'nin en yoğun dönemi, nisan-mayısta ikisi denk.
+// 11. sınıf AYT'ye giremez, konuları okulda yeni işlenir: TYT ağırlıklı kalır.
+const TYT_PAYI = { 1: 0.35, 2: 0.35, 3: 0.35, 4: 0.5, 5: 0.5, 6: 0.5, 7: 0.6, 8: 0.6, 9: 0.6, 10: 0.45, 11: 0.45, 12: 0.45 };
+const TYT_PAYI_11 = 0.7;
 
 // Zaman damgasından yerel "YYYY-AA-GG" (UTC'ye çevirince gece yarısı bir gün kaymasın)
 export function yerelGun(ms) {
@@ -151,14 +160,24 @@ export function siradakiKonu(cevap, anahtar, gun) {
 }
 
 // "Konu bitti mi?" cevabı (1 ya da 2). Dersin bütün konuları bitince ders de biter. Konuları işaretlenmemiş derste yalnızca öne alınan düşer.
-export function konuIsaretle(cevap, anahtar, konu, yeni) {
+// gun verilirse bitti denen konunun günü yazılır, aralıklı tekrar oradan sayılır (bittiYaz)
+export function konuIsaretle(cevap, anahtar, konu, yeni, gun = null) {
   const one = (cevap.one ?? []).filter((k) => yeni !== 2 || k !== `${anahtar}|${konu}`);
+  cevap = bittiYaz(cevap, `${anahtar}|${konu}`, yeni === 2 ? gun : null);
   if (konuDurumu(cevap, anahtar, konu) === null) return { ...cevap, one };
   const durum = Object.fromEntries(Object.entries(cevap.durum ?? {}).filter(([k]) => !k.startsWith(`${anahtar}|`)));
   const konular = dersKonulari(anahtar);
   const yeniDurum = (k) => (k === konu ? yeni : konuDurumu(cevap, anahtar, k));
   for (const k of konular) if (yeniDurum(k)) durum[`${anahtar}|${k}`] = yeniDurum(k);
   return { ...cevap, one, durum, bitis: { ...cevap.bitis, [anahtar]: konular.every((k) => yeniDurum(k) === 2) ? 3 : 1 } };
+}
+
+// Konunun bittiği gün; null ise silinir (konu yeniden "biraz" oldu)
+function bittiYaz(cevap, k, gun) {
+  const { [k]: _, ...kalan } = cevap.bittiGun ?? {};
+  const bittiGun = gun ? { ...kalan, [k]: gun } : kalan;
+  if (!Object.keys(bittiGun).length) { const { bittiGun: __, ...c } = cevap; return c; }
+  return { ...cevap, bittiGun };
 }
 
 // İki cihazda ayrı ayrı işaretlenen konular (hesap.js birlestir). taban: ikisinin en son aynı olduğu cevap; sonuc: alan, saat gibi
@@ -192,7 +211,16 @@ export function konulariBirlestir(taban, yerel, uzak, sonuc) {
     const [t, y, u] = [taban, yerel, uzak].map((c) => c[ad] ?? []);
     return [...new Set([...y, ...u])].filter((k) => (y.includes(k) && u.includes(k)) || !t.includes(k));
   };
-  return { ...sonuc, bitis, durum, one: liste('one'), gec: liste('gec') };
+  // Bitti günleri: iki taraftakiler birleşir, aynı konuda daha yeni gün kalır; artık bitmemiş konununki düşer
+  const gunler = {};
+  for (const c of [uzak, yerel]) for (const [k, g] of Object.entries(c.bittiGun ?? {})) if (!(gunler[k] >= g)) gunler[k] = g;
+  const { bittiGun: _, ...temiz } = sonuc;
+  const birlesik = { ...temiz, bitis, durum, one: liste('one'), gec: liste('gec') };
+  for (const k of Object.keys(gunler)) {
+    const [tur, ders, konu] = k.split('|');
+    if ([0, 1].includes(konuDurumu(birlesik, `${tur}|${ders}`, konu))) delete gunler[k];
+  }
+  return { ...birlesik, ...(Object.keys(gunler).length && { bittiGun: gunler }) };
 }
 
 export const oneAl = (cevap, konu) => ({ ...cevap, one: [konu, ...(cevap.one ?? []).filter((k) => k !== konu)] });
@@ -225,6 +253,7 @@ const dersBitti = (cevap, anahtar) => dersKonulari(anahtar).length > 0 && dersKo
 // Çalışılacak konu kalmadıysa: bütün konuları biten derse branş denemesi (tur 'soru': süre, doğru ve yanlış sorulur), öbürüne karışık test
 // bransi: branş denemesi olabilecek işler (bransIsleri)
 function adla(x, cevap, biten, gun, bransi) {
+  if (x.tekrar) return x; // aralıklı tekrar işinin konusu kendi adında yazar
   const konu = !x.anahtar || !cevap ? null : biten[x.id] ? biten[x.id].konu : siradakiKonu(cevap, x.anahtar, gun);
   if (konu == null) return x;
   const brans = !konu && (biten[x.id] ? biten[x.id].dogru !== undefined : bransi.has(x.id) && dersBitti(cevap, x.anahtar));
@@ -235,7 +264,7 @@ function adla(x, cevap, biten, gun, bransi) {
 // Bir günde aynı dersten en çok bir branş denemesi: o gün bitmişi varsa hiç, yoksa ilk iş; kalanı karışık test
 const bransIsleri = (hafta, biten) => new Set((hafta?.gunler ?? []).flatMap((g) => {
   const dersi = new Set(g.gorevler.filter((x) => biten[x.id]?.dogru !== undefined).map((x) => x.anahtar));
-  return g.gorevler.filter((x) => x.anahtar && !biten[x.id] && !dersi.has(x.anahtar) && dersi.add(x.anahtar)).map((x) => x.id);
+  return g.gorevler.filter((x) => x.anahtar && !x.tekrar && !biten[x.id] && !dersi.has(x.anahtar) && dersi.add(x.anahtar)).map((x) => x.id);
 }));
 
 // YKS'deki sınava giren mi: 11. sınıf girmez, o temmuzda 12'ye geçen de girmemiştir (sinifiGuncelle)
@@ -248,6 +277,14 @@ const sinavBosu = (cevap, tarih, basi) => sinavaGirer(cevap) && basi <= sonSinav
 // 'yarin': yarın sınav, 'gun': bugün sınav, 'bitti': sınav geçti ve program yeniden kurulmadı, null: hiçbiri
 const sinavDurumu = (cevap, son, gun) => (!sinavaGirer(cevap) || gun < SINAV_ONCESI || (son && son.id > sonSinav(cevap)) ? null
   : gun < YKS[0] ? 'yarin' : gun <= sonSinav(cevap) ? 'gun' : son ? 'bitti' : null);
+
+// Ders işlerinde TYT'nin payı; TYT öğrencisinde, sınava girmeyen 12'lide ya da sınavdan sonra null (soru sayısına göre kalır)
+function turPayi(cevap, gun) {
+  if (cevap.alan === 'TYT') return null;
+  if (cevap.sinif === '11') return TYT_PAYI_11;
+  if (cevap.sinif && !sinavaGirer(cevap)) return null;
+  return TYT_PAYI[Number(gun.slice(5, 7))];
+}
 
 const haftalar = (kayitlar) => kayitlar.filter((k) => k.id !== CEVAP).sort((a, b) => a.id.localeCompare(b.id));
 const isleri = (hafta) => hafta.gunler.flatMap((g) => g.gorevler.map((x) => ({ ...x, tarih: g.tarih })));
@@ -321,7 +358,7 @@ function gunKur(cevap, tarih, { gunluk = 0, takvimli = false, ev = null, bitenle
     adet = kalan >= 45 ? 1 : 0;
     dk = yuvarla(Math.min(60, kalan));
   } else {
-    const net = saat * PAY * cevap.carpan;
+    const net = Math.min(saat, saat * PAY * cevap.carpan); // "Azdı" ne kadar denirse densin öğrencinin verdiği saati aşmaz
     adet = saat < EN_AZ_DK ? 0 : net < 40 ? 1 : Math.min(4, Math.max(2, Math.round(net / 50)));
     dk = yuvarla(net / (adet || 1));
   }
@@ -339,6 +376,65 @@ function girildiMi(g, biten) {
 const girilecekVar = (hafta, { biten, denemeler }, gun) => !!hafta && hafta.gunler.some((g) => g.tarih <= gun && !g.deneme
   && g.gorevler.some((x) => x.ad === INCELE.ad && !biten[x.id]) && !g.gorevler.some((x) => x.denemeTur && !biten[x.id])
   && !denemeler.some((d) => d.tarih === g.tarih));
+
+// Deneme günü seçilen günün saati denemeye ve incelemesine yetiyor mu; yetmeyen güne (0 saatlik dinlenme günü de) 3 saatlik deneme yazılmaz
+const denemeyeYeter = (cevap, tarih, tur, gunlukDk = 0) => cevap.saat[haftaGunu(tarih)] * 60 - gunlukDk >= denemeDk(tur) + INCELE.dk; // haftayiToparla da böyle
+
+// Evde çözülüp girilmemiş deneme için "Denemeni gir" ilk güne eklenir; günün yükü artmasın diye bir ders işi yer açar (tek işlik gün hariç)
+function inceleEkle(g) {
+  g.sabit.push(INCELE);
+  if (g.adet >= 2) g.adet--;
+}
+
+// Aralıklı tekrarı gelen konular, en erkenden: [{ anahtar, konu, asama, gun: gelebileceği ilk gün }]. isler: bütün haftaların işleri.
+// Aşama, bitti gününden sonra bitirilen tekrar işlerinden sayılır; konu yeniden "biraz" denirse tekrarı düşer
+export function gelenTekrarlar(cevap, isler, biten, gun) {
+  return Object.entries(cevap.bittiGun ?? {}).flatMap(([k, bitti]) => {
+    const [tur, ders, konu] = k.split('|');
+    const anahtar = `${tur}|${ders}`;
+    if ([0, 1].includes(konuDurumu(cevap, anahtar, konu)) || !dersKonulari(anahtar).includes(konu)) return [];
+    const yapilan = isler.filter((x) => x.tekrar === konu && x.anahtar === anahtar && biten[x.id] && yerelGun(biten[x.id].bitti) >= bitti);
+    const asama = yapilan.reduce((m, x) => Math.max(m, (x.asama ?? 0) + 1), 0);
+    if (asama >= TEKRAR_ARALIGI.length) return [];
+    const son = asama ? yapilan.filter((x) => (x.asama ?? 0) === asama - 1).map((x) => yerelGun(biten[x.id].bitti)).sort().at(-1) : bitti;
+    return [{ anahtar, konu, asama, gun: gunEkle(son, TEKRAR_ARALIGI[asama]) }];
+  }).filter((t) => t.gun <= gunEkle(gun, 6)).sort((a, b) => a.gun.localeCompare(b.gun) || a.konu.localeCompare(b.konu));
+}
+
+// Gelen tekrarları günlere koyar: gününde ya da ilk uygun günde, günde en çok bir tane, iki işten az olan güne hiç (yeni konu yerini korusun)
+function tekrarlariYerlestir(gunler, cevap, isler, biten, gun) {
+  const dersler = programDersleri(cevap.alan);
+  for (const t of gelenTekrarlar(cevap, isler, biten, gun)) {
+    const ders = dersler.find((d) => d.anahtar === t.anahtar);
+    const g = ders && gunler.find((x) => x.tarih >= t.gun && x.adet >= 2 && !x.isler.some((y) => y.tekrar));
+    if (!g) continue;
+    g.isler.push({ tur: 'calis', anahtar: t.anahtar, tekrar: t.konu, asama: t.asama, ad: `${ders.ad}: ${t.konu} tekrarı, karışık soru çöz`, dk: g.dk });
+    g.adet--;
+  }
+}
+
+// Hafta sürerken bitti denen konunun tekrarı o haftaya girer: gününde ya da sonraki ilk günde, yapılmamış bir ders işinin (günün sonuncusu) yerine.
+// Günün yükü değişmez; bugünün işlerine dokunulmaz (seri). liste: 'program' ayarı. Değişen haftayla listeyi döner.
+export function tekrarlariEkle(liste, biten, gun, damga = Date.now().toString(36)) {
+  const cevap = liste.find((k) => k.id === CEVAP);
+  const { hafta } = cevap ? programDurumu(liste, biten, gun) : {};
+  if (!hafta) return liste;
+  const kimlik = kimlikci(`t${damga}`);
+  const dersler = programDersleri(cevap.alan);
+  const gunler = hafta.gunler.map((g) => ({ ...g, gorevler: [...g.gorevler] }));
+  const bekleyen = new Set(isleri(hafta).filter((x) => x.tekrar && !biten[x.id]).map((x) => `${x.anahtar}|${x.tekrar}`));
+  for (const t of gelenTekrarlar(cevap, haftalar(liste).flatMap(isleri), biten, gun)) {
+    const ders = dersler.find((d) => d.anahtar === t.anahtar);
+    if (!ders || bekleyen.has(`${t.anahtar}|${t.konu}`)) continue;
+    const yerine = (g) => g.gorevler.filter((x) => x.anahtar && !x.tekrar && !x.sabit && !biten[x.id]);
+    const g = gunler.find((x) => x.tarih > gun && x.tarih >= t.gun && !x.deneme && yerine(x).length >= 2 && !x.gorevler.some((y) => y.tekrar));
+    if (!g) continue;
+    const eski = yerine(g).at(-1);
+    g.gorevler[g.gorevler.indexOf(eski)] = { id: kimlik(), tur: 'calis', anahtar: t.anahtar, tekrar: t.konu, asama: t.asama, ad: `${ders.ad}: ${t.konu} tekrarı, karışık soru çöz`, dk: eski.dk };
+    bekleyen.add(`${t.anahtar}|${t.konu}`);
+  }
+  return liste.map((k) => (k.id === hafta.id ? { ...hafta, gunler } : k));
+}
 
 // Kuyruktaki işleri sırasını bozmadan günlere eşit dağıtır, boş kalan yeri doldur(o günün işleri) ile tamamlar
 function yerlestir(gunler, kuyruk, doldur = () => null) {
@@ -371,13 +467,17 @@ function dersDoldurucu({ cevap, denemeler, biten }, gecmis, gun, haftalik) {
     const bitti = konu === '';
     return { ...d, bitti, sayi: 0, konuIsi: konu ? gecmis.filter((g) => g.anahtar === d.anahtar && biten[g.id]?.konu === konu).length : 0, agirlik: d.soru * (zor.includes(d.anahtar) ? 2 : 1) * (bitti ? 0.6 : 1) };
   });
-  const odak = cevap.tarz === 'tek' && havuz.filter((d) => !d.bitti).sort((a, b) => b.agirlik - a.agirlik)[0];
-  if (odak) { // yarım kalan tek ders, yanında yalnızca bitenlerin testi (üçte bir)
-    havuz = [odak, ...havuz.filter((d) => d.bitti)];
-    odak.agirlik = 2 * havuz.slice(1).reduce((t, d) => t + d.agirlik, 0) || 1;
-  } else {
-    for (const g of gecmis) for (const d of havuz) if (d.anahtar === g.anahtar) d.sayi++;
+  // TYT ile AYT arasındaki pay soru sayısından değil döneme göre (TYT_PAYI): soru sayısına bakılsa sayısalcının haftasının %60'ı TYT olurdu
+  const tytPayi = turPayi(cevap, gun);
+  if (tytPayi !== null) {
+    const top = (tyt) => havuz.filter((d) => (d.tur === 'TYT') === tyt).reduce((t, d) => t + d.agirlik, 0);
+    const [t, a] = [top(true), top(false)];
+    if (t && a) for (const d of havuz) d.agirlik *= d.tur === 'TYT' ? tytPayi / t : (1 - tytPayi) / a;
   }
+  // "Tek tek bitirerek": en ağır yarım ders haftanın yaklaşık %60'ını alır, kalanı öbür derslere; hepsi tek derse giderse öbürleri unutulur
+  const odak = cevap.tarz === 'tek' && havuz.filter((d) => !d.bitti).sort((a, b) => b.agirlik - a.agirlik)[0];
+  if (odak) odak.agirlik = 1.5 * havuz.filter((d) => d !== odak).reduce((t, d) => t + d.agirlik, 0) || 1;
+  for (const g of gecmis) for (const d of havuz) if (d.anahtar === g.anahtar) d.sayi++;
   const toplam = havuz.reduce((t, d) => t + d.agirlik, 0);
   let n = havuz.reduce((t, d) => t + d.sayi, 0);
   const eksik = (d) => d.agirlik / toplam * n - d.sayi;
@@ -400,7 +500,7 @@ function gunYaz(g, eskiler, kimlik) {
   const gorulen = new Set(eskiler.map((x) => x.anahtar));
   const isler = [...g.sabit, ...g.isler].map((x) => {
     const is = { ...x, id: x.id ?? kimlik() };
-    if (!x.anahtar || x.ad.endsWith(TEST)) return is;
+    if (!x.anahtar || x.tekrar || x.ad.endsWith(TEST)) return is;
     const ne = gorulen.has(x.anahtar) ? AYNI : DEVAM;
     gorulen.add(x.anahtar);
     return { ...is, ad: `${x.ad.split(': ')[0]}: ${ne}` };
@@ -438,10 +538,12 @@ export function haftaKur(girdi, gun, damga = Date.now().toString(36), simdi = gu
     const takvimli = takvim.some((x) => x.tarih === tarih) || (tarih === gun && !!takvimGunu);
     let ev = tarih === gun ? bugunDeneme : null;
     const siradaki = (tarih === gun && yazili) || sonrakiTur(turler, tur);
-    if (!takvimli && !ev && cevap.denemeGunleri.includes(haftaGunu(tarih)) && (kalan >= denemeDk(siradaki) || (tarih === gun && yazili))) ev = tur = siradaki;
+    if (!takvimli && !ev && cevap.denemeGunleri.includes(haftaGunu(tarih))
+      && ((kalan >= denemeDk(siradaki) && denemeyeYeter(cevap, tarih, siradaki, gunlukDk)) || (tarih === gun && yazili))) ev = tur = siradaki;
     return gunKur(cevap, tarih, { gunluk: gunlukDk, takvimli, ev, bitenler: tarih === gun ? bugunBiten : [], girildi: tarih === gun && girildiMi(denemeGunu, biten), kalanDk: kalan });
   });
-  if (girilecekVar(haftalar(kayitlar).filter((h) => h.id <= gun).at(-1), girdi, gun) && !gunler[0].sabit.includes(INCELE)) gunler[0].sabit.push(INCELE);
+  if (girilecekVar(haftalar(kayitlar).filter((h) => h.id <= gun).at(-1), girdi, gun) && !gunler[0].sabit.includes(INCELE)) inceleEkle(gunler[0]);
+  tekrarlariYerlestir(gunler, cevap, haftalar(kayitlar).flatMap(isleri), biten, gun);
   yerlestir(gunler, [], dersDoldurucu(girdi, gecmis, gun, gunler.reduce((t, g) => t + g.adet, 0)));
   const kimlik = kimlikci(damga);
   const tasinan = bugunBiten.map(({ tarih, ...x }) => x);
@@ -473,6 +575,18 @@ export const bekleyenleriSil = (liste, gun = yerelGun(Date.now())) => {
   return liste.filter((k) => k.id === CEVAP || k.id <= gun || k.id === don);
 };
 
+// Sığmayan işler, en çok iş biriken dersin sonuncularından çıkar (tekrar işi en son); sıra bozulmaz. Böylece bir ders tümden düşmez
+function kis(kuyruk, yer) {
+  const l = [...kuyruk];
+  while (l.length > Math.max(0, yer)) {
+    const say = (a) => l.filter((x) => x.anahtar === a).length;
+    const enCok = l.reduce((m, x) => (say(x.anahtar) > say(m.anahtar) ? x : m), l[0]).anahtar;
+    const aday = l.filter((x) => x.anahtar === enCok);
+    l.splice(l.lastIndexOf(aday.filter((x) => !x.tekrar).at(-1) ?? aday.at(-1)), 1);
+  }
+  return l;
+}
+
 // "Haftayı toparla": süren haftanın bütün yapılmamış işlerini bugünden sonuna yeniden dağıtır; günler ağırlaşmaz, sığmayan işler
 // çıkar. Kaçan deneme saati yeten boş bir güne geçer, öyle bir gün yoksa sigmayanDeneme'de söylenir.
 export function haftayiToparla(girdi, gun, damga = Date.now().toString(36)) {
@@ -492,9 +606,9 @@ export function haftayiToparla(girdi, gun, damga = Date.now().toString(36)) {
     const denemeninGunu = takvimli || g.gorevler.some((x) => x.denemeTur) ? g : hafta.gunler.find((x) => x.tarih === bitenler.find((y) => y.denemeTur)?.tarih);
     return gunKur(cevap, g.tarih, { gunluk: gunlukDk, takvimli, ev, bitenler, girildi: girildiMi(denemeninGunu, biten), kalanDk: kalan });
   });
-  if (girilecekVar(hafta, girdi, gun) && !gunler[0].sabit.includes(INCELE)) gunler[0].sabit.push(INCELE);
+  if (girilecekVar(hafta, girdi, gun) && !gunler[0].sabit.includes(INCELE)) inceleEkle(gunler[0]);
   const yer = gunler.reduce((t, g) => t + g.adet, 0);
-  yerlestir(gunler, duran.filter((x) => !x.sabit).map(({ tarih, ...x }) => x).slice(0, yer));
+  yerlestir(gunler, kis(duran.filter((x) => !x.sabit).map(({ tarih, ...x }) => x), yer));
   const yeni = new Map(gunler.map((g) => [g.tarih, g]));
   const kimlik = kimlikci(damga);
   // Yeniden yazılan deneme ve inceleme eski kimliğini korur: önce kendi günündeki, sonra kaçanlar. Yoksa kaçan günün serisi geri gelemez
@@ -528,8 +642,9 @@ export function takvimiYansit(girdi, gun, tarihler, damga = Date.now().toString(
     // Yedeği yoksa deneme, hafta kurulurken takvimdeydi: günün normal hali şimdi hesaplanır. Tür, haftadaki sıradaki denemeninkinden farklı olsun
     const komsu = hepsi.find((x) => x.denemeTur && x.tarih > g.tarih)?.denemeTur
       ?? sonDenemeTuru([...haftalar(kayitlar).filter((h) => h.id !== hafta.id).flatMap(isleri), ...hepsi.filter((x) => x.tarih < g.tarih)]);
+    const yeniTur = sonrakiTur(programTurleri(cevap.alan), komsu);
     const ev = [...bitmis, ...duran].find((x) => x.denemeTur)?.denemeTur ?? (!yedek && cevap.denemeGunleri.includes(haftaGunu(g.tarih))
-      ? sonrakiTur(programTurleri(cevap.alan), komsu) : null);
+      && denemeyeYeter(cevap, g.tarih, yeniTur, gunlukDk) ? yeniTur : null);
     const yeni = gunKur(cevap, g.tarih, { gunluk: gunlukDk, takvimli, ev, kalanDk: g.tarih === gun ? kalanDk : Infinity, girildi: girildiMi({ ...g, yedek }, biten),
       bitenler: [...bitmis, ...(g.tarih === gun ? hepsi.filter((x) => x.tarih < gun && bugunBittiMi(x, biten, gun)) : [])] });
     yerlestir([yeni], duran.filter((x) => !x.sabit).slice(0, yeni.adet), takvimli ? undefined : dersDoldurucu(girdi, haftalar(kayitlar).flatMap(isleri), gun, isleri(hafta).filter((x) => x.anahtar).length));
@@ -560,8 +675,9 @@ export function programGecerliMi(l) {
     && ['tek', 'karisik'].includes(k.tarz) && Array.isArray(k.denemeGunleri) && k.denemeGunleri.every((x) => sayi(x, 6))
     && k.carpan >= 0.4 && k.carpan <= 1.4 && [undefined, '11', '12', 'mezun'].includes(k.sinif) && (k.okulYili === undefined || sayi(k.okulYili, 2100)) && (k.don === undefined || gunMu(k.don))
     && (k.durum === undefined || (k.durum && typeof k.durum === 'object' && Object.values(k.durum).every((x) => x === 1 || x === 2)))
-    && [k.one ?? [], k.gec ?? []].every((l) => Array.isArray(l) && yazi(...l));
-  const isMi = (x) => x && yazi(x.id, x.tur, x.ad) && sayi(x.dk, 1000) && belki(x.ders, x.konu, x.anahtar)
+    && [k.one ?? [], k.gec ?? []].every((l) => Array.isArray(l) && yazi(...l))
+    && (k.bittiGun === undefined || (k.bittiGun && typeof k.bittiGun === 'object' && Object.values(k.bittiGun).every(gunMu)));
+  const isMi = (x) => x && yazi(x.id, x.tur, x.ad) && sayi(x.dk, 1000) && belki(x.ders, x.konu, x.anahtar, x.tekrar) && (x.asama === undefined || sayi(x.asama, 9))
     && (x.denemeTur === undefined || Object.hasOwn(SINAVLAR, x.denemeTur));
   const islerMi = (x) => Array.isArray(x) && x.every(isMi);
   return Array.isArray(l) && l.every((k) => k && (k.id === CEVAP ? cevapMi(k) : gunMu(k.id) && Array.isArray(k.gunler)

@@ -284,7 +284,8 @@ export async function program() {
 
 export const programYaz = (...yeni) => ayarDegistir('program', (l = []) => bekleyenleriSil(kayitlariEkle(l, yeni)));
 // Yalnızca cevapları değiştirir: "Konu bitti mi?", "Öne al"
-export const programCevabi = (degistir) => ayarDegistir('program', (l = []) => l.map((k) => (k.id === CEVAP ? degistir(k) : k)));
+// sonra: cevap değiştikten sonra bütün listeye uygulanır (bitti denen konunun tekrarı süren haftaya girer), aynı işlemde yazılır
+export const programCevabi = (degistir, sonra = (l) => l) => ayarDegistir('program', (l = []) => sonra(l.map((k) => (k.id === CEVAP ? degistir(k) : k))));
 
 // v1.41'de "İşlem hatası", v1.51'de "Bir detayı kaçırdım" kaldırıldı; ikisi de "Dikkat" ile birleşti. Eski kayıtlar çevrilir.
 const DIKKAT_OLANLAR = ['islem', 'detay'];
@@ -491,7 +492,7 @@ export async function yedektenYukle(veri) {
   const eskiBiten = (await ayarGetir('gorevler')) ?? {};
   const kalanSeri = gorevler && !veri.seri ? seriDondur(await seri(), eskiBiten) : [];
   const kalan = Object.entries(eskiBiten)
-    .filter(([id]) => (!veri.program && id.startsWith('p-')) || (!veri.gunlukSoru && id.startsWith('g-')));
+    .filter(([id]) => (!veri.program?.length && id.startsWith('p-')) || (!veri.gunlukSoru?.length && id.startsWith('g-')));
   const tx = await islem(['denemeler', 'sorular', 'ayarlar'], 'readwrite');
   const sonuc = bitince(tx);
   try {
@@ -504,9 +505,10 @@ export async function yedektenYukle(veri) {
     if (gorevler) tx.objectStore('ayarlar').put({ ...Object.fromEntries(kalan), ...gorevler }, 'gorevler');
     if (konuTekrarlari) tx.objectStore('ayarlar').put(konuTekrarlari, 'konuTekrarlari');
     if (takvim) tx.objectStore('ayarlar').put(takvim, 'denemeTakvimi');
-    if (veri.program) tx.objectStore('ayarlar').put(veri.program, 'program');
+    // Boş liste "o cihazda program yoktu" demek: buradakini silmesin
+    if (veri.program?.length) tx.objectStore('ayarlar').put(veri.program, 'program');
     if (veri.hedefNetler) tx.objectStore('ayarlar').put(veri.hedefNetler, 'hedefNetler');
-    if (veri.gunlukSoru) tx.objectStore('ayarlar').put(veri.gunlukSoru, 'gunlukSoru');
+    if (veri.gunlukSoru?.length) tx.objectStore('ayarlar').put(veri.gunlukSoru, 'gunlukSoru');
     if (veri.odak) tx.objectStore('ayarlar').put(veri.odak, 'odak');
     if (veri.seri || kalanSeri.length) tx.objectStore('ayarlar').put(veri.seri ?? kalanSeri, 'seri');
     if (veri.kocPlani === true) tx.objectStore('ayarlar').put(true, 'planBekliyor');
