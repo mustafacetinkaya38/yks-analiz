@@ -14,7 +14,7 @@ import { EN_COK as GUNLUK_EN_COK, GUNLUK, gunlukGidisat, gunlukIsler, gunlukSure
 import { EN_KISA_SN, UZUN_SN, odakToplami, sayacYazisi, bransMi, gecenSn } from './odak.js';
 import { gununIsleri, seriDurumu, seriKaydi } from './seri.js';
 import { ATESLER, kutlamaAc, sahneCiz } from './maskot.js';
-import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gecikenHafta, gunEkle, haftaKur, haftayiToparla, konuDurumu, konuIsaretle, okulYili, oneAl, oneAlinacaklar, programDersleri, programDurumu, programGunu, programTurleri, sinifiGuncelle, siradakiKonu, takvimiYansit, tekrarlariEkle, siralamadanNet, SIRALAMA_YILI, yerelGun, calismaGunu, GUN_SONU_SAAT, yukAyarla, zorDersler } from './program.js';
+import { ALANLAR, BITIS, CEVAP, derssizGun, dondur as programiDondur, gecikenHafta, gunEkle, haftaKur, haftayiToparla, konuDurumu, konuIsaretle, okulYili, oneAl, oneAlinacaklar, programDersleri, programDurumu, programGunu, programTurleri, sinifiGuncelle, siradakiKonu, takvimiYansit, tekrarlariEkle, siralamadanNet, SIRALAMA_YILI, yerelGun, calismaGunu, GUN_SONU_SAAT, yetmeyenDenemeGunleri, yukAyarla, zorDersler } from './program.js';
 
 const ana = document.getElementById('ana');
 
@@ -1599,8 +1599,8 @@ async function programGirdisi(cevap) {
   const [denemeler, sorular, takvim, kayitlar, biten, gunluk, hedefNetler] = await Promise.all([db.hepsi('denemeler'), db.hepsi('sorular'),
     db.denemeTakvimi(), programKayitlari(), db.ayarGetir('gorevler'), db.gunlukSoru(), db.hedefNetler()]);
   return { cevap: cevap ?? kayitlar.find((k) => k.id === CEVAP), denemeler, sorular, takvim, kayitlar, biten: biten ?? {}, gunlukDk: gunlukSuresi(gunluk), hedefNetler,
-    // Gün sonuna (04:00) kalan dakika: akşam kurulan program bugüne tam gün yazmasın
-    bugun: bugun(), kalanDk: (GUN_SONU_SAAT * 60 - simdi.getHours() * 60 - simdi.getMinutes() + 1440) % 1440 || 1440 };
+    // Gece yarısına kalan dakika, sonrasında (04:00'e kadar) 0: gece kurulan program bugüne iş yazmasın
+    bugun: bugun(), kalanDk: simdi.getHours() < GUN_SONU_SAAT ? 0 : 24 * 60 - simdi.getHours() * 60 - simdi.getMinutes() };
 }
 
 // Bugünden (dondurulmuşsa dönüş gününden) başlayan yedi günü kurar, cevaplarla birlikte tek işlemde yazar
@@ -1818,7 +1818,7 @@ const sinifNotu = (sinif) => ({
 async function programSayfasi() {
   if ((await kocPlani()) || (await planBekliyor())) return location.replace('#/bugun');
   const eski = (await db.program()).find((k) => k.id === CEVAP);
-  const denemeler = await db.hepsi('denemeler');
+  const [denemeler, gunlukDk] = [await db.hepsi('denemeler'), gunlukSuresi(await db.gunlukSoru())];
   if (!location.hash.startsWith('#/program')) return; // bu arada başka sayfaya geçildi
   const sonAlan = [...denemeler].sort((a, b) => b.tarih.localeCompare(a.tarih)).find((d) => d.tur !== 'TYT')?.tur;
   const temel = JSON.stringify(eski ?? null);
@@ -1830,8 +1830,10 @@ async function programSayfasi() {
   const ilkHali = JSON.stringify(c);
   let taslak = null;
   try { taslak = JSON.parse(localStorage.getItem(PROGRAM_TASLAK)); } catch { /* bozuksa yok say */ }
-  if (taslak?.temel === temel) Object.assign(c, taslak.c);
-  else taslak = null;
+  if (taslak?.temel === temel) {
+    for (const k in c) delete c[k]; // taslakta silinen alan (sıralama) eskisinden geri gelmesin
+    Object.assign(c, taslak.c);
+  } else taslak = null;
   const acik = !!eski && !eski.kapali;
   ustCubuk('Haftalık program', '#/bugun');
   const cip = (ad, alan, deger, secili, etiket = '') =>
@@ -1924,6 +1926,12 @@ async function programSayfasi() {
 
   const sec = (secici, secili) => form.querySelectorAll(secici).forEach((b) => b.setAttribute('aria-pressed', String(secili(b.dataset))));
   const degistir = (l, x) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x]);
+  const bittiYaz = (konu, gun) => {
+    c.bittiGun = { ...c.bittiGun };
+    if (gun) c.bittiGun[konu] = gun;
+    else delete c.bittiGun[konu];
+    if (!Object.keys(c.bittiGun).length) delete c.bittiGun;
+  };
   form.addEventListener('click', async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -1936,12 +1944,15 @@ async function programSayfasi() {
       dersleriCiz();
     } else if (v.bitis) {
       c.bitis[v.ders] = Number(v.bitis);
+      for (const k of Object.keys({ ...eski?.bittiGun, ...c.bittiGun }).filter((x) => x.startsWith(`${v.ders}|`))) bittiYaz(k, v.bitis === '0' ? null : eski?.bittiGun?.[k]);
       sec('[data-bitis]', (x) => bitisMi(x.ders, x.bitis));
       const yer = [...form.querySelectorAll('[data-konu-yeri]')].find((x) => x.dataset.konuYeri === v.ders);
       if (v.bitis !== '1' || !yer.innerHTML) yer.innerHTML = konulariHtml(v.ders, true);
     } else if (v.konu) {
       if (v.durum === '0') delete c.durum[v.konu];
       else c.durum[v.konu] = Number(v.durum);
+      // Aralıklı tekrar: "Biraz"dan bitene geçen konu bugün bitmiş sayılır; "Bakmadım"dan geçen eskiden bitirilmiştir, tekrarı gelmez
+      bittiYaz(v.konu, v.durum !== '2' ? null : eski?.bittiGun?.[v.konu] ?? (eski?.durum?.[v.konu] === 1 ? bugun() : null));
       sec(`[data-konu="${CSS.escape(v.konu)}"]`, (x) => Number(x.durum) === (c.durum[v.konu] ?? 0));
       const kap = b.closest('details');
       const secim = kap.querySelector('[data-one]');
@@ -2025,9 +2036,14 @@ async function programSayfasi() {
   };
   form.addEventListener('click', sakla); // yukarıdakilerden sonra çalışır
   form.addEventListener('change', sakla);
+  const yetmeyenGun = () => {
+    const l = yetmeyenDenemeGunleri(c, gunlukDk).sort().map((i) => GUN_ADLARI[i]);
+    return l.length ? `${l.join(' ve ')} için yazdığın saat denemeye yetmiyor; deneme incelemesiyle 3,5 saat sürer. Saati artır ya da o günü deneme günlerinden çıkar.` : '';
+  };
   const eksikBul = () => {
     cevaplariOku();
-    return !c.alan ? 'Önce alanını seç.' : !c.sinif ? 'Kaçıncı sınıfta ya da mezun mu olduğunu seç.' : !c.saat.some(Boolean) && !c.denemeGunleri.length ? 'En az bir güne çalışma saati yaz.' : '';
+    return !c.alan ? 'Önce alanını seç.' : !c.sinif ? 'Kaçıncı sınıfta ya da mezun mu olduğunu seç.' : !c.saat.some(Boolean) && !c.denemeGunleri.length ? 'En az bir güne çalışma saati yaz.'
+      : yetmeyenGun() || (form.elements.hedefSira.value.trim() && !siraOku() ? 'Hedef sıralamanı rakamla yaz, ör. 20000. İstemiyorsan boş bırak.' : '');
   };
   // Aşağıda değiştirilip kaydedilmemiş cevaplar da birlikte yazılır, kaybolmasın
   if (acik) dondurmaBagla(eksikBul, async (don) => { await hedefleriYaz(); return haftayiKur({ ...c, don }); }, async () => { await hedefleriYaz(); return programaDevam(c); });
@@ -5146,7 +5162,7 @@ function hedefHtml(g) {
 
 // "20.000" → 20000; sıralama değilse null (üst sınır program.js programGecerliMi ile aynı)
 function basariSirasi(yazi) {
-  const n = Number(yazi.replace(/[.\s]/g, '') || 0);
+  const n = Number(yazi.replace(/[.,\s]/g, '') || 0);
   return Number.isInteger(n) && n > 0 && n <= 3000000 ? n : null;
 }
 

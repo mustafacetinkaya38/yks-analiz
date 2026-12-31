@@ -289,7 +289,7 @@ export async function buluttanGetir(ilerleme = () => {}) {
       sorular.push({ ...s, foto: new Blob([await y.arrayBuffer()], { type: tur }) });
     }
     await db.yedektenYukle({ ...u.veri, kocPlani: !!(await db.ayarGetir('planBekliyor')), sorular, gorevler: u.veri.gorevler ?? {}, konuTekrarlari: u.veri.konuTekrarlari ?? [],
-      denemeTakvimi: u.veri.denemeTakvimi ?? [], program: u.veri.program ?? [], hedefNetler: u.veri.hedefNetler ?? [], gunlukSoru: u.veri.gunlukSoru ?? [], odak: u.veri.odak ?? [], seri: u.veri.seri ?? [] });
+      denemeTakvimi: u.veri.denemeTakvimi ?? [], program: u.veri.program ?? [], hedefNetler: u.veri.hedefNetler ?? [], gunlukSoru: u.veri.gunlukSoru ?? [], odak: u.veri.odak ?? [], seri: u.veri.seri ?? [] }, true);
     const { metin, fotolar } = await yereldekiler();
     await durumYaz({
       ...b, sha: u.sha, gonderilen: metin, fotolar: [...new Set([...b.fotolar, ...fotolar.keys()])],

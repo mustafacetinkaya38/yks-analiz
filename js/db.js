@@ -166,8 +166,8 @@ export async function ayarKaydet(anahtar, deger) {
 
 // Koç planı başka cihazda, buraya daha gelmedi. "Plansız devam et" diyene ya da GitHub'ı kendi kesene (plansiz) yeniden söylenmez
 export async function planBekle() {
-  const [plansiz, bagli, plan] = await Promise.all(['plansiz', 'bulut', 'plan'].map(ayarGetir));
-  if (!plansiz && !(bagli && plan)) await ayarKaydet('planBekliyor', true);
+  const [plansiz, bagli] = await Promise.all(['plansiz', 'bulut'].map(ayarGetir)); // GitHub bağlıysa plan kendisi gelir
+  if (!plansiz && !bagli) await ayarKaydet('planBekliyor', true);
 }
 
 export async function ayarSil(anahtar) {
@@ -457,7 +457,7 @@ export function yedekDenetle(veri) {
   const { gorevler, konuTekrarlari, denemeTakvimi: takvim } = veri;
   const tarihMi = (x) => typeof x === 'string' && !Number.isNaN(Date.parse(x));
   if (gorevler !== undefined && !(gorevler && typeof gorevler === 'object' && !Array.isArray(gorevler)
-    && Object.values(gorevler).every((g) => tarihMi(g?.bitti)))) throw bozuk();
+    && Object.values(gorevler).every((g) => tarihMi(g?.bitti) && (g.tekrar === undefined || (typeof g.tekrar === 'string' && sayiMi(g.asama) && g.asama < 3))))) throw bozuk();
   if (konuTekrarlari !== undefined && !(Array.isArray(konuTekrarlari) && konuTekrarlari.every((g) =>
     g && [g.id, g.ders, g.konu, g.ad].every((x) => typeof x === 'string') && tarihMi(g.eklendi)))) throw bozuk();
   if (takvim !== undefined && !(Array.isArray(takvim) && takvim.every((x) => x && x.id
@@ -475,9 +475,11 @@ export function yedekDenetle(veri) {
   }
 }
 
-// Mevcut denemelerin ve soruların yerine yedektekileri koyar.
-export async function yedektenYukle(veri) {
+// Mevcut denemelerin ve soruların yerine yedektekileri koyar. Yedekteki boş liste "o cihazda program yoktu" demektir, buradakini silmez;
+// tam: buluttakinin aynısı gelsin (bulut.js buluttanGetir), boş liste de geçer
+export async function yedektenYukle(veri, tam = false) {
   yedekDenetle(veri);
+  const varMi = (l) => !!l && (tam || l.length > 0);
   const { gorevler, konuTekrarlari, denemeTakvimi: takvim } = veri;
   // Her şey işlem başlamadan hazırlanır ve denetlenir; IndexedDB işlemi beklerken kapanır.
   const sorular = [];
@@ -496,9 +498,9 @@ export async function yedektenYukle(veri) {
   }
   // Programı ya da günlük sorusu olmayan eski yedekte cihazdaki kalır; onun biten işleri de (kimliği p- ya da g- ile başlar) kalsın
   const eskiBiten = (await ayarGetir('gorevler')) ?? {};
-  const kalanSeri = gorevler && !veri.seri ? seriDondur(await seri(), eskiBiten) : [];
+  const kalanSeri = gorevler && !varMi(veri.seri) ? seriDondur(await seri(), eskiBiten) : [];
   const kalan = Object.entries(eskiBiten)
-    .filter(([id]) => (!veri.program?.length && id.startsWith('p-')) || (!veri.gunlukSoru?.length && id.startsWith('g-')));
+    .filter(([id]) => (!varMi(veri.program) && id.startsWith('p-')) || (!varMi(veri.gunlukSoru) && id.startsWith('g-')));
   const tx = await islem(['denemeler', 'sorular', 'ayarlar'], 'readwrite');
   const sonuc = bitince(tx);
   try {
@@ -511,12 +513,11 @@ export async function yedektenYukle(veri) {
     if (gorevler) tx.objectStore('ayarlar').put({ ...Object.fromEntries(kalan), ...gorevler }, 'gorevler');
     if (konuTekrarlari) tx.objectStore('ayarlar').put(konuTekrarlari, 'konuTekrarlari');
     if (takvim) tx.objectStore('ayarlar').put(takvim, 'denemeTakvimi');
-    // Boş liste "o cihazda program yoktu" demek: buradakini silmesin
-    if (veri.program?.length) tx.objectStore('ayarlar').put(veri.program, 'program');
-    if (veri.hedefNetler) tx.objectStore('ayarlar').put(veri.hedefNetler, 'hedefNetler');
-    if (veri.gunlukSoru?.length) tx.objectStore('ayarlar').put(veri.gunlukSoru, 'gunlukSoru');
+    if (varMi(veri.program)) tx.objectStore('ayarlar').put(veri.program, 'program');
+    if (varMi(veri.hedefNetler)) tx.objectStore('ayarlar').put(veri.hedefNetler, 'hedefNetler');
+    if (varMi(veri.gunlukSoru)) tx.objectStore('ayarlar').put(veri.gunlukSoru, 'gunlukSoru');
     if (veri.odak) tx.objectStore('ayarlar').put(veri.odak, 'odak');
-    if (veri.seri || kalanSeri.length) tx.objectStore('ayarlar').put(veri.seri ?? kalanSeri, 'seri');
+    if (varMi(veri.seri) || kalanSeri.length) tx.objectStore('ayarlar').put(varMi(veri.seri) ? veri.seri : kalanSeri, 'seri');
     if (veri.kocPlani === true) tx.objectStore('ayarlar').put(true, 'planBekliyor');
     else tx.objectStore('ayarlar').delete('planBekliyor');
   } catch (e) {

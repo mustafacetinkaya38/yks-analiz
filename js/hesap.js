@@ -15,7 +15,7 @@ import * as db from './db.js';
 import { fotoKucult } from './foto.js';
 import { SUNUCU } from './sayac.js';
 import { fotoGerekli } from './tekrar.js';
-import { CEVAP, calismaGunu, gunEkle, konulariBirlestir } from './program.js';
+import { CEVAP, calismaGunu, gunEkle, konulariBirlestir, tekrarlariEkle } from './program.js';
 
 // Google Cloud'daki "Optik Kaydi" projesinin kimliği (gizli değil; gizli olanı sunucuda). Boşken hesap hiçbir yerde görünmez.
 export const GOOGLE_KIMLIK = '826752457540-0ol65dob3akt360pbaog2infjrgrjecb.apps.googleusercontent.com';
@@ -216,11 +216,21 @@ export function birlestir(taban, yerel, uzak, hesaptaki = false) {
       const konular = cy && cu && ct && cy.alan === cu.alan && cy.alan === ct.alan;
       const konusuz = ({ bitis, durum, one, gec, bittiGun, ...kalan }) => kalan;
       const [ht, hy] = [t, y].map((m) => [...m.values()].map((k) => kiyas(konular && k.id === CEVAP ? konusuz(k) : k)).sort().join());
-      sonuc[ad] = new Map(!taban || hy === ht ? u : y);
+      // "Bitirdim" denince süren haftadaki bir iş kısa tekrarla değişir (program.js tekrarlariEkle). Bu cihazda değişen yalnızca buysa ve öteki
+      // cihazda program değiştiyse ötekininki alınır, tekrar ona yeniden eklenir
+      const hu = [...u.values()].map((k) => kiyas(konular && k.id === CEVAP ? konusuz(k) : k)).sort().join();
+      const tekrarsiz = (k) => (!k.gunler || !t.get(k.id) ? k : { ...k, gunler: k.gunler.map((g, i) => ({ ...g, gorevler: g.gorevler.map((x, j) => {
+        const eski = t.get(k.id).gunler[i]?.gorevler[j];
+        return x.tekrar && eski ? eski : x;
+      }) })) });
+      const tekrardan = konular && hy !== ht && hu !== ht && [...y.values()].map((k) => kiyas(k.id === CEVAP ? konusuz(k) : tekrarsiz(k))).sort().join() === ht;
+      const uzaktan = !taban || hy === ht || tekrardan;
+      sonuc[ad] = new Map(uzaktan ? u : y);
       if (konular) {
         // Tek yerde değiştiyse kaydın kendisi alınır; cihazlar birbirine boşuna yazmasın
-        const [secilen, oteki] = hy === ht ? [cu, cy] : [cy, cu];
+        const [secilen, oteki] = uzaktan ? [cu, cy] : [cy, cu];
         if (kiyas(oteki) !== kiyas(ct)) sonuc[ad].set(CEVAP, konulariBirlestir(ct, cy, cu, secilen));
+        if (tekrardan) sonuc[ad] = new Map(tekrarlariEkle([...sonuc[ad].values()], Object.fromEntries(sonuc.gorevler), calismaGunu()).map((k) => [k.id, k]));
       }
       continue;
     }
