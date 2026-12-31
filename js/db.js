@@ -516,7 +516,7 @@ export async function yedektenYukle(veri, tam = false) {
     if (varMi(veri.program)) tx.objectStore('ayarlar').put(veri.program, 'program');
     if (varMi(veri.hedefNetler)) tx.objectStore('ayarlar').put(veri.hedefNetler, 'hedefNetler');
     if (varMi(veri.gunlukSoru)) tx.objectStore('ayarlar').put(veri.gunlukSoru, 'gunlukSoru');
-    if (veri.odak) tx.objectStore('ayarlar').put(veri.odak, 'odak');
+    if (varMi(veri.odak)) tx.objectStore('ayarlar').put(veri.odak, 'odak');
     if (varMi(veri.seri) || kalanSeri.length) tx.objectStore('ayarlar').put(varMi(veri.seri) ? veri.seri : kalanSeri, 'seri');
     if (veri.kocPlani === true) tx.objectStore('ayarlar').put(true, 'planBekliyor');
     else tx.objectStore('ayarlar').delete('planBekliyor');

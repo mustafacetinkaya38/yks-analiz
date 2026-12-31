@@ -1944,7 +1944,7 @@ async function programSayfasi() {
       dersleriCiz();
     } else if (v.bitis) {
       c.bitis[v.ders] = Number(v.bitis);
-      for (const k of Object.keys({ ...eski?.bittiGun, ...c.bittiGun }).filter((x) => x.startsWith(`${v.ders}|`))) bittiYaz(k, v.bitis === '0' ? null : eski?.bittiGun?.[k]);
+      for (const k of Object.keys({ ...eski?.bittiGun, ...c.bittiGun }).filter((x) => x.startsWith(`${v.ders}|`))) bittiYaz(k, v.bitis === '0' ? null : c.bittiGun?.[k] ?? eski?.bittiGun?.[k]);
       sec('[data-bitis]', (x) => bitisMi(x.ders, x.bitis));
       const yer = [...form.querySelectorAll('[data-konu-yeri]')].find((x) => x.dataset.konuYeri === v.ders);
       if (v.bitis !== '1' || !yer.innerHTML) yer.innerHTML = konulariHtml(v.ders, true);
@@ -2038,15 +2038,15 @@ async function programSayfasi() {
   form.addEventListener('change', sakla);
   const yetmeyenGun = () => {
     const l = yetmeyenDenemeGunleri(c, gunlukDk).sort().map((i) => GUN_ADLARI[i]);
-    return l.length ? `${l.join(' ve ')} için yazdığın saat denemeye yetmiyor; deneme incelemesiyle 3,5 saat sürer. Saati artır ya da o günü deneme günlerinden çıkar.` : '';
+    return l.length ? `${l.join(' ve ')} için yazdığın saat denemeye yetmiyor; deneme incelemesiyle 3,5 saat sürer${gunlukDk ? `, her günkü paragraf ve problemin de ${gunlukDk} dakika` : ''}. Saati artır ya da o günü deneme günlerinden çıkar.` : '';
   };
-  const eksikBul = () => {
+  const eksikBul = (kurarken = true) => { // dondurma ve devam, eskiden kaydedilmiş saat yüzünden takılmasın
     cevaplariOku();
     return !c.alan ? 'Önce alanını seç.' : !c.sinif ? 'Kaçıncı sınıfta ya da mezun mu olduğunu seç.' : !c.saat.some(Boolean) && !c.denemeGunleri.length ? 'En az bir güne çalışma saati yaz.'
-      : yetmeyenGun() || (form.elements.hedefSira.value.trim() && !siraOku() ? 'Hedef sıralamanı rakamla yaz, ör. 20000. İstemiyorsan boş bırak.' : '');
+      : (kurarken && yetmeyenGun()) || (form.elements.hedefSira.value.trim() && !siraOku() ? 'Hedef sıralamanı rakamla yaz, ör. 20000. İstemiyorsan boş bırak.' : '');
   };
   // Aşağıda değiştirilip kaydedilmemiş cevaplar da birlikte yazılır, kaybolmasın
-  if (acik) dondurmaBagla(eksikBul, async (don) => { await hedefleriYaz(); return haftayiKur({ ...c, don }); }, async () => { await hedefleriYaz(); return programaDevam(c); });
+  if (acik) dondurmaBagla(() => eksikBul(false), async (don) => { await hedefleriYaz(); return haftayiKur({ ...c, don }); }, async () => { await hedefleriYaz(); return programaDevam(c); });
   // İlk kuruluşta hiçbir dersin konuları seçilmediyse bir kez sorulur; boş geçmek serbest
   let soruldu = acik;
   const dersSor = (goster) => {

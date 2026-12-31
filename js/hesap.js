@@ -219,9 +219,10 @@ export function birlestir(taban, yerel, uzak, hesaptaki = false) {
       // "Bitirdim" denince süren haftadaki bir iş kısa tekrarla değişir (program.js tekrarlariEkle). Bu cihazda değişen yalnızca buysa ve öteki
       // cihazda program değiştiyse ötekininki alınır, tekrar ona yeniden eklenir
       const hu = [...u.values()].map((k) => kiyas(konular && k.id === CEVAP ? konusuz(k) : k)).sort().join();
+      const y0 = tablo(yerel, 'gorevler');
       const tekrarsiz = (k) => (!k.gunler || !t.get(k.id) ? k : { ...k, gunler: k.gunler.map((g, i) => ({ ...g, gorevler: g.gorevler.map((x, j) => {
         const eski = t.get(k.id).gunler[i]?.gorevler[j];
-        return x.tekrar && eski ? eski : x;
+        return x.tekrar && eski && !y0.has(x.id) ? eski : x; // bitmiş tekrar işi haftadan düşmesin
       }) })) });
       const tekrardan = konular && hy !== ht && hu !== ht && [...y.values()].map((k) => kiyas(k.id === CEVAP ? konusuz(k) : tekrarsiz(k))).sort().join() === ht;
       const uzaktan = !taban || hy === ht || tekrardan;

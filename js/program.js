@@ -581,6 +581,11 @@ function dersDoldurucu({ cevap, denemeler, biten, hedefNetler }, gecmis, gun, ha
   for (const g of gruplar) g.oncelik = odak ? 0 : Math.round(haftalik * g.pay / 2);
   if (odak) gruplar.unshift({ dersler: [odak], pay: ODAK_PAYI, oncelik: 0 });
   for (const g of gruplar) g.sayi = buHafta.filter((x) => g.dersler.some((d) => d.anahtar === x.anahtar)).length;
+  // Eskiden payından çok yer almış ders (odağı bırakılan) en çok KUME iş geriden gelir, haftalarca programdan düşmez
+  for (const g of gruplar) {
+    const [agirlik, sayi] = [topla(g.dersler), topla(g.dersler, 'sayi')];
+    for (const d of g.dersler) if (d.agirlik < agirlik) d.sayi = Math.min(d.sayi, d.agirlik / (agirlik - d.agirlik) * (sayi - d.sayi) + KUME);
+  }
   let n = topla(gruplar, 'sayi');
   return (gunIsleri) => {
     n++;
